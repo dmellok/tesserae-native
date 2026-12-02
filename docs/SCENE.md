@@ -67,7 +67,8 @@ four greys.
 The look of a box: `fill`, `fill_to` with `grad` (`v` or `h`) for a gradient, `fill_opa` (percent), `border` with
 `border_width`, `radius`, `color` (of the text and icons in it), and `shadow` (a colour) with `shadow_x`, `shadow_y`,
 `shadow_blur`, `shadow_opa`. `down` is an object of the same keys for while a finger is on it, and `on` for while the
-value of `bind` is on (or equals `is`); both also take `move: [x, y]`, so a key can go down. A colour is `"#RRGGBB"` or
+value of `bind` is on (or equals `is`); both also take `move: [x, y]`, so a key can go down. With `toggle: true` a
+box with `bind` and `action` is a switch: a tap flips the value at once and sends `action` with the new state. A colour is `"#RRGGBB"` or
 a name from the theme: `page`, `card`, `text`, `muted`, `line`, `accent`, `on_accent`.
 
 In a free box (the default `layout`) each child takes `x`, `y`, `w`, `h`: a number is design pixels, `"40%"` a share

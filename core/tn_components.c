@@ -1934,11 +1934,19 @@ static void shown_when(tn_t *tn, lv_obj_t *o, const cJSON *node)
     tn_bind(tn, key ? key : not_key, o, when_apply, w);
 }
 
-typedef struct { tn_t *tn; char action[48]; char *value; } free_tap_t;
+typedef struct { tn_t *tn; char action[48]; char *value; char flips[40]; } free_tap_t;
 
 static void free_tap_send(lv_event_t *e)
 {
     free_tap_t *t = lv_event_get_user_data(e);
+    if (t->flips[0]) {
+        /* A box that is a switch: it shows its new state at once, as a toggle
+         * does, and the host's next value for the key confirms or corrects it. */
+        const char *now = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED) ? "false" : "true";
+        tn_set(t->tn, t->flips, now);
+        tn_emit(t->tn, t->action, now);
+        return;
+    }
     tn_emit(t->tn, t->action, t->value ? t->value : "null");
 }
 
@@ -1989,13 +1997,14 @@ static lv_obj_t *build_box(tn_t *tn, lv_obj_t *parent, const cJSON *node)
             snprintf(t->action, sizeof t->action, "%s", action);
             const cJSON *value = cJSON_GetObjectItemCaseSensitive(node, "value");
             if (value) t->value = cJSON_PrintUnformatted(value);
+            if (tn_flag(node, "toggle", false)) snprintf(t->flips, sizeof t->flips, "%s", tn_str(node, "bind", ""));
             lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_add_event_cb(o, free_tap_send, LV_EVENT_CLICKED, t);
             lv_obj_add_event_cb(o, free_tap_gone, LV_EVENT_DELETE, t);
         }
     }
     const char *key = tn_str(node, "bind", NULL);
-    if (key && cJSON_IsObject(on)) {
+    if (key && (cJSON_IsObject(on) || tn_flag(node, "toggle", false))) {
         when_t *w = calloc(1, sizeof *w);
         if (w) { w->node = node; tn_bind(tn, key, o, box_on_apply, w); }
     }
