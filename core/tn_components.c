@@ -1876,6 +1876,11 @@ static lv_obj_t *build_key(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     return key;
 }
 
+/* Colours that are values (below, with the free drawing). */
+typedef enum { TINT_FILL, TINT_FILL_TO, TINT_BORDER, TINT_TEXT, TINT_SHADOW, TINT_LINE, TINT_ARC, TINT_TRACK } tint_what_t;
+static bool color_of(tn_t *tn, const cJSON *node, const char *key, lv_color_t *out);
+static void tint(tn_t *tn, lv_obj_t *o, const cJSON *node, const char *key, tint_what_t what, lv_style_selector_t sel);
+
 /* A bar that shows a value, and takes a finger when it has an action. */
 static lv_obj_t *build_bar(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
@@ -1891,6 +1896,12 @@ static lv_obj_t *build_bar(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_height(bar, tn_px(tn, (int32_t)tn_num(node, "size", s->action[0] ? 16 : 8)));
     if (!s->action[0]) lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);   /* it shows, it is not dragged */
     slider_paint(s);
+    /* Its own colours, when the scene gives them: the filled part and the rest. */
+    lv_color_t c;
+    if (color_of(tn, node, "color", &c)) lv_obj_set_style_bg_color(bar, c, LV_PART_INDICATOR);
+    if (color_of(tn, node, "track", &c)) lv_obj_set_style_bg_color(bar, c, 0);
+    tint(tn, bar, node, "color", TINT_FILL, LV_PART_INDICATOR);
+    tint(tn, bar, node, "track", TINT_FILL, 0);
     tn_bind(tn, tn_str(node, "bind", ""), bar, slider_apply, s);
     return bar;
 }
@@ -2190,11 +2201,29 @@ static lv_obj_t *build_segments(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 
 #define FREE_BOX LV_OBJ_FLAG_USER_1   /* its children are placed by x, y, w, h */
 
+/* A colour may be a value: "@cover.accent" is the "accent" of the value held
+ * under "cover" (or "@key" a value that is itself a colour). It is read when
+ * the node is built, and tint() below follows it as it changes. */
+static bool hex_of(const cJSON *value, const char *field, lv_color_t *out)
+{
+    const cJSON *v = field && field[0] ? cJSON_GetObjectItemCaseSensitive(value, field) : value;
+    if (!cJSON_IsString(v) || v->valuestring[0] != '#' || strlen(v->valuestring) != 7) return false;
+    *out = lv_color_hex((uint32_t)strtoul(v->valuestring + 1, NULL, 16));
+    return true;
+}
+
 static bool color_of(tn_t *tn, const cJSON *node, const char *key, lv_color_t *out)
 {
     const char *s = tn_str(node, key, NULL);
     if (!s) return false;
     const tn_theme_t *t = &tn->theme;
+    if (s[0] == '@') {
+        char name[40];
+        snprintf(name, sizeof name, "%s", s + 1);
+        char *dot = strchr(name, '.');
+        if (dot) *dot = 0;
+        return hex_of(cJSON_GetObjectItemCaseSensitive(tn->data, name), dot ? dot + 1 : "", out);
+    }
     if (s[0] == '#' && strlen(s) == 7) { *out = lv_color_hex((uint32_t)strtoul(s + 1, NULL, 16)); return true; }
     static const char *NAMES[] = {"page", "card", "card_down", "text", "muted", "line", "accent", "on_accent"};
     const lv_color_t named[] = {t->page, t->card, t->card_down, t->text, t->muted, t->line, t->accent, t->on_accent};
@@ -2215,10 +2244,77 @@ static bool length_of(tn_t *tn, const cJSON *node, const char *key, int32_t *out
     return false;
 }
 
+typedef struct { lv_obj_t *obj; tint_what_t what; lv_style_selector_t sel; char field[24]; lv_color_t from, to, now; bool has; } tint_t;
+
+static void tint_put(tint_t *t, lv_color_t c)
+{
+    t->now = c;
+    switch (t->what) {
+    case TINT_FILL: lv_obj_set_style_bg_color(t->obj, c, t->sel); break;
+    case TINT_FILL_TO: lv_obj_set_style_bg_grad_color(t->obj, c, t->sel); break;
+    case TINT_BORDER: lv_obj_set_style_border_color(t->obj, c, t->sel); break;
+    case TINT_TEXT: lv_obj_set_style_text_color(t->obj, c, t->sel); break;
+    case TINT_SHADOW: lv_obj_set_style_shadow_color(t->obj, c, t->sel); break;
+    case TINT_LINE: lv_obj_set_style_line_color(t->obj, c, t->sel); break;
+    case TINT_ARC: lv_obj_set_style_arc_color(t->obj, c, t->sel); break;
+    case TINT_TRACK: lv_obj_set_style_arc_color(t->obj, c, LV_PART_MAIN); break;
+    }
+}
+
+static void tint_step(void *var, int32_t v)
+{
+    tint_t *t = var;
+    tint_put(t, lv_color_mix(t->to, t->from, (uint8_t)v));
+}
+
+static void tint_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    tint_t *t = b->state;
+    lv_color_t c;
+    if (!hex_of(value, t->field, &c)) return;
+    if (!tn->theme.motion || first || !t->has) { lv_anim_delete(t, tint_step); tint_put(t, c); t->has = true; return; }
+    /* One colour fades into the next, as a new record's would. */
+    t->from = t->now;
+    t->to = c;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, t);
+    lv_anim_set_exec_cb(&a, tint_step);
+    lv_anim_set_values(&a, 0, 255);
+    lv_anim_set_duration(&a, 600);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    lv_anim_start(&a);
+}
+
+static void tint_gone(lv_event_t *e) { lv_anim_delete(lv_event_get_user_data(e), tint_step); }
+
+/* Follow a colour that is a value ("@key" or "@key.field"). */
+static void tint(tn_t *tn, lv_obj_t *o, const cJSON *node, const char *key, tint_what_t what, lv_style_selector_t sel)
+{
+    const char *s = tn_str(node, key, NULL);
+    if (!s || s[0] != '@') return;
+    tint_t *t = calloc(1, sizeof *t);
+    if (!t) return;
+    char name[40];
+    snprintf(name, sizeof name, "%s", s + 1);
+    char *dot = strchr(name, '.');
+    if (dot) { *dot = 0; snprintf(t->field, sizeof t->field, "%s", dot + 1); }
+    t->obj = o;
+    t->what = what;
+    t->sel = sel;
+    lv_obj_add_event_cb(o, tint_gone, LV_EVENT_DELETE, t);
+    tn_bind(tn, name, o, tint_apply, t);
+}
+
 /* The look a scene gives a node, for one of its states. */
 static void paint(tn_t *tn, lv_obj_t *o, const cJSON *style, lv_style_selector_t sel)
 {
     lv_color_t c;
+    tint(tn, o, style, "fill", TINT_FILL, sel);
+    tint(tn, o, style, "fill_to", TINT_FILL_TO, sel);
+    tint(tn, o, style, "border", TINT_BORDER, sel);
+    tint(tn, o, style, "color", TINT_TEXT, sel);
+    tint(tn, o, style, "shadow", TINT_SHADOW, sel);
     if (color_of(tn, style, "fill", &c)) {
         lv_obj_set_style_bg_color(o, c, sel);
         lv_obj_set_style_bg_opa(o, (lv_opa_t)(tn_num(style, "fill_opa", 100) * 255 / 100), sel);
@@ -2262,6 +2358,7 @@ static void typeset(tn_t *tn, lv_obj_t *o, const cJSON *node)
     if (cJSON_IsNumber(space)) lv_obj_set_style_text_letter_space(o, tn_px(tn, (int32_t)space->valuedouble), 0);
     lv_color_t c;
     if (color_of(tn, node, "color", &c)) lv_obj_set_style_text_color(o, c, 0);
+    if (strcmp(tn_str(node, "type", ""), "box") != 0) tint(tn, o, node, "color", TINT_TEXT, 0);   /* a box's is followed by paint() */
 }
 
 /* Where a node stands in a free box. */
@@ -2500,6 +2597,7 @@ static lv_obj_t *build_line(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_color_t c = tn->theme.text;
     color_of(tn, node, "color", &c);
     lv_obj_set_style_line_color(l, c, 0);
+    tint(tn, l, node, "color", TINT_LINE, 0);
     lv_obj_set_style_line_width(l, tn_px(tn, (int32_t)tn_num(node, "width", 2)), 0);
     lv_obj_set_style_line_rounded(l, tn_flag(node, "rounded", true), 0);
     if (cJSON_GetObjectItemCaseSensitive(node, "spin")) {
@@ -2560,6 +2658,8 @@ static lv_obj_t *build_arc(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_style_arc_rounded(a, tn_flag(node, "rounded", false), LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(a, c, LV_PART_INDICATOR);
     lv_obj_set_style_arc_opa(a, key ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_INDICATOR);
+    tint(tn, a, node, "color", TINT_ARC, key ? LV_PART_INDICATOR : LV_PART_MAIN);
+    if (key) tint(tn, a, node, "track", TINT_TRACK, 0);
     if (key) {
         ring_t *r = calloc(1, sizeof *r);
         if (r) { r->min = tn_num(node, "min", 0); r->max = tn_num(node, "max", 100); tn_bind(tn, key, a, ring_apply, r); }

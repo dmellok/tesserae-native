@@ -182,6 +182,30 @@ void tn_emit(tn_t *tn, const char *action, const char *value_json)
     if (action && tn->host.action) tn->host.action(action, value_json ? value_json : "null", tn->host.ctx);
 }
 
+static void retheme(lv_timer_t *timer)
+{
+    tn_t *tn = lv_timer_get_user_data(timer);
+    lv_timer_delete(timer);
+    tn->retheme_timer = NULL;
+    tn_show_page(tn, tn->page, false);
+}
+
+/* The colours a palette names, into the theme. */
+static void take_palette(tn_t *tn, const cJSON *palette)
+{
+    if (!cJSON_IsObject(palette)) return;
+    const struct { const char *key; lv_color_t *into; } COLOURS[] = {
+        {"page", &tn->theme.page}, {"card", &tn->theme.card}, {"card_down", &tn->theme.card_down},
+        {"text", &tn->theme.text}, {"muted", &tn->theme.muted}, {"line", &tn->theme.line},
+        {"accent", &tn->theme.accent}, {"on_accent", &tn->theme.on_accent}, {"border", &tn->theme.border_color},
+    };
+    for (size_t i = 0; i < sizeof COLOURS / sizeof *COLOURS; i++) {
+        const char *hex = tn_str(palette, COLOURS[i].key, NULL);
+        if (hex && hex[0] == '#' && strlen(hex) == 7) *COLOURS[i].into = lv_color_hex((uint32_t)strtoul(hex + 1, NULL, 16));
+    }
+    if (!tn_str(palette, "border", NULL)) tn->theme.border_color = tn->theme.line;
+}
+
 bool tn_set(tn_t *tn, const char *key, const char *value_json)
 {
     cJSON *value = cJSON_Parse(value_json);
@@ -197,6 +221,19 @@ bool tn_set(tn_t *tn, const char *key, const char *value_json)
     for (int i = 0; i < tn->binding_count; i++) {
         tn_binding_t *b = &tn->bindings[i];
         if (b->apply && strcmp(b->key, key) == 0) b->apply(tn, b, value, false);
+    }
+    /* A palette that arrives as a value re-themes the page: what is built from
+     * the theme (bars, graphs, cards) is built again in the new colours. Parts
+     * that name a colour of their own by "@key" fade to it without that. */
+    const char *bound = tn->scene ? tn_str(tn->scene, "palette_bind", NULL) : NULL;
+    if (bound && strcmp(bound, key) == 0 && !tn->theme.ink && cJSON_IsObject(value)) {
+        take_palette(tn, value);
+        /* Not at once: the parts that follow a colour of their own are fading
+         * to it, and the page is built again under them when they are there. */
+        if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
+        tn->retheme_timer = lv_timer_create(retheme, tn->theme.motion ? 650 : 1, tn);
+        lv_timer_set_repeat_count(tn->retheme_timer, 1);
+        lv_timer_set_auto_delete(tn->retheme_timer, false);
     }
     return true;
 }
@@ -581,6 +618,7 @@ void tn_destroy(tn_t *tn)
 {
     if (!tn) return;
     lv_timer_delete(tn->clock_timer);
+    if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
     tn->root = NULL;
     lv_obj_t *blank = lv_obj_create(NULL);
     lv_obj_t *old = lv_display_get_screen_active(tn->display);
@@ -622,16 +660,11 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
         /* A palette names the colours of a lit glass one by one ("#RRGGBB").
          * Paper keeps its inks. "accent" alone is the older, shorter form. */
         const cJSON *palette = cJSON_GetObjectItemCaseSensitive(scene, "palette");
-        const struct { const char *key; lv_color_t *into; } COLOURS[] = {
-            {"page", &tn->theme.page}, {"card", &tn->theme.card}, {"card_down", &tn->theme.card_down},
-            {"text", &tn->theme.text}, {"muted", &tn->theme.muted}, {"line", &tn->theme.line},
-            {"accent", &tn->theme.accent}, {"on_accent", &tn->theme.on_accent}, {"border", &tn->theme.border_color},
-        };
-        for (size_t i = 0; i < sizeof COLOURS / sizeof *COLOURS; i++) {
-            const char *hex = tn_str(palette, COLOURS[i].key, NULL);
-            if (hex && hex[0] == '#' && strlen(hex) == 7) *COLOURS[i].into = lv_color_hex((uint32_t)strtoul(hex + 1, NULL, 16));
-        }
-        if (cJSON_IsObject(palette) && !tn_str(palette, "border", NULL)) tn->theme.border_color = tn->theme.line;
+        take_palette(tn, palette);
+        /* And over that, a palette that arrives as a value ("palette_bind"):
+         * colours taken from an album's cover, say. */
+        const char *bound = tn_str(scene, "palette_bind", NULL);
+        if (bound) take_palette(tn, cJSON_GetObjectItemCaseSensitive(tn->data, bound));
         const char *accent = tn_str(scene, "accent", NULL);
         if (accent && accent[0] == '#') tn->theme.accent = lv_color_hex((uint32_t)strtoul(accent + 1, NULL, 16));
     }

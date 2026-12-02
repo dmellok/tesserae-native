@@ -96,6 +96,7 @@ struct tn {
     int font_count;
 
     lv_timer_t *clock_timer;
+    lv_timer_t *retheme_timer;   /* a palette arrived: the page is built again once the fade is over */
 
     /* Which object each node of the page became, for an editor that asks where
      * a node is and which node is under a point. */
