@@ -1,0 +1,632 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "light",
+ "palette": {
+  "accent": "#1A1A1A",
+  "on_accent": "#F1E9D6",
+  "text": "#1A1A1A",
+  "muted": "#6B655A",
+  "line": "#D9CFB8",
+  "page": "#F1E9D6",
+  "card": "#F1E9D6",
+  "card_down": "#E2D8C0"
+ },
+ "pages": [
+  {
+   "id": "bauhaus",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#F1E9D6",
+    "children": [
+     {
+      "type": "box",
+      "x": 20,
+      "y": 20,
+      "w": 220,
+      "h": 440,
+      "fill": "#1F4E9C",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "haus",
+        "x": 20,
+        "y": 10,
+        "font": "outfit",
+        "font_size": 60,
+        "color": "#FFFFFF"
+       },
+       {
+        "type": "box",
+        "x": 30,
+        "y": 110,
+        "w": 160,
+        "h": 160,
+        "radius": "full",
+        "fill": "#F2B81E",
+        "children": [
+         {
+          "type": "text",
+          "bind": "time",
+          "x": 0,
+          "y": 0,
+          "font": "outfit",
+          "font_size": 46,
+          "color": "#1A1A1A",
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "line",
+        "points": [
+         [
+          20,
+          300
+         ],
+         [
+          200,
+          300
+         ]
+        ],
+        "color": "#FFFFFF",
+        "width": 3,
+        "rounded": false
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 330,
+        "w": 110,
+        "h": 110,
+        "clip": true,
+        "children": [
+         {
+          "type": "box",
+          "x": -110,
+          "y": 0,
+          "w": 220,
+          "h": 220,
+          "radius": "full",
+          "fill": "#D8352A"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "thursday",
+        "x": 124,
+        "y": 352,
+        "font": "outfit",
+        "font_size": 18,
+        "color": "#FFFFFF"
+       },
+       {
+        "type": "text",
+        "text": "3 december",
+        "x": 124,
+        "y": 376,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#FFFFFF"
+       },
+       {
+        "type": "box",
+        "x": 124,
+        "y": 404,
+        "w": 40,
+        "h": 6,
+        "fill": "#F2B81E"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 246,
+      "y": 20,
+      "w": 254,
+      "h": 214,
+      "fill": "#D8352A",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "inside",
+        "x": 18,
+        "y": 14,
+        "font": "outfit",
+        "font_size": 16,
+        "color": "#FFFFFF"
+       },
+       {
+        "type": "text",
+        "bind": "temp",
+        "x": 16,
+        "y": 46,
+        "font": "outfit",
+        "font_size": 76,
+        "color": "#FFFFFF",
+        "unit": "°",
+        "precision": 1
+       },
+       {
+        "type": "box",
+        "x": 190,
+        "y": -44,
+        "w": 108,
+        "h": 108,
+        "radius": "full",
+        "fill": "#1A1A1A"
+       },
+       {
+        "type": "line",
+        "points": [
+         [
+          18,
+          150
+         ],
+         [
+          236,
+          150
+         ]
+        ],
+        "color": "#FFFFFF",
+        "width": 3,
+        "rounded": false
+       },
+       {
+        "type": "text",
+        "text": "humidity",
+        "x": 18,
+        "y": 164,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#FFFFFF"
+       },
+       {
+        "type": "text",
+        "bind": "humidity",
+        "x": -18,
+        "y": 162,
+        "font": "semibold",
+        "font_size": 14,
+        "color": "#FFFFFF",
+        "anchor": "top-right",
+        "unit": " %"
+       },
+       {
+        "type": "bar",
+        "x": 18,
+        "y": 186,
+        "w": 218,
+        "size": 10,
+        "bind": "humidity",
+        "color": "#FFFFFF",
+        "track": "#A8231B"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 506,
+      "y": 20,
+      "w": 274,
+      "h": 214,
+      "fill": "#F1E9D6",
+      "border": "#1A1A1A",
+      "border_width": 3,
+      "children": [
+       {
+        "type": "text",
+        "text": "energy",
+        "x": 16,
+        "y": 10,
+        "font": "outfit",
+        "font_size": 16,
+        "color": "#1A1A1A"
+       },
+       {
+        "type": "text",
+        "text": "kwh by day",
+        "x": 16,
+        "y": 32,
+        "font": "regular",
+        "font_size": 12,
+        "color": "#6B655A"
+       },
+       {
+        "type": "box",
+        "x": -14,
+        "y": 12,
+        "w": 34,
+        "h": 34,
+        "anchor": "top-right",
+        "radius": "full",
+        "fill": "#F2B81E"
+       },
+       {
+        "type": "box",
+        "x": -34,
+        "y": 12,
+        "w": 34,
+        "h": 34,
+        "anchor": "top-right",
+        "fill": "#1F4E9C",
+        "fill_opa": 90
+       },
+       {
+        "type": "graph",
+        "x": 16,
+        "y": 62,
+        "w": 240,
+        "h": 134,
+        "history": "week",
+        "kind": "bars",
+        "base": true
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 246,
+      "y": 240,
+      "w": 124,
+      "h": 107,
+      "fill": "#F1E9D6",
+      "border": "#1A1A1A",
+      "border_width": 3,
+      "color": "#1A1A1A",
+      "bind": "living",
+      "toggle": true,
+      "action": "living",
+      "on": {
+       "fill": "#F2B81E",
+       "color": "#1A1A1A"
+      },
+      "down": {
+       "move": [
+        2,
+        2
+       ]
+      },
+      "children": [
+       {
+        "type": "icon",
+        "icon": "lightbulb",
+        "size": 30,
+        "x": 14,
+        "y": 12
+       },
+       {
+        "type": "box",
+        "x": -14,
+        "y": 12,
+        "w": 22,
+        "h": 22,
+        "anchor": "top-right",
+        "radius": "full",
+        "border": "#1A1A1A",
+        "border_width": 3,
+        "bind": "living",
+        "on": {
+         "fill": "#1A1A1A"
+        }
+       },
+       {
+        "type": "text",
+        "text": "living",
+        "x": 14,
+        "y": -12,
+        "font": "outfit",
+        "font_size": 16,
+        "anchor": "bottom-left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 376,
+      "y": 240,
+      "w": 124,
+      "h": 107,
+      "fill": "#F1E9D6",
+      "border": "#1A1A1A",
+      "border_width": 3,
+      "color": "#1A1A1A",
+      "bind": "kitchen",
+      "toggle": true,
+      "action": "kitchen",
+      "on": {
+       "fill": "#D8352A",
+       "color": "#FFFFFF"
+      },
+      "down": {
+       "move": [
+        2,
+        2
+       ]
+      },
+      "children": [
+       {
+        "type": "icon",
+        "icon": "fire",
+        "size": 30,
+        "x": 14,
+        "y": 12
+       },
+       {
+        "type": "box",
+        "x": -14,
+        "y": 12,
+        "w": 22,
+        "h": 22,
+        "anchor": "top-right",
+        "radius": "full",
+        "border": "#1A1A1A",
+        "border_width": 3,
+        "bind": "kitchen",
+        "on": {
+         "fill": "#1A1A1A"
+        }
+       },
+       {
+        "type": "text",
+        "text": "kitchen",
+        "x": 14,
+        "y": -12,
+        "font": "outfit",
+        "font_size": 16,
+        "anchor": "bottom-left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 246,
+      "y": 353,
+      "w": 124,
+      "h": 107,
+      "fill": "#F1E9D6",
+      "border": "#1A1A1A",
+      "border_width": 3,
+      "color": "#1A1A1A",
+      "bind": "study",
+      "toggle": true,
+      "action": "study",
+      "on": {
+       "fill": "#1F4E9C",
+       "color": "#FFFFFF"
+      },
+      "down": {
+       "move": [
+        2,
+        2
+       ]
+      },
+      "children": [
+       {
+        "type": "icon",
+        "icon": "lightbulb-filament",
+        "size": 30,
+        "x": 14,
+        "y": 12
+       },
+       {
+        "type": "box",
+        "x": -14,
+        "y": 12,
+        "w": 22,
+        "h": 22,
+        "anchor": "top-right",
+        "radius": "full",
+        "border": "#1A1A1A",
+        "border_width": 3,
+        "bind": "study",
+        "on": {
+         "fill": "#1A1A1A"
+        }
+       },
+       {
+        "type": "text",
+        "text": "study",
+        "x": 14,
+        "y": -12,
+        "font": "outfit",
+        "font_size": 16,
+        "anchor": "bottom-left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 376,
+      "y": 353,
+      "w": 124,
+      "h": 107,
+      "fill": "#F1E9D6",
+      "border": "#1A1A1A",
+      "border_width": 3,
+      "color": "#1A1A1A",
+      "bind": "porch",
+      "toggle": true,
+      "action": "porch",
+      "on": {
+       "fill": "#F2B81E",
+       "color": "#1A1A1A"
+      },
+      "down": {
+       "move": [
+        2,
+        2
+       ]
+      },
+      "children": [
+       {
+        "type": "icon",
+        "icon": "door",
+        "size": 30,
+        "x": 14,
+        "y": 12
+       },
+       {
+        "type": "box",
+        "x": -14,
+        "y": 12,
+        "w": 22,
+        "h": 22,
+        "anchor": "top-right",
+        "radius": "full",
+        "border": "#1A1A1A",
+        "border_width": 3,
+        "bind": "porch",
+        "on": {
+         "fill": "#1A1A1A"
+        }
+       },
+       {
+        "type": "text",
+        "text": "porch",
+        "x": 14,
+        "y": -12,
+        "font": "outfit",
+        "font_size": 16,
+        "anchor": "bottom-left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 506,
+      "y": 240,
+      "w": 274,
+      "h": 107,
+      "fill": "#F2B81E",
+      "clip": true,
+      "children": [
+       {
+        "type": "arc",
+        "x": 14,
+        "y": 12,
+        "w": 84,
+        "h": 84,
+        "start": 270,
+        "end": 269,
+        "width": 12,
+        "color": "#1A1A1A",
+        "track": "#D9A312",
+        "bind": "solar",
+        "max": 4
+       },
+       {
+        "type": "text",
+        "text": "solar",
+        "x": 114,
+        "y": 16,
+        "font": "outfit",
+        "font_size": 16,
+        "color": "#1A1A1A"
+       },
+       {
+        "type": "text",
+        "bind": "solar",
+        "x": 114,
+        "y": 36,
+        "font": "outfit",
+        "font_size": 40,
+        "color": "#1A1A1A",
+        "unit": " kW",
+        "precision": 1
+       },
+       {
+        "type": "box",
+        "x": 234,
+        "y": 62,
+        "w": 110,
+        "h": 110,
+        "radius": "full",
+        "fill": "#D8352A"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 506,
+      "y": 353,
+      "w": 274,
+      "h": 107,
+      "fill": "#F1E9D6",
+      "border": "#1A1A1A",
+      "border_width": 3,
+      "children": [
+       {
+        "type": "text",
+        "text": "target",
+        "x": 16,
+        "y": 10,
+        "font": "outfit",
+        "font_size": 16,
+        "color": "#1A1A1A"
+       },
+       {
+        "type": "stepper",
+        "x": 16,
+        "y": 40,
+        "w": 240,
+        "bind": "target",
+        "action": "target",
+        "min": 16,
+        "max": 26,
+        "step": 0.5,
+        "unit": "°",
+        "size": 52,
+        "style": "strong"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "time": "09:41",
+  "temp": 21.4,
+  "humidity": 46,
+  "week": [
+   9,
+   12,
+   8,
+   14,
+   11,
+   7,
+   10
+  ],
+  "solar": 2.6,
+  "target": 21.5,
+  "living": true,
+  "kitchen": false,
+  "study": true,
+  "porch": false
+ },
+ "actions": {
+  "living": {
+   "set": "living"
+  },
+  "kitchen": {
+   "set": "kitchen"
+  },
+  "study": {
+   "set": "study"
+  },
+  "porch": {
+   "set": "porch"
+  },
+  "target": {
+   "set": "target"
+  }
+ }
+}
