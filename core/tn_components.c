@@ -1783,7 +1783,7 @@ static lv_obj_t *build_chips(tn_t *tn, lv_obj_t *parent, const cJSON *node)
  * "drift": {"x": px, "y": px, "period": ms, "delay": ms, "back": true, "bind": key}
  * moves it that far and (unless "back" is false) back again, eased.
  * With "bind" either runs only while the value is on. Neither runs on paper. */
-typedef struct { lv_obj_t *obj; int32_t period, on, delay, dx, dy; uint8_t low; bool drift, back, running; } motion_t;
+typedef struct { lv_obj_t *obj; int32_t period, on, delay, dx, dy; uint8_t low; bool drift, back, running, smooth; } motion_t;
 
 static void motion_step(lv_anim_t *a, int32_t v)
 {
@@ -1791,6 +1791,8 @@ static void motion_step(lv_anim_t *a, int32_t v)
     if (m->drift) {
         lv_obj_set_style_translate_x(m->obj, m->dx * v / 1024, 0);
         lv_obj_set_style_translate_y(m->obj, m->dy * v / 1024, 0);
+    } else if (m->smooth) {
+        lv_obj_set_style_opa(m->obj, (lv_opa_t)(m->low + (255 - m->low) * v / 1024), 0);
     } else {
         lv_obj_set_style_opa(m->obj, v < m->on ? LV_OPA_COVER : m->low, 0);
     }
@@ -1820,6 +1822,11 @@ static void motion_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fir
         lv_anim_set_duration(&a, (uint32_t)(m->back ? m->period / 2 : m->period));
         if (m->back) lv_anim_set_playback_duration(&a, (uint32_t)(m->period / 2));
         lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    } else if (m->smooth) {   /* a breath: down to "low" and up again, eased */
+        lv_anim_set_values(&a, 1024, 0);
+        lv_anim_set_duration(&a, (uint32_t)(m->period / 2));
+        lv_anim_set_playback_duration(&a, (uint32_t)(m->period / 2));
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
     } else {
         lv_anim_set_values(&a, 0, m->period);
         lv_anim_set_duration(&a, (uint32_t)m->period);
@@ -1845,6 +1852,7 @@ static void moves(tn_t *tn, lv_obj_t *o, const cJSON *node)
         m->dx = tn_px(tn, (int32_t)tn_num(spec, "x", 0));
         m->dy = tn_px(tn, (int32_t)tn_num(spec, "y", 0));
         m->back = tn_flag(spec, "back", true);
+        m->smooth = tn_flag(spec, "smooth", false);
         tn_bind(tn, tn_str(spec, "bind", ""), o, motion_apply, m);   /* the binding owns m, and ends its animation */
     }
 }
@@ -2829,6 +2837,8 @@ static void box_on_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fir
     else lv_obj_remove_state(b->obj, LV_STATE_CHECKED);
 }
 
+static void eased_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
 static lv_obj_t *build_box(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     lv_obj_t *o = box(parent);
@@ -2856,6 +2866,20 @@ static lv_obj_t *build_box(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (cJSON_IsObject(on)) {
         paint(tn, o, on, LV_STATE_CHECKED);
         if (cJSON_IsObject(down)) paint(tn, o, down, LV_STATE_CHECKED | LV_STATE_PRESSED);
+    }
+    /* "ease": ms. Going on, going off and going down under a finger are then
+     * a change over that long and not a jump. Not on paper. */
+    const int32_t ease = (int32_t)tn_num(node, "ease", 0);
+    if (ease > 0 && tn->theme.motion) {
+        static const lv_style_prop_t EASED[] = {LV_STYLE_BG_COLOR, LV_STYLE_BG_OPA, LV_STYLE_TEXT_COLOR, LV_STYLE_BORDER_COLOR, LV_STYLE_SHADOW_COLOR,
+                                                LV_STYLE_SHADOW_OPA, LV_STYLE_SHADOW_WIDTH, LV_STYLE_TRANSLATE_X, LV_STYLE_TRANSLATE_Y, 0};
+        lv_style_transition_dsc_t *tr = calloc(1, sizeof *tr);
+        if (tr) {
+            lv_style_transition_dsc_init(tr, EASED, lv_anim_path_ease_out, (uint32_t)ease, 0, NULL);
+            static const lv_state_t STATES[] = {0, LV_STATE_PRESSED, LV_STATE_CHECKED, LV_STATE_CHECKED | LV_STATE_PRESSED};
+            for (size_t i = 0; i < sizeof STATES / sizeof *STATES; i++) lv_obj_set_style_transition(o, tr, STATES[i]);
+            lv_obj_add_event_cb(o, eased_gone, LV_EVENT_DELETE, tr);
+        }
     }
     const char *action = tn_str(node, "action", NULL);
     if (action) {

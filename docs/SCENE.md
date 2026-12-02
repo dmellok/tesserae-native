@@ -92,7 +92,8 @@ four greys.
 The look of a box: `fill`, `fill_to` with `grad` (`v` or `h`) for a gradient, `fill_opa` (percent), `border` with
 `border_width`, `radius`, `color` (of the text and icons in it), and `shadow` (a colour) with `shadow_x`, `shadow_y`,
 `shadow_blur`, `shadow_opa`. `down` is an object of the same keys for while a finger is on it, and `on` for while the
-value of `bind` is on (or equals `is`); both also take `move: [x, y]`, so a key can go down. With `toggle: true` a
+value of `bind` is on (or equals `is`); both also take `move: [x, y]`, so a key can go down. `"ease": ms` on the box makes those
+changes of look take that long on a lit glass. With `toggle: true` a
 box with `bind` and `action` is a switch: a tap flips the value at once and sends `action` with the new state. A colour is `"#RRGGBB"` or
 a name from the theme: `page`, `card`, `text`, `muted`, `line`, `accent`, `on_accent`.
 
@@ -108,7 +109,7 @@ Any node, anywhere, also takes:
 | `when`, `unless` | A key: the node is there only while its value is on (or equals the node's `is`), or only while it is not. |
 
 `blink` on any node flashes it: `{"period": ms, "on": ms, "delay": ms, "low": percent, "bind": key}` shows it for `on`
-of every `period` and at `low` opacity (0 by default) for the rest. `delay` sets one node behind another, so a row of
+of every `period` and at `low` opacity (0 by default) for the rest. With `"smooth": true` it breathes: down to `low` and up again, eased. `delay` sets one node behind another, so a row of
 them chases. `drift` moves a node to and fro: `{"x": px, "y": px, "period": ms, "delay": ms, "back": true}`, eased, and
 with `"back": false` it starts again from where it began. With `bind` either runs only while the value is on. Neither
 runs on paper.
