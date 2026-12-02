@@ -1,96 +1,101 @@
-"""The house on the reTerminal E1003, in the System 7 look: its 10.3 inches lying down, 3 x 2 windows a page."""
+"""The house on the reTerminal E1003: System 7 windows without the pixel faces,
+and inside them tiles of the scene's own drawing. 10.3 inches, lying down."""
 import json
 sources, actions, data = {}, {}, {}
-KEY = 50   # a key's side: a finger, not a stylus
+K, W, G, D = "#000000", "#FFFFFF", "#AAAAAA", "#555555"
 
-def light(key, name, entity, icon="lightbulb", level=True):
+def T(text, size, font="outfit", **m): return {"type": "text", "text": text, "font": font, "font_size": size, **m}
+def tile(kids, **m):
+    return {"type": "box", "radius": 10, "fill": W, "border": K, "border_width": 2, "color": K, "down": {"fill": G}, "children": kids, **m}
+
+def light_tile(key, name, entity, icon="lightbulb"):
     sources[key] = {"ha": entity}
     actions[key + ".tap"] = {"ha": "light.toggle", "on": "light.turn_on", "off": "light.turn_off", "entity_id": entity}
     data[key] = False
-    node = {"type": "light", "label": name, "icon": icon, "bind": key, "action": key + ".tap"}
-    if level:
-        sources[key + "_level"] = {"ha": entity, "attribute": "brightness", "percent_of": 255}
-        actions[key + ".level"] = {"ha": "light.turn_on", "entity_id": entity, "value_key": "brightness_pct"}
-        data[key + "_level"] = 0
-        node.update(level=key + "_level", action_level=key + ".level")
-    return node
+    return tile([{"type": "icon", "icon": icon, "size": 36, "x": 10, "y": 10},
+                 {"type": "box", "anchor": "top-right", "x": -10, "y": 12, "w": 14, "h": 14, "radius": "full", "border": K, "border_width": 2, "bind": key, "on": {"fill": W, "border": W}},
+                 T(name, 13, anchor="bottom-left", x=10, y=-24), T("On", 12, font="regular", anchor="bottom-left", x=10, y=-8, when=key),
+                 T("Off", 12, font="regular", anchor="bottom-left", x=10, y=-8, unless=key)],
+                bind=key, toggle=True, action=key + ".tap", on={"fill": K, "color": W})
 
-def keys_card(label, icon, state_key, keys):
-    """A window with what something is, and a row of large keys under it."""
-    return {"type": "card", "label": label, "icon": icon, "gap": 6, "children": [
-        {"type": "state_line"} if False else {"type": "text", "bind": state_key, "style": "title"},
-        {"type": "space"},
-        {"type": "row", "align": "between", "cross": "center", "children": [
-            {"type": "key", "icon": i, "size": KEY, "action": a, **extra} for i, a, extra in keys]}]}
-
-def blind(key, name, entity):
+def light_card(key, name, entity, icon="lightbulb"):
     sources[key] = {"ha": entity}
+    actions[key + ".tap"] = {"ha": "light.toggle", "on": "light.turn_on", "off": "light.turn_off", "entity_id": entity}
+    sources[key + "_level"] = {"ha": entity, "attribute": "brightness", "percent_of": 255}
+    actions[key + ".level"] = {"ha": "light.turn_on", "entity_id": entity, "value_key": "brightness_pct"}
+    data.update({key: False, key + "_level": 0})
+    return {"type": "light", "label": name, "icon": icon, "bind": key, "action": key + ".tap", "level": key + "_level", "action_level": key + ".level"}
+
+def blind_tile(key, name, entity):
+    sources[key] = {"ha": entity}
+    actions[key + ".tap"] = {"ha": "cover.toggle", "entity_id": entity}
     data[key] = "closed"
-    made = []
-    for icon, service in (("arrow-up", "open_cover"), ("pause", "stop_cover"), ("arrow-down", "close_cover")):
-        actions[f"{key}.{service}"] = {"ha": "cover." + service, "entity_id": entity}
-        made.append((icon, f"{key}.{service}", {}))
-    return keys_card(name, "garage", key, made)
+    o = {"when": key, "is": "open"}; c = {"unless": key, "is": "open"}
+    return tile([{"type": "icon", "icon": "sun", "size": 24, "anchor": "left", "x": 10, **o}, {"type": "icon", "icon": "moon", "size": 24, "anchor": "left", "x": 10, **c},
+                 T(name, 14, anchor="left", x=42, y=-8), T("Blind open", 11, font="regular", anchor="left", x=42, y=8, **o),
+                 T("Blind closed", 11, font="regular", anchor="left", x=42, y=8, **c)],
+                bind=key, action=key + ".tap", fill=G, on={"fill": W}, **{"is": "open"})
 
-P = "media_player.living_room_spotify"
-sources.update({"play": {"ha": P}, "play_title": {"ha": P, "attribute": "media_title"}, "play_artist": {"ha": P, "attribute": "media_artist"}})
-actions.update({"play.tap": {"ha": "media_player.media_play_pause", "entity_id": P}, "play.next": {"ha": "media_player.media_next_track", "entity_id": P},
-                "play.prev": {"ha": "media_player.media_previous_track", "entity_id": P}})
-data.update({"play": "idle", "play_title": "Nothing playing", "play_artist": ""})
-player = {"type": "card", "label": "Spotify", "icon": "music-notes", "gap": 2, "span": [2, 1], "children": [
-    {"type": "text", "bind": "play_title", "style": "title"},
-    {"type": "text", "bind": "play_artist"},
-    {"type": "space"},
-    {"type": "row", "align": "center", "cross": "center", "gap": 28, "children": [
-        {"type": "key", "icon": "skip-back", "size": KEY, "action": "play.prev"},
-        {"type": "key", "icon": "play", "icon_on": "pause", "bind": "play", "size": KEY + 12, "action": "play.tap"},
-        {"type": "key", "icon": "skip-forward", "size": KEY, "action": "play.next"}]}]}
+def push(name, icon, action):
+    return tile([{"type": "icon", "icon": icon, "size": 34, "x": 10, "y": 8}, T(name, 15, anchor="bottom-left", x=10, y=-10)], action=action, down={"fill": K, "color": W})
 
-AC = "climate.living_room_ac"
-sources["ac_target"] = {"ha": AC, "attribute": "temperature"}
-data["ac_target"] = 18
-def degree(n):
-    actions[f"ac.{n}"] = {"ha": "climate.set_temperature", "entity_id": AC, "data": {"temperature": n}}
-    return {"type": "box", "w": 38, "h": KEY, "radius": 8, "fill": "#ffffff", "border": "#000000", "border_width": 2, "color": "#000000",
-            "bind": "ac_target", "is": n, "action": f"ac.{n}", "on": {"fill": "#000000", "color": "#ffffff"},
-            "down": {"fill": "#000000", "color": "#ffffff"},
-            "children": [{"type": "text", "text": f"{n}°", "anchor": "center", "font": "outfit", "font_size": 20}]}
-ac = {"type": "card", "label": "Air con", "icon": "snowflake", "gap": 6, "children": [
-    {"type": "text", "text": "Set to", "style": "title"},
-    {"type": "space"},
-    {"type": "row", "align": "between", "cross": "center", "children": [degree(n) for n in (18, 20, 22, 24)]}]}
+def window(label, icon, child, **m):
+    return {"type": "card", "label": label, "icon": icon, "children": [{**child, "grow": 1}], **m}
 
-sources.update({"wx": {"ha": "weather.forecast_home", "attribute": "temperature"}, "wx_cond": {"ha": "weather.forecast_home"}, "wx_fc": {"forecast": "weather.forecast_home"}})
-data.update({"wx": 12, "wx_cond": "partlycloudy", "wx_fc": []})
-weather = {"type": "weather", "label": "Outside", "icon": "sun-horizon", "bind": "wx", "unit": "°", "condition": "wx_cond", "forecast": "wx_fc"}
+LIGHTS = [("bedside", "Bedside", "light.bedroom_bedside", "moon"), ("headboard", "Headboard", "light.bedroom_headboard", "lightbulb-filament"),
+          ("tall", "Tall lamp", "light.living_room_tall_lamp", "lightbulb"), ("short", "Short lamp", "light.living_room_short_lamp", "lightbulb"),
+          ("bar_l", "Bar left", "light.office_light_bar_left", "lightning"), ("bar_r", "Bar right", "light.office_light_bar_right", "lightning"),
+          ("shoot", "Shooting", "light.shooting_lights", "camera"), ("strip", "Strip", "light.office_shooting_table", "star")]
+actions["all_off"] = {"ha": "light.turn_off", "entity_id": [e for _, _, e, _ in LIGHTS]}
 actions["filming"] = {"ha": "scene.turn_on", "entity_id": "scene.filming"}
 
-def page(pid, title, cards):
-    return {"id": pid, "title": title, "root": {"type": "grid", "cols": 3, "rows": 2, "gap": 12, "children": cards}}
+AC = "climate.living_room_ac"
+sources.update({"ac": {"ha": AC}, "ac_target": {"ha": AC, "attribute": "temperature"}})
+actions.update({"ac.set": {"ha": "climate.set_temperature", "entity_id": AC, "value_key": "temperature"},
+                "ac.tap": {"ha": "climate.toggle", "on": "climate.turn_on", "off": "climate.turn_off", "entity_id": AC}})
+data.update({"ac": "off", "ac_target": 22})
+aircon = {"type": "card", "label": "Air con", "icon": "snowflake", "gap": 6, "children": [
+    {"type": "stepper", "bind": "ac_target", "action": "ac.set", "min": 18, "max": 30, "step": 1, "unit": "°", "size": 32, "style": "title"},
+    {**tile([{"type": "icon", "icon": "power", "size": 22, "anchor": "left", "x": 12}, T("Cooling", 14, anchor="left", x=42, unless="ac", **{"is": "off"}), T("Off", 14, anchor="left", x=42, when="ac", **{"is": "off"})],
+            bind="ac", action="ac.tap", fill=K, color=W, on={"fill": W, "color": K}, **{"is": "off"}), "grow": 1}]}
 
-LIGHTS = ["light.bedroom_bedside", "light.bedroom_headboard", "light.living_room_tall_lamp", "light.living_room_short_lamp",
-          "light.office_light_bar_left", "light.office_light_bar_right", "light.shooting_lights", "light.office_shooting_table"]
-actions["all_off"] = {"ha": "light.turn_off", "entity_id": LIGHTS}
-pages = [
-    page("bedroom", "Bedroom", [light("bedside", "Bedside", "light.bedroom_bedside"),
-                                light("headboard", "Headboard", "light.bedroom_headboard", "lightbulb-filament"),
-                                blind("bed_blind", "Bedroom blinds", "cover.bedroom_blind"),
-                                {"type": "button", "label": "All lights off", "icon": "power", "action": "all_off"},
-                                {**weather, "span": [2, 1]}]),
-    page("living", "Living", [light("tall", "Tall lamp", "light.living_room_tall_lamp", "lightbulb-filament"),
-                              light("short", "Short lamp", "light.living_room_short_lamp"),
-                              blind("lounge_blind", "Lounge blinds", "cover.lounge_blind"), ac, player]),
-    page("office", "Office", [light("bar_l", "Light bar left", "light.office_light_bar_left"),
-                              light("bar_r", "Light bar right", "light.office_light_bar_right"),
-                              blind("office_blind", "Office blinds", "cover.office_blind"),
-                              light("shoot", "Shooting lights", "light.shooting_lights", "camera"),
-                              light("strip", "Light strip", "light.office_shooting_table", "lightning"),
-                              {"type": "button", "label": "Filming", "icon": "camera", "action": "filming"}]),
-    page("house", "House", [blind("all_blinds", "All blinds", "cover.all_blinds"),
-                            {"type": "clock", "label": "Now", "icon": "clock", "hours": "24", "date": True, "span": [2, 1]},
-                            {"type": "button", "label": "All lights off", "icon": "power", "action": "all_off"},
-                            {**weather, "span": [2, 1]}]),
-]
-scene = {"scene": 0, "look": "os7", "pages": pages, "data": data, "sources": sources, "actions": actions}
+sources.update({"wx": {"ha": "weather.forecast_home", "attribute": "temperature"}, "wx_cond": {"ha": "weather.forecast_home"}, "wx_fc": {"forecast": "weather.forecast_home"},
+                "in_t": {"ha": "sensor.ir_repeater_temperature"}, "in_h": {"history": "sensor.ir_repeater_temperature", "hours": 24, "points": 48}})
+data.update({"wx": 12, "wx_cond": "partlycloudy", "wx_fc": [], "in_t": 21.4, "in_h": []})
+weather = {"type": "weather", "label": "Outside", "icon": "sun-horizon", "bind": "wx", "unit": "°", "condition": "wx_cond", "forecast": "wx_fc"}
+inside = {"type": "chart", "label": "Inside, 24 h", "icon": "thermometer", "bind": "in_t", "unit": "°", "precision": 1, "history": "in_h", "kind": "line"}
+
+P = "media_player.living_room_spotify"
+sources.update({"play": {"ha": P}, "play_title": {"ha": P, "attribute": "media_title"}, "play_artist": {"ha": P, "attribute": "media_artist"}, "art": {"picture": {"ha": P}}})
+actions.update({"play.tap": {"ha": "media_player.media_play_pause", "entity_id": P}, "play.next": {"ha": "media_player.media_next_track", "entity_id": P},
+                "play.prev": {"ha": "media_player.media_previous_track", "entity_id": P}})
+data.update({"play": "idle", "play_title": "Nothing playing", "play_artist": "", "art": ""})
+player = {"type": "card", "label": "Spotify", "icon": "music-notes", "gap": 4, "children": [
+    {"type": "text", "bind": "play_title", "style": "title"}, {"type": "text", "bind": "play_artist"}, {"type": "space"},
+    {"type": "row", "align": "center", "cross": "center", "gap": 26, "children": [
+        {"type": "key", "icon": "skip-back", "size": 64, "action": "play.prev"},
+        {"type": "key", "icon": "play", "icon_on": "pause", "bind": "play", "size": 84, "action": "play.tap"},
+        {"type": "key", "icon": "skip-forward", "size": 64, "action": "play.next"}]}]}
+
+def grid(cols, rows, kids, gap=8): return {"type": "grid", "cols": cols, "rows": rows, "gap": gap, "children": kids}
+def page(pid, title, cols, rows, cards): return {"id": pid, "title": title, "root": grid(cols, rows, cards, 10)}
+
+wide = tile([{"type": "icon", "icon": "power", "size": 24, "anchor": "left", "x": 10}, T("All off", 14, anchor="left", x=42, y=-8), T("Every light", 11, font="regular", anchor="left", x=42, y=8)], action="all_off", down={"fill": K, "color": W})
+home = page("home", "Home", 4, 12, [
+    {"type": "clock", "label": "Now", "icon": "clock", "hours": "24", "date": True, "span": [2, 5]},
+    {**weather, "span": [2, 5]},
+    window("Lights", "lightbulb", grid(3, 2, [light_tile(*l) for l in LIGHTS[:6]]), span=[2, 7]),
+    window("House", "house", grid(1, 4, [blind_tile("bed_blind", "Bedroom", "cover.bedroom_blind"), blind_tile("lounge_blind", "Lounge", "cover.lounge_blind"),
+                                         blind_tile("office_blind", "Office", "cover.office_blind"), wide], 6), span=[1, 7]),
+    {**inside, "span": [1, 3]}, {**aircon, "span": [1, 4]}])
+music = page("music", "Music", 4, 3, [
+    {"type": "image", "label": "Now playing", "icon": "music-notes", "bind": "art", "span": [2, 3]},
+    {**player, "span": [2, 2]},
+    window("Scenes", "star", grid(2, 1, [push("Filming", "camera", "filming"), push("All lights off", "power", "all_off")]), span=[2, 1])])
+office = page("office", "Office", 3, 2, [
+    light_card("bar_l", "Light bar left", "light.office_light_bar_left"), light_card("bar_r", "Light bar right", "light.office_light_bar_right"),
+    light_card("shoot", "Shooting lights", "light.shooting_lights", "camera"), light_card("strip", "Light strip", "light.office_shooting_table", "lightning"),
+    light_card("tall", "Tall lamp", "light.living_room_tall_lamp", "lightbulb-filament"), light_card("short", "Short lamp", "light.living_room_short_lamp")])
+scene = {"scene": 0, "look": "os7", "pixel_type": False, "pages": [home, music, office], "data": data, "sources": sources, "actions": actions}
 json.dump(scene, open("home-e1003.json", "w"), indent=1, ensure_ascii=False)
 print(len(json.dumps(scene)), "bytes")

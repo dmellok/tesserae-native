@@ -28,6 +28,7 @@ typedef struct {
     int32_t unit;         /* os7: one pixel of the old Mac on this glass (short side / 240) */
     bool ink;             /* a paper glass */
     bool motion;          /* things may animate */
+    bool plain_type;      /* os7 without its pixel faces: "pixel_type": false on the scene */
 } tn_theme_t;
 
 void tn_theme_pick(tn_theme_t *out, const char *name, tn_glass_t glass);

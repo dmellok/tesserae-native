@@ -84,6 +84,16 @@ const lv_font_t *tn_font(tn_t *tn, tn_type_t type)
         [TN_TYPE_TITLE] = {FACE_PIXEL_BOLD, 32}, [TN_TYPE_NUMBER] = {FACE_OUTFIT, 54},
         [TN_TYPE_HERO] = {FACE_OUTFIT, 108},
     };
+    /* os7 for a reader who would sooner not have the pixel faces: the same
+     * windows and menus, set in Outfit and the plain text face. */
+    static const struct { int face; int px; } OS7_PLAIN[TN_TYPE_COUNT] = {
+        [TN_TYPE_CAPTION] = {FACE_REGULAR, 14}, [TN_TYPE_LABEL] = {FACE_OUTFIT, 16},
+        [TN_TYPE_BODY] = {FACE_REGULAR, 15},    [TN_TYPE_STRONG] = {FACE_SEMIBOLD, 15},
+        [TN_TYPE_TITLE] = {FACE_OUTFIT, 28},    [TN_TYPE_NUMBER] = {FACE_OUTFIT, 54},
+        [TN_TYPE_HERO] = {FACE_OUTFIT, 108},
+    };
+    if (tn->theme.look == TN_LOOK_OS7 && tn->theme.plain_type)
+        return font_get(tn, OS7_PLAIN[type].face, tn_px(tn, OS7_PLAIN[type].px));
     if (tn->theme.look == TN_LOOK_OS7) {
         int32_t px = tn_px(tn, OS7[type].px);
         /* The two pixel faces are drawn on a grid of 16: off it their pixels
@@ -102,7 +112,11 @@ const lv_font_t *tn_font_figure(tn_t *tn, int32_t design_px)
 }
 
 /* The menu bar's clock is set a touch lighter than its titles. */
-const lv_font_t *tn_font_menu_clock(tn_t *tn) { return font_get(tn, FACE_PIXEL, 16 * (tn_px(tn, 16) >= 24 ? (tn_px(tn, 16) + 8) / 16 : 1)); }
+const lv_font_t *tn_font_menu_clock(tn_t *tn)
+{
+    if (tn->theme.plain_type) return font_get(tn, FACE_SEMIBOLD, tn_px(tn, 15));
+    return font_get(tn, FACE_PIXEL, 16 * (tn_px(tn, 16) >= 24 ? (tn_px(tn, 16) + 8) / 16 : 1));
+}
 
 /* A face by the name a scene gives it, at any size. */
 const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px)
@@ -692,6 +706,7 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     int32_t h = lv_display_get_vertical_resolution(tn->display);
 
     tn_theme_pick(&tn->theme, tn_str(scene, "theme", NULL), tn->glass);
+    tn->theme.plain_type = !tn_flag(scene, "pixel_type", true);
     if (!tn->theme.ink) {
         /* A palette names the colours of a lit glass one by one ("#RRGGBB").
          * Paper keeps its inks. "accent" alone is the older, shorter form. */

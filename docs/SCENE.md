@@ -14,6 +14,7 @@ This is the spike's format. It will change; `"scene": 0` says so.
 | `palette` | Optional colours for a lit glass, each `"#RRGGBB"`: `page`, `card`, `card_down`, `text`, `muted`, `line`, `accent`, `on_accent`, `border`. Paper keeps its inks. |
 | `accent` | Optional `"#RRGGBB"` accent for a lit glass; the short form of a palette with one colour. |
 | `look` | How the parts are drawn: `"soft"` (default, rounded cards) or `"os7"` (the classic Macintosh System 7, after Mosaic's look of that name: windows with title bars on the 50% desktop, and a menu bar whose titles are the pages). |
+| `pixel_type` | `false` sets the os7 look in Outfit and the plain text face instead of its pixel faces. The windows, menu bar and desktop stay. |
 | `scale` | Optional multiplier on every size. `1` suits a glass 480 pixels on its short side. |
 | `pad` | Space around a page, in design pixels. Default 16. |
 | `pages` | A list of pages. Each has an `id`, a `root` node, and optionally a `title` (its name in the os7 menu bar and at the top of a detail page), `title_bind` (a detail page named by a value), `detail: true`, a `pad` of its own and a `background`. |

@@ -1367,7 +1367,8 @@ static void forecast_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool f
     int shown = 0;
     const cJSON *day;
     cJSON_ArrayForEach(day, value) {
-        if (shown == 4 || !cJSON_IsObject(day)) break;
+        /* The plain faces run wider than the pixel ones: a day fewer on a line. */
+        if (shown == (OS7 && tn->theme.plain_type ? 3 : 4) || !cJSON_IsObject(day)) break;
         char buf[48], high[12];
         format_number(high, sizeof high, tn_num(day, "high", 0), 0);
         lv_obj_t *col = box(w->days);
@@ -1379,7 +1380,8 @@ static void forecast_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool f
             lv_obj_set_style_pad_column(col, tn_px(tn, 5), 0);
             icon(tn, col, weather_icon(tn_str(day, "condition", "")), 20);
             snprintf(buf, sizeof buf, "%s %s\xC2\xB0", tn_str(day, "day", ""), high);
-            text(tn, col, buf, TN_TYPE_CAPTION, false);
+            /* As wide as it reads, whatever the face: a share of the row cut a wider one short. */
+            lv_obj_set_width(text(tn, col, buf, TN_TYPE_CAPTION, false), LV_SIZE_CONTENT);
         } else {
             lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
             lv_obj_set_style_pad_row(col, tn_px(tn, 4), 0);
