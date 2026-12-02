@@ -779,6 +779,8 @@ static lv_obj_t *build_list(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 
 /* ---- chart ---------------------------------------------------------------- */
 
+static lv_obj_t *build_graph(tn_t *tn, lv_obj_t *parent, const cJSON *node);
+
 static lv_obj_t *build_chart(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     lv_obj_t *c = card(tn, parent);
@@ -788,7 +790,12 @@ static lv_obj_t *build_chart(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         number_t *n = number_row(tn, c, node, TN_TYPE_TITLE, NULL);
         if (n) tn_bind(tn, now, c, number_apply, n);
     }
-    history(tn, c, c, tn_str(node, "history", ""), 0);
+    if (cJSON_GetObjectItemCaseSensitive(node, "kind") || cJSON_GetObjectItemCaseSensitive(node, "history2") ||
+        cJSON_GetObjectItemCaseSensitive(node, "range")) {
+        build_graph(tn, c, node);
+    } else {
+        history(tn, c, c, tn_str(node, "history", ""), 0);
+    }
     return c;
 }
 
@@ -802,6 +809,24 @@ static tn_type_t type_named(const char *name)
     return TN_TYPE_BODY;
 }
 
+/* A line of text bound to a value: a string as it is, a number with the
+ * decimals, the prefix and the unit the node gives it, a truth as On or Off. */
+typedef struct { int precision; char prefix[16], suffix[16]; } label_fmt_t;
+
+static void label_fmt_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    const label_fmt_t *f = b->state;
+    char buf[96] = "";
+    if (cJSON_IsString(value)) snprintf(buf, sizeof buf, "%s%s%s", f->prefix, value->valuestring, f->suffix);
+    else if (cJSON_IsNumber(value)) {
+        char number[32];
+        format_number(number, sizeof number, value->valuedouble, f->precision);
+        snprintf(buf, sizeof buf, "%s%s%s", f->prefix, number, f->suffix);
+    } else if (cJSON_IsBool(value)) snprintf(buf, sizeof buf, "%s", cJSON_IsTrue(value) ? "On" : "Off");
+    lv_label_set_text(b->obj, buf);
+}
+
 static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     lv_obj_t *l = text(tn, parent, tn_str(node, "text", ""), type_named(tn_str(node, "style", NULL)),
@@ -811,7 +836,15 @@ static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_style_text_align(l, strcmp(align, "center") == 0 ? LV_TEXT_ALIGN_CENTER
                                        : strcmp(align, "right") == 0 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
     const char *key = tn_str(node, "bind", NULL);
-    if (key) bind_text(tn, l, l, key);
+    if (key) {
+        label_fmt_t *f = calloc(1, sizeof *f);
+        if (f) {
+            f->precision = (int)tn_num(node, "precision", -1);
+            snprintf(f->prefix, sizeof f->prefix, "%s", tn_str(node, "prefix", ""));
+            snprintf(f->suffix, sizeof f->suffix, "%s", tn_str(node, "unit", tn_str(node, "suffix", "")));
+            tn_bind(tn, key, l, label_fmt_apply, f);
+        }
+    }
     return l;
 }
 
@@ -1717,7 +1750,7 @@ lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page)
 
 static bool is_part(const char *type)
 {
-    static const char *PARTS[] = {"text", "icon", "key", "bar", "space", "box", "line", "arc"};
+    static const char *PARTS[] = {"text", "icon", "key", "bar", "space", "box", "line", "arc", "stepper", "segments"};
     for (size_t i = 0; i < sizeof PARTS / sizeof *PARTS; i++)
         if (strcmp(type, PARTS[i]) == 0) return true;
     return false;
@@ -1763,7 +1796,30 @@ static void key_face_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool f
 static lv_obj_t *build_key(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     const char *face = tn_str(node, "icon", "power");
-    lv_obj_t *key = round_key(tn, parent, face, (int32_t)tn_num(node, "size", 44), tn_str(node, "action", ""));
+    const bool hold = tn_flag(node, "hold", false);
+    const int32_t size = (int32_t)tn_num(node, "size", 44);
+    lv_obj_t *key = round_key(tn, parent, face, size, hold ? "" : tn_str(node, "action", ""));
+    if (key && hold) {
+        /* Not sent by a tap: a finger has to stay on it. For a garage door. */
+        tap_t *tap = calloc(1, sizeof *tap);
+        if (tap) {
+            tap->tn = tn;
+            snprintf(tap->action, sizeof tap->action, "%s", tn_str(node, "action", ""));
+            lv_obj_add_event_cb(key, tap_send, LV_EVENT_LONG_PRESSED, tap);
+            lv_obj_add_event_cb(key, tap_gone, LV_EVENT_DELETE, tap);
+        }
+    }
+    const char *words = tn_str(node, "label", NULL);
+    if (key && words) {
+        /* With a word under its icon the key is a rounded bar, not a circle. */
+        const cJSON *w = cJSON_GetObjectItemCaseSensitive(node, "w");
+        lv_obj_set_width(key, cJSON_IsNumber(w) ? tn_px(tn, (int32_t)w->valuedouble) : tn_px(tn, size * 8 / 5));
+        lv_obj_set_style_radius(key, OS7 ? 4 * tn->theme.unit : tn_px(tn, 14), 0);
+        lv_obj_set_flex_flow(key, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(key, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_row(key, tn_px(tn, 2), 0);
+        text(tn, key, words, TN_TYPE_CAPTION, false);
+    }
     const char *key_bind = tn_str(node, "bind", NULL), *on = tn_str(node, "icon_on", NULL);
     if (key && key_bind && on) {
         key_face_t *k = calloc(1, sizeof *k);
@@ -1794,6 +1850,291 @@ static lv_obj_t *build_bar(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     slider_paint(s);
     tn_bind(tn, tn_str(node, "bind", ""), bar, slider_apply, s);
     return bar;
+}
+
+/* ---- a graph ------------------------------------------------------------------
+ *
+ * History as a line or as bars, with a second series behind the first and the
+ * range it covers written beside it. Bare, so it goes in a card of the scene's
+ * own making as well as in the chart card. */
+typedef struct {
+    lv_obj_t *chart, *hi, *lo;
+    lv_chart_series_t *series[2];
+    int32_t *points[2];
+    int count[2];
+    int precision;
+    char unit[12];
+} graph_t;
+
+static void graph_range(graph_t *g)
+{
+    int32_t lo = INT32_MAX, hi = INT32_MIN;
+    for (int s = 0; s < 2; s++)
+        for (int i = 0; i < g->count[s]; i++) {
+            if (g->points[s][i] < lo) lo = g->points[s][i];
+            if (g->points[s][i] > hi) hi = g->points[s][i];
+        }
+    if (lo > hi) return;
+    const bool bars = lv_chart_get_type(g->chart) == LV_CHART_TYPE_BAR;
+    const int32_t room = (hi - lo) / 8 + 1;
+    /* Bars stand on nothing when all of them are above it, so their heights compare. */
+    lv_chart_set_axis_range(g->chart, LV_CHART_AXIS_PRIMARY_Y, bars && lo > 0 ? 0 : lo - room, hi + room);
+    char number[32], line[48];
+    if (g->hi) { format_number(number, sizeof number, hi / 100.0, g->precision); snprintf(line, sizeof line, "%s%s", number, g->unit); lv_label_set_text(g->hi, line); }
+    if (g->lo) { format_number(number, sizeof number, lo / 100.0, g->precision); snprintf(line, sizeof line, "%s%s", number, g->unit); lv_label_set_text(g->lo, line); }
+}
+
+static void graph_take(graph_t *g, int s, const cJSON *value)
+{
+    const int count = cJSON_IsArray(value) ? cJSON_GetArraySize(value) : 0;
+    if (count < 2) { g->count[s] = 0; if (s == 0) lv_obj_add_flag(g->chart, LV_OBJ_FLAG_HIDDEN); return; }
+    int32_t *points = realloc(g->points[s], (size_t)count * sizeof *points);
+    if (!points) return;
+    g->points[s] = points;
+    g->count[s] = count;
+    for (int i = 0; i < count; i++) {
+        const cJSON *v = cJSON_GetArrayItem(value, i);
+        points[i] = (int32_t)lround((cJSON_IsNumber(v) ? v->valuedouble : 0) * 100.0);
+    }
+    if (s == 0) {
+        lv_obj_remove_flag(g->chart, LV_OBJ_FLAG_HIDDEN);
+        lv_chart_set_point_count(g->chart, (uint32_t)count);
+    }
+    /* The second series is drawn over the first's count: a longer one is cut. */
+    if (s == 0 || count >= g->count[0]) lv_chart_set_series_ext_y_array(g->chart, g->series[s], g->points[s]);
+    graph_range(g);
+    lv_chart_refresh(g->chart);
+}
+
+static void graph_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first) { (void)tn; (void)first; graph_take(b->state, 0, value); }
+
+typedef struct { graph_t *g; } graph_second_t;
+static void graph_apply_second(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    graph_take(((graph_second_t *)b->state)->g, 1, value);
+}
+
+static void graph_gone(lv_event_t *e)
+{
+    graph_t *g = lv_event_get_user_data(e);
+    free(g->points[0]);
+    free(g->points[1]);
+}
+
+static lv_obj_t *build_graph(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const tn_theme_t *t = &tn->theme;
+    graph_t *g = calloc(1, sizeof *g);
+    if (!g) return NULL;
+    g->precision = (int)tn_num(node, "precision", -1);
+    snprintf(g->unit, sizeof g->unit, "%s", tn_str(node, "unit", ""));
+    lv_obj_t *wrap = flex(parent, true);
+    lv_obj_set_height(wrap, lv_pct(100));
+    lv_obj_set_flex_grow(wrap, 1);
+    lv_obj_set_style_pad_column(wrap, tn_px(tn, 8), 0);
+    const bool bars = strcmp(tn_str(node, "kind", "line"), "bars") == 0;
+    lv_obj_t *c = lv_chart_create(wrap);
+    lv_obj_remove_style_all(c);
+    lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_height(c, lv_pct(100));
+    lv_obj_set_flex_grow(c, 1);
+    lv_chart_set_type(c, bars ? LV_CHART_TYPE_BAR : LV_CHART_TYPE_LINE);
+    lv_chart_set_div_line_count(c, 0, 0);
+    lv_obj_set_style_pad_ver(c, tn_px(tn, 3), 0);
+    if (bars) {
+        lv_obj_set_style_pad_column(c, tn_px(tn, 3), 0);
+        lv_obj_set_style_radius(c, OS7 ? 0 : tn_px(tn, 2), LV_PART_ITEMS);
+    } else {
+        lv_obj_set_style_line_width(c, OS7 ? 2 * t->unit : tn_px(tn, 3), LV_PART_ITEMS);
+        lv_obj_set_style_line_rounded(c, !OS7, LV_PART_ITEMS);
+        lv_obj_set_style_width(c, 0, LV_PART_INDICATOR);
+        lv_obj_set_style_height(c, 0, LV_PART_INDICATOR);
+    }
+    if (tn_flag(node, "base", false)) {   /* a line under it to stand on */
+        lv_obj_set_style_border_width(c, tn_px(tn, 2), 0);
+        lv_obj_set_style_border_side(c, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_color(c, t->text, 0);
+    }
+    g->chart = c;
+    const char *second = tn_str(node, "history2", NULL);
+    /* The one behind first, so the main series is drawn over it. */
+    if (second) g->series[1] = lv_chart_add_series(c, t->ink ? t->muted : t->line, LV_CHART_AXIS_PRIMARY_Y);
+    g->series[0] = lv_chart_add_series(c, t->ink ? t->text : t->accent, LV_CHART_AXIS_PRIMARY_Y);
+    if (tn_flag(node, "range", false)) {
+        lv_obj_t *col = flex(wrap, false);
+        lv_obj_set_width(col, LV_SIZE_CONTENT);
+        lv_obj_set_height(col, lv_pct(100));
+        lv_obj_set_flex_align(col, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+        g->hi = text(tn, col, "", TN_TYPE_CAPTION, true);
+        g->lo = text(tn, col, "", TN_TYPE_CAPTION, true);
+    }
+    lv_obj_add_event_cb(c, graph_gone, LV_EVENT_DELETE, g);
+    tn_bind(tn, tn_str(node, "history", tn_str(node, "bind", "")), c, graph_apply, g);
+    if (second) {
+        graph_second_t *two = calloc(1, sizeof *two);
+        if (two) { two->g = g; tn_bind(tn, second, c, graph_apply_second, two); }
+    }
+    return wrap;
+}
+
+/* ---- a stepper: a number with a large key either side ----------------------- */
+
+typedef struct {
+    tn_t *tn;
+    double value, min, max, step;
+    int precision;
+    char unit[12], key[40], action[48];
+    lv_obj_t *label;
+} stepper_t;
+
+static void stepper_show(stepper_t *s)
+{
+    char number[32], line[48];
+    format_number(number, sizeof number, s->value, s->precision);
+    snprintf(line, sizeof line, "%s%s", number, s->unit);
+    lv_label_set_text(s->label, line);
+}
+
+static void stepper_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    stepper_t *s = b->state;
+    if (cJSON_IsNumber(value)) s->value = value->valuedouble;
+    stepper_show(s);
+}
+
+static void stepper_move(stepper_t *s, double by)
+{
+    double v = s->value + by;
+    if (v < s->min) v = s->min;
+    if (v > s->max) v = s->max;
+    if (v == s->value) return;
+    char json[32];
+    snprintf(json, sizeof json, "%.*f", s->precision < 0 ? 2 : s->precision, v);
+    /* Shown at once; the host's next value confirms or corrects it. */
+    if (s->key[0]) tn_set(s->tn, s->key, json);
+    else { s->value = v; stepper_show(s); }
+    tn_emit(s->tn, s->action, json);
+}
+
+static void stepper_less(lv_event_t *e) { stepper_t *s = lv_event_get_user_data(e); stepper_move(s, -s->step); }
+static void stepper_more(lv_event_t *e) { stepper_t *s = lv_event_get_user_data(e); stepper_move(s, s->step); }
+
+static lv_obj_t *build_stepper(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    stepper_t *s = calloc(1, sizeof *s);
+    if (!s) return NULL;
+    s->tn = tn;
+    s->min = tn_num(node, "min", 0);
+    s->max = tn_num(node, "max", 100);
+    s->step = tn_num(node, "step", 1);
+    s->value = s->min;
+    s->precision = (int)tn_num(node, "precision", s->step < 1 ? 1 : 0);
+    snprintf(s->unit, sizeof s->unit, "%s", tn_str(node, "unit", ""));
+    snprintf(s->key, sizeof s->key, "%s", tn_str(node, "bind", ""));
+    snprintf(s->action, sizeof s->action, "%s", tn_str(node, "action", ""));
+    const int32_t side = (int32_t)tn_num(node, "size", 64);
+    lv_obj_t *row = flex(parent, true);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *less = round_key(tn, row, "minus", side, "");
+    s->label = text(tn, row, "", type_named(tn_str(node, "style", "title")), false);
+    lv_obj_set_flex_grow(s->label, 1);
+    lv_obj_set_style_text_align(s->label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_t *more = round_key(tn, row, "plus", side, "");
+    if (less) lv_obj_add_event_cb(less, stepper_less, LV_EVENT_CLICKED, s);
+    if (more) lv_obj_add_event_cb(more, stepper_more, LV_EVENT_CLICKED, s);
+    stepper_show(s);
+    tn_bind(tn, s->key, row, stepper_apply, s);   /* the binding owns s */
+    return row;
+}
+
+/* ---- segments: a few choices side by side, one of them in force -------------- */
+
+#define SEGMENTS_MAX 6
+typedef struct {
+    tn_t *tn;
+    char key[40], action[48];
+    int count;
+    lv_obj_t *cell[SEGMENTS_MAX];
+    const cJSON *value[SEGMENTS_MAX];
+} segments_t;
+
+static void segments_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    segments_t *s = b->state;
+    for (int i = 0; i < s->count; i++) {
+        if (cJSON_Compare(s->value[i], value, true)) lv_obj_add_state(s->cell[i], LV_STATE_CHECKED);
+        else lv_obj_remove_state(s->cell[i], LV_STATE_CHECKED);
+    }
+}
+
+static void segments_tap(lv_event_t *e)
+{
+    segments_t *s = lv_event_get_user_data(e);
+    lv_obj_t *cell = lv_event_get_target_obj(e);
+    for (int i = 0; i < s->count; i++) {
+        if (s->cell[i] != cell) continue;
+        char *json = cJSON_PrintUnformatted(s->value[i]);
+        if (!json) return;
+        if (s->key[0]) tn_set(s->tn, s->key, json);
+        tn_emit(s->tn, s->action, json);
+        free(json);
+        return;
+    }
+}
+
+static lv_obj_t *build_segments(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const tn_theme_t *t = &tn->theme;
+    segments_t *s = calloc(1, sizeof *s);
+    if (!s) return NULL;
+    s->tn = tn;
+    snprintf(s->key, sizeof s->key, "%s", tn_str(node, "bind", ""));
+    snprintf(s->action, sizeof s->action, "%s", tn_str(node, "action", ""));
+    lv_obj_t *row = flex(parent, true);
+    lv_obj_set_height(row, tn_px(tn, (int32_t)tn_num(node, "size", 56)));
+    const int32_t edge = OS7 ? t->unit : tn_px(tn, 2);
+    lv_obj_set_style_radius(row, OS7 ? 4 * t->unit : tn_px(tn, 12), 0);
+    lv_obj_set_style_clip_corner(row, true, 0);
+    lv_obj_set_style_border_width(row, edge, 0);
+    lv_obj_set_style_border_color(row, t->ink || OS7 ? t->text : t->line, 0);
+    lv_obj_set_style_bg_color(row, t->ink || OS7 ? t->card : t->line, 0);
+    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+    const cJSON *option;
+    cJSON_ArrayForEach(option, cJSON_GetObjectItemCaseSensitive(node, "options")) {
+        if (s->count == SEGMENTS_MAX) break;
+        const cJSON *value = cJSON_IsObject(option) ? cJSON_GetObjectItemCaseSensitive(option, "value") : option;
+        const char *label = cJSON_IsObject(option) ? tn_str(option, "label", NULL) : cJSON_IsString(option) ? option->valuestring : NULL;
+        const char *glyph = cJSON_IsObject(option) ? tn_str(option, "icon", NULL) : NULL;
+        if (!value) continue;
+        lv_obj_t *cell = box(row);
+        lv_obj_set_height(cell, lv_pct(100));
+        lv_obj_set_flex_grow(cell, 1);
+        lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(cell, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(cell, tn_px(tn, 6), 0);
+        lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(cell, t->ink || OS7 ? t->card : t->line, 0);
+        lv_obj_set_style_text_color(cell, t->text, 0);
+        lv_obj_set_style_bg_color(cell, t->ink || OS7 ? t->text : t->accent, LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(cell, t->ink || OS7 ? t->card : t->on_accent, LV_STATE_CHECKED);
+        if (s->count > 0) {   /* a line between two cells */
+            lv_obj_set_style_border_width(cell, edge, 0);
+            lv_obj_set_style_border_side(cell, LV_BORDER_SIDE_LEFT, 0);
+            lv_obj_set_style_border_color(cell, t->ink || OS7 ? t->text : t->page, 0);
+        }
+        if (glyph) icon(tn, cell, glyph, 22);
+        if (label) text(tn, cell, label, TN_TYPE_STRONG, false);
+        lv_obj_add_event_cb(cell, segments_tap, LV_EVENT_CLICKED, s);
+        s->cell[s->count] = cell;
+        s->value[s->count] = value;
+        s->count++;
+    }
+    tn_bind(tn, s->key, row, segments_apply, s);   /* the binding owns s */
+    return row;
 }
 
 /* ---- free drawing -----------------------------------------------------------
@@ -1999,7 +2340,7 @@ static lv_obj_t *build_box(tn_t *tn, lv_obj_t *parent, const cJSON *node)
             if (value) t->value = cJSON_PrintUnformatted(value);
             if (tn_flag(node, "toggle", false)) snprintf(t->flips, sizeof t->flips, "%s", tn_str(node, "bind", ""));
             lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_add_event_cb(o, free_tap_send, LV_EVENT_CLICKED, t);
+            lv_obj_add_event_cb(o, free_tap_send, tn_flag(node, "hold", false) ? LV_EVENT_LONG_PRESSED : LV_EVENT_CLICKED, t);
             lv_obj_add_event_cb(o, free_tap_gone, LV_EVENT_DELETE, t);
         }
     }
@@ -2322,6 +2663,9 @@ static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(type, "key") == 0) return build_key(tn, parent, node);
     if (strcmp(type, "bar") == 0) return build_bar(tn, parent, node);
     if (strcmp(type, "space") == 0) return spacer(parent);
+    if (strcmp(type, "graph") == 0) return build_graph(tn, parent, node);
+    if (strcmp(type, "stepper") == 0) return build_stepper(tn, parent, node);
+    if (strcmp(type, "segments") == 0) return build_segments(tn, parent, node);
     if (strcmp(type, "box") == 0) return build_box(tn, parent, node);
     if (strcmp(type, "line") == 0) return build_line(tn, parent, node);
     if (strcmp(type, "arc") == 0) return build_arc(tn, parent, node);
