@@ -155,6 +155,28 @@ static void binding_gone(lv_event_t *e)
     }
 }
 
+const cJSON *tn_value(const tn_t *tn, const char *key)
+{
+    if (!key || !tn->data) return NULL;
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(tn->data, key);
+    if (v || !strchr(key, '.')) return v;
+    char path[96];
+    snprintf(path, sizeof path, "%s", key);
+    v = tn->data;
+    for (char *part = path, *dot; part && v; part = dot ? dot + 1 : NULL) {
+        dot = strchr(part, '.');
+        if (dot) *dot = 0;
+        if (cJSON_IsArray(v)) {
+            char *end;
+            const long at = strtol(part, &end, 10);
+            v = *part && !*end ? cJSON_GetArrayItem(v, (int)at) : NULL;
+        } else {
+            v = cJSON_GetObjectItemCaseSensitive(v, part);
+        }
+    }
+    return v;
+}
+
 tn_binding_t *tn_bind(tn_t *tn, const char *key, lv_obj_t *obj, tn_apply_fn apply, void *state)
 {
     if (tn->binding_count == tn->binding_cap) {
@@ -173,7 +195,7 @@ tn_binding_t *tn_bind(tn_t *tn, const char *key, lv_obj_t *obj, tn_apply_fn appl
     b->obj = obj;
     b->apply = apply;
     b->state = state;
-    if (apply) apply(tn, b, key ? cJSON_GetObjectItemCaseSensitive(tn->data, key) : NULL, true);
+    if (apply) apply(tn, b, tn_value(tn, key), true);
     return b;
 }
 
@@ -218,9 +240,12 @@ bool tn_set(tn_t *tn, const char *key, const char *value_json)
     }
     if (held) cJSON_ReplaceItemInObjectCaseSensitive(tn->data, key, value);
     else cJSON_AddItemToObject(tn->data, key, value);
+    const size_t key_len = strlen(key);
     for (int i = 0; i < tn->binding_count; i++) {
         tn_binding_t *b = &tn->bindings[i];
-        if (b->apply && strcmp(b->key, key) == 0) b->apply(tn, b, value, false);
+        if (!b->apply) continue;
+        if (strcmp(b->key, key) == 0) b->apply(tn, b, value, false);
+        else if (strncmp(b->key, key, key_len) == 0 && b->key[key_len] == '.') b->apply(tn, b, tn_value(tn, b->key), false);
     }
     /* A palette that arrives as a value re-themes the page: what is built from
      * the theme (bars, graphs, cards) is built again in the new colours. Parts
@@ -345,7 +370,7 @@ static void entrance(tn_t *tn, lv_obj_t *root)
         lv_anim_t a;
         lv_anim_init(&a);
         lv_anim_set_var(&a, child);
-        lv_anim_set_delay(&a, 60 + i * 45);
+        lv_anim_set_delay(&a, 60 + (i < 10 ? i : 10) * 45);   /* a long page is not kept waiting */
         lv_anim_set_duration(&a, 420);
         lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
         lv_anim_set_early_apply(&a, true);
@@ -356,6 +381,12 @@ static void entrance(tn_t *tn, lv_obj_t *root)
         lv_anim_set_exec_cb(&a, rise_opa);
         lv_anim_start(&a);
     }
+}
+
+static void title_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    if (cJSON_IsString(value)) lv_label_set_text(b->obj, value->valuestring);
 }
 
 void tn_show_page(tn_t *tn, int index, bool animate)
@@ -382,7 +413,7 @@ void tn_show_page(tn_t *tn, int index, bool animate)
     lv_obj_add_event_cb(screen, on_gesture, LV_EVENT_GESTURE, tn);
 
     const bool os7 = tn->theme.look == TN_LOOK_OS7;
-    int32_t pad = tn_px(tn, (int32_t)tn_num(tn->scene, "pad", 16));
+    int32_t pad = tn_px(tn, (int32_t)tn_num(page, "pad", tn_num(tn->scene, "pad", 16)));   /* a page may have its own */
     lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
     lv_obj_t *holder = screen;
     if (os7) {
@@ -419,7 +450,12 @@ void tn_show_page(tn_t *tn, int index, bool animate)
         }
     }
 
-    if (detail) tn_build_back_header(tn, holder, tn_str(page, "title", tn_str(page, "id", "")));
+    if (detail) {
+        lv_obj_t *head = tn_build_back_header(tn, holder, tn_str(page, "title", tn_str(page, "id", "")));
+        /* "title_bind": the page is named by a value, as what was picked. */
+        const char *named = tn_str(page, "title_bind", NULL);
+        if (named && head) tn_bind(tn, named, lv_obj_get_child(head, -1), title_apply, NULL);
+    }
 
     lv_obj_t *root = NULL;
     const cJSON *node = cJSON_GetObjectItemCaseSensitive(page, "root");

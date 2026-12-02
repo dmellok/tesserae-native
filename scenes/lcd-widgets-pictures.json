@@ -1,0 +1,425 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "dark",
+ "palette": {
+  "accent": "#A990FF",
+  "text": "#F4F6FB",
+  "muted": "#8C93AD",
+  "line": "#232A47",
+  "page": "#0C0F1D",
+  "card": "#151A2E"
+ },
+ "pages": [
+  {
+   "id": "pictures",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#0C0F1D",
+    "clip": true,
+    "children": [
+     {
+      "type": "box",
+      "x": -180,
+      "y": -220,
+      "w": 520,
+      "h": 520,
+      "radius": "full",
+      "fill": "#A990FF",
+      "fill_opa": 9
+     },
+     {
+      "type": "text",
+      "text": "PICTURES FROM WIDGETS",
+      "x": 24,
+      "y": 18,
+      "font": "semibold",
+      "font_size": 11,
+      "color": "#8C93AD",
+      "letter_space": 3
+     },
+     {
+      "type": "text",
+      "text": "Today in pictures",
+      "x": 24,
+      "y": 34,
+      "font": "outfit",
+      "font_size": 30,
+      "color": "#F4F6FB"
+     },
+     {
+      "type": "box",
+      "x": 20,
+      "y": 84,
+      "w": 500,
+      "h": 218,
+      "radius": 30,
+      "fill": "#151A2E",
+      "border": "#232A47",
+      "border_width": 1,
+      "clip": true,
+      "children": [
+       {
+        "type": "image",
+        "bind": "apod",
+        "frame": false,
+        "x": 0,
+        "y": 0,
+        "w": 500,
+        "h": 218
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 0,
+        "w": "100%",
+        "h": 92,
+        "anchor": "bottom",
+        "fill": "#05060C",
+        "fill_opa": 72
+       },
+       {
+        "type": "box",
+        "x": 20,
+        "y": 16,
+        "w": 150,
+        "h": 24,
+        "radius": 12,
+        "fill": "#FF7A59",
+        "children": [
+         {
+          "type": "text",
+          "text": "ASTRONOMY · TODAY",
+          "x": 0,
+          "y": 0,
+          "font": "semibold",
+          "font_size": 10,
+          "color": "#1B0E0A",
+          "anchor": "center",
+          "letter_space": 2
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "bind": "apod_title",
+        "x": 20,
+        "y": -44,
+        "font": "outfit",
+        "font_size": 26,
+        "color": "#F4F6FB",
+        "anchor": "bottom-left",
+        "w": 460
+       },
+       {
+        "type": "text",
+        "bind": "apod_by",
+        "x": 20,
+        "y": -18,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#C7CBDD",
+        "anchor": "bottom-left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 536,
+      "y": 84,
+      "w": 244,
+      "h": 218,
+      "radius": 26,
+      "fill": "#151A2E",
+      "border": "#232A47",
+      "border_width": 1,
+      "children": [
+       {
+        "type": "text",
+        "text": "ON THIS DAY",
+        "x": 18,
+        "y": 18,
+        "font": "semibold",
+        "font_size": 11,
+        "color": "#A990FF",
+        "letter_space": 3
+       },
+       {
+        "type": "text",
+        "bind": "otd_date",
+        "x": 18,
+        "y": 38,
+        "font": "outfit",
+        "font_size": 26,
+        "color": "#F4F6FB"
+       },
+       {
+        "type": "box",
+        "x": 18,
+        "y": 80,
+        "w": 208,
+        "h": 120,
+        "radius": 18,
+        "fill": "#232A47",
+        "clip": true,
+        "children": [
+         {
+          "type": "image",
+          "bind": "otd_p0",
+          "frame": false,
+          "x": 0,
+          "y": 0,
+          "w": 208,
+          "h": 120
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 20,
+      "y": 318,
+      "w": 244,
+      "h": 142,
+      "radius": 26,
+      "fill": "#151A2E",
+      "border": "#232A47",
+      "border_width": 1,
+      "children": [
+       {
+        "type": "box",
+        "x": 12,
+        "y": 12,
+        "w": 96,
+        "h": 118,
+        "radius": 18,
+        "fill": "#232A47",
+        "clip": true,
+        "children": [
+         {
+          "type": "image",
+          "bind": "otd_p1",
+          "frame": false,
+          "x": 0,
+          "y": 0,
+          "w": 96,
+          "h": 118
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "bind": "otd_y1",
+        "x": 122,
+        "y": 14,
+        "font": "outfit",
+        "font_size": 26,
+        "color": "#A990FF"
+       },
+       {
+        "type": "text",
+        "bind": "otd_t1",
+        "x": 122,
+        "y": 48,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#F4F6FB",
+        "w": 110
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 278,
+      "y": 318,
+      "w": 244,
+      "h": 142,
+      "radius": 26,
+      "fill": "#151A2E",
+      "border": "#232A47",
+      "border_width": 1,
+      "children": [
+       {
+        "type": "box",
+        "x": 12,
+        "y": 12,
+        "w": 96,
+        "h": 118,
+        "radius": 18,
+        "fill": "#232A47",
+        "clip": true,
+        "children": [
+         {
+          "type": "image",
+          "bind": "otd_p2",
+          "frame": false,
+          "x": 0,
+          "y": 0,
+          "w": 96,
+          "h": 118
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "bind": "otd_y2",
+        "x": 122,
+        "y": 14,
+        "font": "outfit",
+        "font_size": 26,
+        "color": "#A990FF"
+       },
+       {
+        "type": "text",
+        "bind": "otd_t2",
+        "x": 122,
+        "y": 48,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#F4F6FB",
+        "w": 110
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 536,
+      "y": 318,
+      "w": 244,
+      "h": 142,
+      "radius": 26,
+      "fill": "#151A2E",
+      "border": "#232A47",
+      "border_width": 1,
+      "children": [
+       {
+        "type": "box",
+        "x": 12,
+        "y": 12,
+        "w": 96,
+        "h": 118,
+        "radius": 18,
+        "fill": "#232A47",
+        "clip": true,
+        "children": [
+         {
+          "type": "image",
+          "bind": "otd_p3",
+          "frame": false,
+          "x": 0,
+          "y": 0,
+          "w": 96,
+          "h": 118
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "bind": "otd_y3",
+        "x": 122,
+        "y": 14,
+        "font": "outfit",
+        "font_size": 26,
+        "color": "#A990FF"
+       },
+       {
+        "type": "text",
+        "bind": "otd_t3",
+        "x": 122,
+        "y": 48,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#F4F6FB",
+        "w": 110
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "apod_title": "The picture of the day",
+  "apod_by": "",
+  "otd_date": "3 December",
+  "otd_y1": 1900,
+  "otd_t1": "",
+  "otd_y2": 1900,
+  "otd_t2": "",
+  "otd_y3": 1900,
+  "otd_t3": ""
+ },
+ "sources": {
+  "apod": {
+   "picture": {
+    "widget": "picture_apod",
+    "field": "url"
+   }
+  },
+  "apod_title": {
+   "widget": "picture_apod",
+   "field": "title"
+  },
+  "apod_by": {
+   "widget": "picture_apod",
+   "field": "copyright"
+  },
+  "otd_date": {
+   "widget": "news_wikipedia_otd",
+   "field": "date"
+  },
+  "otd_p0": {
+   "picture": {
+    "widget": "news_wikipedia_otd",
+    "field": "items[0].thumb"
+   }
+  },
+  "otd_p1": {
+   "picture": {
+    "widget": "news_wikipedia_otd",
+    "field": "items[1].thumb"
+   }
+  },
+  "otd_y1": {
+   "widget": "news_wikipedia_otd",
+   "field": "items[1].year"
+  },
+  "otd_t1": {
+   "widget": "news_wikipedia_otd",
+   "field": "items[1].text"
+  },
+  "otd_p2": {
+   "picture": {
+    "widget": "news_wikipedia_otd",
+    "field": "items[2].thumb"
+   }
+  },
+  "otd_y2": {
+   "widget": "news_wikipedia_otd",
+   "field": "items[2].year"
+  },
+  "otd_t2": {
+   "widget": "news_wikipedia_otd",
+   "field": "items[2].text"
+  },
+  "otd_p3": {
+   "picture": {
+    "widget": "news_wikipedia_otd",
+    "field": "items[3].thumb"
+   }
+  },
+  "otd_y3": {
+   "widget": "news_wikipedia_otd",
+   "field": "items[3].year"
+  },
+  "otd_t3": {
+   "widget": "news_wikipedia_otd",
+   "field": "items[3].text"
+  }
+ }
+}

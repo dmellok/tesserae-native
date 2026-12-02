@@ -1,0 +1,449 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "dark",
+ "palette": {
+  "accent": "#2DE0C8",
+  "text": "#EEF3F6",
+  "muted": "#7C8894",
+  "line": "#3A4650",
+  "page": "#101418",
+  "card": "#1A2026"
+ },
+ "pages": [
+  {
+   "id": "printer",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#101418",
+    "children": [
+     {
+      "type": "text",
+      "text": "X2D",
+      "x": 28,
+      "y": 16,
+      "font": "outfit",
+      "font_size": 26,
+      "color": "#EEF3F6"
+     },
+     {
+      "type": "text",
+      "text": "benchy_v3.3mf",
+      "x": 92,
+      "y": 24,
+      "font": "regular",
+      "font_size": 15,
+      "color": "#7C8894"
+     },
+     {
+      "type": "box",
+      "x": -28,
+      "y": 16,
+      "w": 112,
+      "h": 30,
+      "anchor": "top-right",
+      "radius": 15,
+      "fill": "#12352F",
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 0,
+        "w": 8,
+        "h": 8,
+        "anchor": "left",
+        "radius": 4,
+        "fill": "#2DE0C8"
+       },
+       {
+        "type": "text",
+        "text": "PRINTING",
+        "x": 30,
+        "y": 0,
+        "font": "semibold",
+        "font_size": 12,
+        "color": "#2DE0C8",
+        "anchor": "left",
+        "letter_space": 2
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 28,
+      "y": 62,
+      "w": 300,
+      "h": 300,
+      "radius": 28,
+      "fill": "#1A2026",
+      "children": [
+       {
+        "type": "arc",
+        "anchor": "center",
+        "w": 236,
+        "h": 236,
+        "start": 270,
+        "end": 269,
+        "width": 18,
+        "color": "#2DE0C8",
+        "track": "#23303A",
+        "bind": "progress",
+        "rounded": true
+       },
+       {
+        "type": "text",
+        "bind": "progress",
+        "x": 0,
+        "y": -10,
+        "font": "outfit",
+        "font_size": 76,
+        "color": "#EEF3F6",
+        "anchor": "center",
+        "unit": "%"
+       },
+       {
+        "type": "text",
+        "text": "layer 142 of 220",
+        "x": 0,
+        "y": 40,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7C8894",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 348,
+      "y": 62,
+      "w": 196,
+      "h": 96,
+      "radius": 18,
+      "fill": "#1A2026",
+      "children": [
+       {
+        "type": "text",
+        "text": "Nozzle",
+        "x": 16,
+        "y": 12,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#7C8894"
+       },
+       {
+        "type": "text",
+        "bind": "nozzle",
+        "x": 16,
+        "y": 30,
+        "font": "outfit",
+        "font_size": 40,
+        "color": "#EEF3F6",
+        "unit": "°"
+       },
+       {
+        "type": "text",
+        "text": "of 220°",
+        "x": -16,
+        "y": 56,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#7C8894",
+        "anchor": "top-right"
+       },
+       {
+        "type": "bar",
+        "x": 16,
+        "y": 80,
+        "w": 164,
+        "bind": "nozzle",
+        "min": 0,
+        "max": 220,
+        "size": 6,
+        "color": "#FF7A45",
+        "track": "#2A323A"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 556,
+      "y": 62,
+      "w": 196,
+      "h": 96,
+      "radius": 18,
+      "fill": "#1A2026",
+      "children": [
+       {
+        "type": "text",
+        "text": "Bed",
+        "x": 16,
+        "y": 12,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#7C8894"
+       },
+       {
+        "type": "text",
+        "bind": "bed",
+        "x": 16,
+        "y": 30,
+        "font": "outfit",
+        "font_size": 40,
+        "color": "#EEF3F6",
+        "unit": "°"
+       },
+       {
+        "type": "text",
+        "text": "of 60°",
+        "x": -16,
+        "y": 56,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#7C8894",
+        "anchor": "top-right"
+       },
+       {
+        "type": "bar",
+        "x": 16,
+        "y": 80,
+        "w": 164,
+        "bind": "bed",
+        "min": 0,
+        "max": 60,
+        "size": 6,
+        "color": "#FF7A45",
+        "track": "#2A323A"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 348,
+      "y": 174,
+      "w": 404,
+      "h": 188,
+      "radius": 18,
+      "fill": "#1A2026",
+      "children": [
+       {
+        "type": "text",
+        "text": "Temperatures, last hour",
+        "x": 16,
+        "y": 12,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#7C8894"
+       },
+       {
+        "type": "graph",
+        "x": 16,
+        "y": 40,
+        "w": 372,
+        "h": 132,
+        "history": "nozzle_h",
+        "history2": "bed_h",
+        "range": true,
+        "unit": "°"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 28,
+      "y": 378,
+      "w": 170,
+      "h": 74,
+      "radius": 18,
+      "fill": "#1A2026",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "timer",
+        "size": 26,
+        "anchor": "left",
+        "x": 16,
+        "color": "#2DE0C8"
+       },
+       {
+        "type": "text",
+        "text": "Time left",
+        "x": 54,
+        "y": -10,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#7C8894",
+        "anchor": "left"
+       },
+       {
+        "type": "text",
+        "text": "1 h 12 m",
+        "x": 54,
+        "y": 10,
+        "font": "semibold",
+        "font_size": 18,
+        "color": "#EEF3F6",
+        "anchor": "left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 210,
+      "y": 378,
+      "w": 170,
+      "h": 74,
+      "radius": 18,
+      "fill": "#1A2026",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "package",
+        "size": 26,
+        "anchor": "left",
+        "x": 16,
+        "color": "#2DE0C8"
+       },
+       {
+        "type": "text",
+        "text": "Filament",
+        "x": 54,
+        "y": -10,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#7C8894",
+        "anchor": "left"
+       },
+       {
+        "type": "text",
+        "text": "PLA · 38 g",
+        "x": 54,
+        "y": 10,
+        "font": "semibold",
+        "font_size": 18,
+        "color": "#EEF3F6",
+        "anchor": "left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 392,
+      "y": 378,
+      "w": 174,
+      "h": 74,
+      "radius": 18,
+      "fill": "#23303A",
+      "color": "#EEF3F6",
+      "action": "pause",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "pause",
+        "size": 26,
+        "anchor": "left",
+        "x": 22
+       },
+       {
+        "type": "text",
+        "text": "Pause",
+        "x": 60,
+        "y": 0,
+        "font": "semibold",
+        "font_size": 18,
+        "anchor": "left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 578,
+      "y": 378,
+      "w": 174,
+      "h": 74,
+      "radius": 18,
+      "fill": "#3A1D1A",
+      "color": "#FF8A7A",
+      "action": "stop",
+      "hold": true,
+      "children": [
+       {
+        "type": "icon",
+        "icon": "x",
+        "size": 26,
+        "anchor": "left",
+        "x": 22
+       },
+       {
+        "type": "text",
+        "text": "Hold to stop",
+        "x": 60,
+        "y": 0,
+        "font": "semibold",
+        "font_size": 16,
+        "anchor": "left"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "progress": 64,
+  "nozzle": 220,
+  "bed": 60,
+  "nozzle_h": [
+   25,
+   25,
+   25,
+   64.0,
+   103.0,
+   142.0,
+   181.0,
+   220,
+   220,
+   220,
+   220,
+   220,
+   220,
+   220,
+   220,
+   220,
+   220,
+   220
+  ],
+  "bed_h": [
+   25,
+   25,
+   25,
+   32.0,
+   39.0,
+   46.0,
+   53.0,
+   60,
+   60,
+   60,
+   60,
+   60,
+   60,
+   60,
+   60,
+   60,
+   60,
+   60
+  ]
+ },
+ "actions": {
+  "pause": {
+   "set": "x"
+  },
+  "stop": {
+   "set": "x"
+  }
+ }
+}

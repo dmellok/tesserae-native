@@ -1,0 +1,440 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "light",
+ "palette": {
+  "page": "#F3F1EC",
+  "card": "#FFFFFF",
+  "card_down": "#F7F5F0",
+  "text": "#1F2430",
+  "muted": "#7C8496",
+  "line": "#E4E0D8",
+  "accent": "#5B7CFA",
+  "on_accent": "#FFFFFF"
+ },
+ "pages": [
+  {
+   "id": "agenda",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#F3F1EC",
+    "children": [
+     {
+      "type": "text",
+      "text": "THURSDAY",
+      "font": "semibold",
+      "font_size": 12,
+      "color": "#7C8496",
+      "letter_space": 4,
+      "x": 32,
+      "y": 30
+     },
+     {
+      "type": "text",
+      "text": "3",
+      "font": "outfit",
+      "font_size": 120,
+      "color": "#1F2430",
+      "x": 28,
+      "y": 40
+     },
+     {
+      "type": "text",
+      "text": "December",
+      "font": "outfit",
+      "font_size": 26,
+      "color": "#1F2430",
+      "x": 32,
+      "y": 176
+     },
+     {
+      "type": "box",
+      "x": 32,
+      "y": 226,
+      "w": 150,
+      "h": 1,
+      "fill": "#E4E0D8"
+     },
+     {
+      "type": "text",
+      "bind": "count",
+      "font": "outfit",
+      "font_size": 40,
+      "color": "#5B7CFA",
+      "x": 32,
+      "y": 244
+     },
+     {
+      "type": "text",
+      "text": "things today",
+      "font": "regular",
+      "font_size": 14,
+      "color": "#7C8496",
+      "x": 32,
+      "y": 292
+     },
+     {
+      "type": "text",
+      "text": "Next in 40 minutes",
+      "font": "semibold",
+      "font_size": 14,
+      "color": "#1F2430",
+      "x": 32,
+      "y": 420
+     },
+     {
+      "type": "text",
+      "text": "Tap one to open it",
+      "font": "regular",
+      "font_size": 12,
+      "color": "#7C8496",
+      "x": 32,
+      "y": 440
+     },
+     {
+      "type": "each",
+      "bind": "events",
+      "max": 4,
+      "gap": 14,
+      "x": 230,
+      "y": 34,
+      "w": 540,
+      "item": {
+       "type": "box",
+       "x": 0,
+       "y": 0,
+       "w": "100%",
+       "h": 86,
+       "radius": 18,
+       "fill": "#FFFFFF",
+       "shadow": "#000000",
+       "shadow_y": 4,
+       "shadow_blur": 14,
+       "shadow_opa": 8,
+       "down": {
+        "fill": "#F7F5F0",
+        "move": [
+         0,
+         1
+        ]
+       },
+       "put": "picked",
+       "from": "$",
+       "opens": "event",
+       "children": [
+        {
+         "type": "box",
+         "x": 0,
+         "y": 0,
+         "w": 8,
+         "h": "100%",
+         "fill": "@$.color"
+        },
+        {
+         "type": "text",
+         "bind": "$.start",
+         "font": "outfit",
+         "font_size": 22,
+         "color": "#1F2430",
+         "x": 26,
+         "y": 16
+        },
+        {
+         "type": "text",
+         "bind": "$.end",
+         "font": "regular",
+         "font_size": 13,
+         "color": "#7C8496",
+         "x": 27,
+         "y": 48
+        },
+        {
+         "type": "box",
+         "x": 96,
+         "y": 16,
+         "w": 1,
+         "h": 54,
+         "fill": "#E4E0D8"
+        },
+        {
+         "type": "text",
+         "bind": "$.title",
+         "font": "semibold",
+         "font_size": 20,
+         "color": "#1F2430",
+         "x": 114,
+         "y": 16
+        },
+        {
+         "type": "icon",
+         "icon": "map-pin",
+         "size": 15,
+         "color": "#7C8496",
+         "x": 114,
+         "y": 50
+        },
+        {
+         "type": "text",
+         "bind": "$.where",
+         "font": "regular",
+         "font_size": 14,
+         "color": "#7C8496",
+         "x": 134,
+         "y": 48
+        },
+        {
+         "type": "icon",
+         "icon": "caret-right",
+         "size": 18,
+         "color": "#7C8496",
+         "anchor": "right",
+         "x": -18
+        }
+       ]
+      },
+      "empty": {
+       "type": "text",
+       "text": "Nothing on today",
+       "font": "semibold",
+       "font_size": 20,
+       "color": "#7C8496",
+       "w": "100%"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "event",
+   "detail": true,
+   "title": "Event",
+   "title_bind": "picked.title",
+   "pad": 22,
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "children": [
+     {
+      "type": "box",
+      "x": 0,
+      "y": 8,
+      "w": "100%",
+      "h": 330,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#000000",
+      "shadow_y": 4,
+      "shadow_blur": 14,
+      "shadow_opa": 8,
+      "clip": true,
+      "children": [
+       {
+        "type": "box",
+        "x": 0,
+        "y": 0,
+        "w": "100%",
+        "h": 10,
+        "fill": "@picked.color"
+       },
+       {
+        "type": "text",
+        "bind": "picked.start",
+        "font": "outfit",
+        "font_size": 64,
+        "color": "#1F2430",
+        "x": 30,
+        "y": 30
+       },
+       {
+        "type": "text",
+        "bind": "picked.end",
+        "font": "regular",
+        "font_size": 20,
+        "color": "#7C8496",
+        "prefix": "until ",
+        "x": 34,
+        "y": 106
+       },
+       {
+        "type": "box",
+        "x": -28,
+        "y": 40,
+        "w": 104,
+        "h": 34,
+        "anchor": "top-right",
+        "radius": 17,
+        "fill": "@picked.color",
+        "children": [
+         {
+          "type": "text",
+          "bind": "picked.calendar",
+          "font": "semibold",
+          "font_size": 13,
+          "color": "#FFFFFF",
+          "align": "center",
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "bind": "picked.span",
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7C8496",
+        "anchor": "top-right",
+        "x": -32,
+        "y": 86,
+        "w": "content"
+       },
+       {
+        "type": "box",
+        "x": 30,
+        "y": 150,
+        "w": 696,
+        "h": 1,
+        "fill": "#E4E0D8"
+       },
+       {
+        "type": "icon",
+        "icon": "map-pin",
+        "size": 22,
+        "color": "@picked.color",
+        "x": 30,
+        "y": 168
+       },
+       {
+        "type": "text",
+        "bind": "picked.where",
+        "font": "semibold",
+        "font_size": 20,
+        "color": "#1F2430",
+        "x": 62,
+        "y": 166
+       },
+       {
+        "type": "text",
+        "bind": "picked.notes",
+        "font": "regular",
+        "font_size": 16,
+        "color": "#7C8496",
+        "x": 30,
+        "y": 206,
+        "w": 690
+       },
+       {
+        "type": "each",
+        "bind": "picked.people",
+        "layout": "row",
+        "max": 5,
+        "gap": 10,
+        "x": 30,
+        "y": 270,
+        "h": 40,
+        "item": {
+         "type": "box",
+         "x": 0,
+         "y": 0,
+         "w": 124,
+         "h": 40,
+         "radius": 20,
+         "fill": "#F3F1EC",
+         "children": [
+          {
+           "type": "box",
+           "x": 6,
+           "y": 0,
+           "w": 28,
+           "h": 28,
+           "anchor": "left",
+           "radius": "full",
+           "fill": "@picked.color"
+          },
+          {
+           "type": "text",
+           "bind": "$",
+           "font": "semibold",
+           "font_size": 14,
+           "color": "#1F2430",
+           "anchor": "left",
+           "x": 44
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "events": [
+   {
+    "title": "Stand-up",
+    "start": "09:30",
+    "end": "09:45",
+    "span": "15 min",
+    "where": "Video call",
+    "calendar": "Work",
+    "color": "#5B7CFA",
+    "notes": "Sprint 14, day three. Bring the numbers from the weekend test.",
+    "people": [
+     "Alex",
+     "Sam",
+     "Robin"
+    ]
+   },
+   {
+    "title": "Dentist",
+    "start": "11:15",
+    "end": "12:00",
+    "span": "45 min",
+    "where": "Harbour Dental, 12 Quay St",
+    "calendar": "Personal",
+    "color": "#F2784B",
+    "notes": "Check-up and clean. Leave by 10:50, parking is behind the building.",
+    "people": [
+     "Dr Okafor"
+    ]
+   },
+   {
+    "title": "Lunch with Priya",
+    "start": "13:00",
+    "end": "14:00",
+    "span": "1 hour",
+    "where": "The Lantern",
+    "calendar": "Personal",
+    "color": "#3BAF7A",
+    "notes": "Her treat this time. Ask about the Lisbon trip.",
+    "people": [
+     "Priya"
+    ]
+   },
+   {
+    "title": "Design review",
+    "start": "15:30",
+    "end": "16:30",
+    "span": "1 hour",
+    "where": "Room 4",
+    "calendar": "Work",
+    "color": "#5B7CFA",
+    "notes": "Native screens: the editor, and the pages people have built so far.",
+    "people": [
+     "Alex",
+     "Mina",
+     "Jo",
+     "Sam"
+    ]
+   }
+  ],
+  "count": 4
+ }
+}

@@ -51,8 +51,8 @@ static bool local_time(struct tm *out, void *ctx)
     return true;
 }
 
-/* The host render has no server to ask: a picture is a ramp with a border, so
- * its place and size can be seen. */
+/* The host render has no server to ask: a picture is a ramp, so its place
+ * and size can be seen. No border: a rounded frame would cut it at the corners. */
 static tn_t *the_tn;
 static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
 {
@@ -62,8 +62,7 @@ static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
     if (!px) return;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
-            const bool edge = x < 2 || y < 2 || x >= w - 2 || y >= h - 2;
-            const uint8_t luma = edge ? 0 : (uint8_t)(60 + 180 * (x + y) / (w + h));
+            const uint8_t luma = (uint8_t)(60 + 180 * (x + y) / (w + h));
             if (bytes == 1) px[y * w + x] = luma;
             else {
                 const uint16_t c = (uint16_t)(((luma >> 3) << 11) | ((luma >> 2) << 5) | (luma >> 3));
