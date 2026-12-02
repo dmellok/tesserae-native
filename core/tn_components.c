@@ -8,7 +8,10 @@
 
 #include "tn_internal.h"
 
-#define MUTED_OPA 150 /* muted text is the text colour, thinner: it follows a card that inverts */
+/* Muted text is the text colour, thinner, so it follows a card that inverts.
+ * With black and white alone a thinner stroke would break up, so there muted
+ * text is plain ink. */
+#define MUTED_OPA (tn->glass == TN_GLASS_INK2 ? LV_OPA_COVER : 150)
 
 /* ---- parts --------------------------------------------------------------- */
 
@@ -374,7 +377,11 @@ static lv_obj_t *build_gauge(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_arc_set_range(arc, 0, 1000);
     lv_arc_set_value(arc, 0);
     int32_t width = tn_px(tn, 12);
-    lv_obj_set_style_arc_width(arc, width, LV_PART_MAIN);
+    /* With black and white alone the track cannot be a grey: it is a thin
+     * line of ink, and the value a thick one over it. */
+    const bool two = tn->glass == TN_GLASS_INK2;
+    lv_obj_set_style_arc_width(arc, two ? tn_px(tn, 2) : width, LV_PART_MAIN);
+    if (two) lv_obj_set_style_pad_all(arc, (width - tn_px(tn, 2)) / 2, LV_PART_MAIN);
     lv_obj_set_style_arc_color(arc, t->line, LV_PART_MAIN);
     lv_obj_set_style_arc_opa(arc, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_arc_rounded(arc, true, LV_PART_MAIN);
