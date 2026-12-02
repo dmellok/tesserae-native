@@ -15,31 +15,62 @@ def rgb(h, l, s): return tuple(round(c * 255) for c in colorsys.hls_to_rgb(h, ma
 def hexa(c): return "#%02X%02X%02X" % c
 
 def theme_of(path):
-    """Eight colours of the cover by how much of it they are; the ground from
-    the most common one that has a hue, the accent from the most vivid that
-    stands apart from the ground. Both are then moved until text reads."""
-    img = Image.open(path).convert("RGB").resize((96, 96))
+    """A theme from a cover, read pixel by pixel.
+
+    The ground takes the hue the cover has most of, weighted by how coloured
+    each pixel is, and only as much colour as the cover has: a black and white
+    cover gets a near-neutral page. The accent is the most vivid hue on the
+    cover that stands apart from the ground, even when it is a small detail,
+    and it is not made more saturated than it was. A cover with no vivid colour
+    gets its own light tone as the accent instead of an invented bright one."""
+    img = Image.open(path).convert("RGB").resize((128, 128))
+    px = [img.getpixel((x, y)) for y in range(128) for x in range(128)]
+    n = len(px)
+    def chroma(c): return (max(c) - min(c)) / 255
+    def hue_gap(a, b): d = abs(a - b); return min(d, 1 - d)
+    chromas = sorted(chroma(c) for c in px)
+    mean_chroma = sum(chromas) / n
+    peak = chromas[int(n * 0.996)]        # how coloured the cover's most coloured hundredth is
+    # the ground
+    bins = [0.0] * 24
+    for c in px: bins[int(hls(c)[0] * 24) % 24] += chroma(c)
+    gh = (max(range(24), key=bins.__getitem__) + 0.5) / 24
+    mono = peak < 0.2                    # nothing on it is more than tinted
+    gs = 0.05 if mono else min(0.42, mean_chroma * 1.7 + 0.06)
     q = img.quantize(colors=8, method=Image.Quantize.MEDIANCUT)
     pal = q.getpalette()[:24]
-    counts = sorted(q.getcolors(), reverse=True)
-    swatches = [(n / 9216, tuple(pal[i * 3:i * 3 + 3])) for n, i in counts]
-    def weight_ground(s):
-        share, c = s; h, l, sat = hls(c); return share * (0.4 + sat)
-    ground_src = max(swatches, key=weight_ground)[1]
-    gh, gl, gs = hls(ground_src)
-    page = rgb(gh, 0.085, min(gs, 0.45))            # dark enough for white text, still of the cover's hue
-    card = rgb(gh, 0.15, min(gs, 0.40))
-    def hue_gap(a, b): d = abs(a - b); return min(d, 1 - d)
-    def weight_accent(s):
-        share, c = s; h, l, sat = hls(c)
-        return (sat * (1 - abs(l - 0.55) * 1.4)) * (0.35 + hue_gap(h, gh) * 2.2) * (0.3 + share ** 0.5)
-    ah, al, asat = hls(max(swatches, key=weight_accent)[1])
-    if asat < 0.18: ah, asat = gh, 0.5              # a cover with no colour to speak of: a lighter tone of its own
-    accent = rgb(ah, 0.64, max(asat, 0.62))
-    while contrast(accent, card) < 3.2: accent = rgb(ah, hls(accent)[1] + 0.03, max(asat, 0.62))
-    on_accent = (20, 16, 24) if contrast(accent, (20, 16, 24)) >= contrast(accent, (255, 255, 255)) else (255, 255, 255)
-    return {"page": page, "card": card, "accent": accent, "accent2": rgb((ah + 0.04) % 1, 0.56, max(asat, 0.62)), "on_accent": on_accent,
-            "text": (250, 246, 240), "muted": rgb(gh, 0.70, 0.14), "line": rgb(gh, 0.24, min(gs, 0.35)), "glow": rgb(ah, 0.5, 0.7),
+    swatches = [(k / n, tuple(pal[i * 3:i * 3 + 3])) for k, i in sorted(q.getcolors(), reverse=True)]
+    if mono:
+        lights = [c for share, c in swatches if hls(c)[1] > 0.6 and share > 0.03]
+        if lights: gh = hls(lights[0])[0]
+    page, card = rgb(gh, 0.08, gs), rgb(gh, 0.145, gs * 0.9)
+    # the accent: vivid pixels by hue, a small bright detail counting for more than its size
+    # "Vivid" is by the cover's own measure: a muted cover's strongest colour still counts.
+    floor = max(0.16, peak * 0.55)
+    vivid = [c for c in px if chroma(c) > floor and 0.2 < hls(c)[1] < 0.85]
+    hb = [[] for _ in range(36)]
+    for c in vivid: hb[int(hls(c)[0] * 36) % 36].append(c)
+    def score(b):
+        if len(hb[b]) < n * 0.0015: return 0.0
+        strength = sum(chroma(c) ** 2 for c in hb[b]) / len(hb[b])
+        return (len(hb[b]) / n) ** 0.35 * strength * (0.45 + 2.2 * hue_gap((b + 0.5) / 36, gh))
+    best = max(range(36), key=score)
+    if not mono and score(best) > 0:
+        group = hb[best]
+        ah = (best + 0.5) / 36
+        src_sat = sorted(hls(c)[2] for c in group)[len(group) // 2]
+        asat, al = min(1.0, max(0.42, src_sat * 1.05)), 0.62
+    else:
+        # nothing vivid: the cover's own light tone, kept quiet
+        lights = sorted((c for share, c in swatches if share > 0.02), key=lambda c: -hls(c)[1])
+        ah, _, s0 = hls(lights[0]) if lights else (gh, 0, 0)
+        asat, al = min(0.32, s0), 0.86
+    accent = rgb(ah, al, asat)
+    while contrast(accent, card) < 3.4 and hls(accent)[1] < 0.95: accent = rgb(ah, hls(accent)[1] + 0.03, asat)
+    dark = (20, 16, 24)
+    on_accent = dark if contrast(accent, dark) >= contrast(accent, (255, 255, 255)) else (255, 255, 255)
+    return {"page": page, "card": card, "accent": accent, "accent2": rgb((ah + 0.035) % 1, hls(accent)[1] - 0.07, asat), "on_accent": on_accent,
+            "text": (250, 246, 240), "muted": rgb(gh, 0.70, min(0.14, gs)), "line": rgb(gh, 0.24, gs * 0.8), "glow": rgb(ah, 0.5, min(0.7, asat)),
             "swatches": [c for _, c in swatches]}
 
 def scene(t, track, artist):
