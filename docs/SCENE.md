@@ -16,7 +16,7 @@ This is the spike's format. It will change; `"scene": 0` says so.
 | `look` | How the parts are drawn: `"soft"` (default, rounded cards) or `"os7"` (the classic Macintosh System 7, after Mosaic's look of that name: windows with title bars on the 50% desktop, and a menu bar whose titles are the pages). |
 | `scale` | Optional multiplier on every size. `1` suits a glass 480 pixels on its short side. |
 | `pad` | Space around a page, in design pixels. Default 16. |
-| `pages` | A list of pages. Each has an `id`, a `root` node, and optionally a `title` (its name in the os7 menu bar and at the top of a detail page), `detail: true` and a `background`. |
+| `pages` | A list of pages. Each has an `id`, a `root` node, and optionally a `title` (its name in the os7 menu bar and at the top of a detail page), `title_bind` (a detail page named by a value), `detail: true`, a `pad` of its own and a `background`. |
 | `background` | Optional key of a picture every page stands on; a page may name its own. |
 | `data` | Values shown until the host sets a key. Also what the preview's value controls are made from. |
 
@@ -59,6 +59,18 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 A bound `text` shows a number with `precision`, `prefix` and `unit`. A `key` with `label` carries a word under its icon
 and is a rounded bar; `hold: true` on a `key` or a `box` sends its action on a long press only.
 
+### One for each item
+
+`each` draws a node once for every item of a list, so a list can look like anything:
+
+| Type | Keys | Is |
+|---|---|---|
+| `each` | `bind`, `item`, `max` (6), `layout` (`col`, `row`), `gap`, `empty` | `item` is a node, built once per item of the list under `bind`, stacked or side by side. `empty` is a node shown when the list has nothing in it. |
+
+Inside `item`, `$` is the item: `"bind": "$.title"`, `"fill": "@$.color"`, and `"bind": "$"` when the items are plain
+strings or numbers. An item in a column needs a height, and in a row a width. `scenes/lcd-agenda.json` draws a day's
+events this way.
+
 For an editor, `tn_node_rect` and `tn_node_at` (`tn.h`) say where a node is and which node is under a point, a node
 being named by its path of child indexes from the page's root.
 
@@ -95,7 +107,7 @@ Any node, anywhere, also takes:
 `spin` on a `line` or an `arc` turns it while a value is on: `{"bind": key, "period": ms, "origin": [x, y],
 "reverse": false}`. A line turns about `origin`, an arc about its centre. Nothing turns on paper.
 
-A colour may also be a value: `"@cover.accent"` is the `accent` of the value held under `cover`, and `"@key"` a value
+A colour may also be a value: `"@cover.accent"` is the `accent` of the value held under `cover` (any path will do), and `"@key"` a value
 that is itself a colour. It is followed as the value changes, with a short fade on a lit glass, so a page can take the
 colours of an album's cover as each record starts (`scenes/lcd-cover.json`). A `bar` takes `color` and `track` for
 this. `"palette_bind": "<key>"` on the document puts such a value's colours into the theme as well, for the parts that
@@ -132,6 +144,15 @@ the nearest of them and a gradient becomes bands, so a page for paper is best dr
 A page with `"detail": true` is not among the pages a swipe or a page key turns to. It is reached from a node that
 carries `"opens": "<page id>"`: a tap on that node shows the page, with its title and a way back at the top.
 
+### Opening what was tapped
+
+One detail page can serve every item of a list. A node may carry `"put": "<key>"` with `"from": "<key or path>"`: a
+tap copies that value under the key before the page opens. In an `each`, `"put": "picked", "from": "$", "opens":
+"event"` puts the tapped item under `picked`, and the page shows `picked.title`, `picked.where` and so on, and may
+be named by it with `"title_bind": "picked.title"`. The copy is the screen's own; nothing is sent.
+
+A `list` card takes `put` and `opens` too: each row then opens the page with its own item.
+
 ## Pictures
 
 A picture is named by a key, like a value. The renderer asks its host for it at the size it will be drawn
@@ -141,7 +162,9 @@ new album cover has arrived by changing that word.
 
 ## Values
 
-`bind`, `history` and `caption_bind` name keys. The host sets a key with any JSON value:
+`bind`, `history` and `caption_bind` name keys. A key may also be a path into a value: `picked.title` is the `title` of
+the value under `picked`, and `events.2.text` the `text` of the third item of a list. What is bound to a path follows
+its value as any other. The host sets a key with any JSON value:
 
 | Used as | Value |
 |---|---|

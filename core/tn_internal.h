@@ -60,7 +60,7 @@ struct tn_binding;
 typedef void (*tn_apply_fn)(tn_t *tn, struct tn_binding *b, const cJSON *value, bool first);
 
 typedef struct tn_binding {
-    char key[40];
+    char key[64];        /* a value's key, or a path into it: "picked.title", "events.2.text" */
     lv_obj_t *obj;       /* the component's root; the binding dies with it */
     tn_apply_fn apply;
     void *state;         /* component-owned, freed with the binding */
@@ -120,6 +120,9 @@ const lv_font_t *tn_font_figure(tn_t *tn, int32_t design_px);
 /* UTF-8 for a named icon into buf (at least 5 bytes); false if unknown. */
 bool tn_icon_utf8(const char *name, char *buf);
 
+/* The value a key names. A key may be a path into a value: "picked.title",
+ * "events.2.text" (a number is a place in a list). NULL if there is none. */
+const cJSON *tn_value(const tn_t *tn, const char *key);
 tn_binding_t *tn_bind(tn_t *tn, const char *key, lv_obj_t *obj, tn_apply_fn apply, void *state);
 void tn_emit(tn_t *tn, const char *action, const char *value_json);
 

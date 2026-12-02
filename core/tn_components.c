@@ -691,6 +691,7 @@ typedef struct {
     lv_obj_t *rows;
     int max;
     char action[48];   /* with one, a row is ticked off by a tap */
+    char put[40], opens[48];   /* with "put", a tap on a row picks it and may open a page */
 } list_t;
 
 typedef struct { tn_t *tn; char action[48]; char id[64]; bool done; } tick_t;
@@ -704,6 +705,59 @@ static void tick_tap(lv_event_t *e)
 }
 
 static void tick_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+/* ---- a tap that picks, and a tap that opens ----------------------------------- */
+
+/* "opens": "<page id>" on a node: a tap on it shows that page. "put": "<key>"
+ * with "from": "<key or path>": the tap first puts that value under the key,
+ * so the page it opens can show what was tapped. */
+typedef struct { tn_t *tn; int go; char put[40]; char from[72]; } go_t;
+
+static int page_named(const tn_t *tn, const char *id)
+{
+    int index = 0;
+    const cJSON *p;
+    if (!id) return -1;
+    cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(tn->scene, "pages")) {
+        if (strcmp(tn_str(p, "id", ""), id) == 0) return index;
+        index++;
+    }
+    return -1;
+}
+
+static void go_tap(lv_event_t *e)
+{
+    go_t *g = lv_event_get_user_data(e);
+    tn_t *tn = g->tn;
+    const int go = g->go;
+    if (g->put[0]) {
+        char *held = cJSON_PrintUnformatted(tn_value(tn, g->from));
+        char key[40];
+        snprintf(key, sizeof key, "%s", g->put);
+        if (held) tn_set(tn, key, held);   /* may build rows again, and this one with them */
+        free(held);
+    }
+    if (go >= 0) tn_show_page(tn, go, true);
+}
+
+static void go_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+static void goes(tn_t *tn, lv_obj_t *made, const char *page, const char *put, const char *from)
+{
+    const int go = page_named(tn, page);
+    if (!made || (go < 0 && !(put && from))) return;
+    go_t *g = calloc(1, sizeof *g);
+    if (!g) return;
+    g->tn = tn;
+    g->go = go;
+    if (put && from) {
+        snprintf(g->put, sizeof g->put, "%s", put);
+        snprintf(g->from, sizeof g->from, "%s", from);
+    }
+    lv_obj_add_flag(made, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(made, go_tap, LV_EVENT_CLICKED, g);
+    lv_obj_add_event_cb(made, go_gone, LV_EVENT_DELETE, g);
+}
 
 static void list_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
 {
@@ -752,12 +806,19 @@ static void list_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first
                 lv_obj_add_event_cb(row, tick_gone, LV_EVENT_DELETE, t);
             }
         }
+        if (l->put[0] && !l->action[0]) {
+            /* A row to open: the tap puts this item under "put" and shows the page. */
+            char from[72];
+            snprintf(from, sizeof from, "%s.%d", b->key, shown);
+            goes(tn, row, l->opens, l->put, from);
+        }
         icon(tn, row, name, 20);
         lv_obj_t *m = text(tn, row, main_text, TN_TYPE_BODY, false);
         lv_obj_set_flex_grow(m, 1);
         lv_label_set_long_mode(m, LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_height(m, lv_font_get_line_height(tn_font(tn, TN_TYPE_BODY)));
         if (detail) text(tn, row, detail, TN_TYPE_CAPTION, true);
+        if (l->put[0] && !l->action[0]) { lv_obj_t *more = icon(tn, row, "caret-right", 16); if (more) lv_obj_set_style_text_color(more, tn->theme.muted, 0); }
         shown++;
     }
     if (shown == 0) text(tn, l->rows, "Nothing here", TN_TYPE_BODY, true);
@@ -769,6 +830,8 @@ static lv_obj_t *build_list(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (!l) return NULL;
     l->tn = tn;
     l->max = (int)tn_num(node, "max", 4);
+    snprintf(l->put, sizeof l->put, "%s", tn_str(node, "put", ""));
+    snprintf(l->opens, sizeof l->opens, "%s", tn_str(node, "opens", ""));
     snprintf(l->action, sizeof l->action, "%s", tn_str(node, "action", ""));
     lv_obj_t *c = card(tn, parent);
     header(tn, c, node);
@@ -1662,6 +1725,126 @@ static lv_obj_t *build_chips(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     return c;
 }
 
+/* ---- each: one copy of a node for every item of a list ------------------------- */
+
+static void aligned(lv_obj_t *o, const cJSON *node);
+static bool length_of(tn_t *tn, const cJSON *node, const char *key, int32_t *out);
+
+typedef struct { tn_t *tn; lv_obj_t *holder; cJSON *item, *empty; cJSON **made; int made_count, max, shown; bool waiting; char key[64]; } each_t;
+
+/* In the copy for one item, "$" is that item: "$.title" becomes
+ * "events.2.title", "@$.colour" a colour of it. A list inside the item keeps
+ * its own "$" for its own items. */
+static void each_names(cJSON *node, const char *item_key)
+{
+    const bool inner = cJSON_IsObject(node) && strcmp(tn_str(node, "type", ""), "each") == 0;
+    for (cJSON *c = node->child; c; c = c->next) {
+        if (inner && c->string && (strcmp(c->string, "item") == 0 || strcmp(c->string, "empty") == 0)) continue;
+        if (cJSON_IsString(c)) {
+            const char *s = c->valuestring, *at = s[0] == '@' ? s + 1 : s;
+            if (at[0] != '$' || (at[1] && at[1] != '.')) continue;
+            char to[112];
+            snprintf(to, sizeof to, "%s%s%s", at == s ? "" : "@", item_key, at + 1);
+            cJSON_SetValuestring(c, to);
+        } else if (c->child) {
+            each_names(c, item_key);
+        }
+    }
+}
+
+static void each_clear(each_t *e)
+{
+    lv_obj_clean(e->holder);   /* first: what was built still reads its node */
+    for (int i = 0; i < e->made_count; i++) cJSON_Delete(e->made[i]);
+    free(e->made);
+    e->made = NULL;
+    e->made_count = 0;
+}
+
+static void each_build(each_t *e)
+{
+    tn_t *tn = e->tn;
+    each_clear(e);
+    const cJSON *list = tn_value(tn, e->key);
+    int n = cJSON_IsArray(list) ? cJSON_GetArraySize(list) : 0;
+    if (n > e->max) n = e->max;
+    e->shown = n;
+    const int copies = n > 0 ? n : e->empty ? 1 : 0;
+    if (copies == 0 || !(e->made = calloc((size_t)copies, sizeof *e->made))) return;
+    /* The copies are not nodes of the scene: an editor asking what is under a
+     * point is told of the each itself. */
+    const int built = tn->built_count;
+    for (int i = 0; i < copies; i++) {
+        cJSON *copy = cJSON_Duplicate(n > 0 ? e->item : e->empty, true);
+        if (!copy) break;
+        if (n > 0) {
+            char item_key[80];
+            snprintf(item_key, sizeof item_key, "%s.%d", e->key, i);
+            each_names(copy, item_key);
+        }
+        e->made[e->made_count++] = copy;
+        tn_build_node(tn, e->holder, copy);
+    }
+    tn->built_count = built;
+}
+
+static void each_later(void *state)
+{
+    each_t *e = state;
+    e->waiting = false;
+    each_build(e);
+}
+
+/* The rows follow their own values; they are built again only when there are
+ * more or fewer of them, and then after the values have all been handed round. */
+static void each_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn;
+    each_t *e = b->state;
+    int n = cJSON_IsArray(value) ? cJSON_GetArraySize(value) : 0;
+    if (n > e->max) n = e->max;
+    if (first) { each_build(e); return; }
+    if (n == e->shown || e->waiting) return;
+    e->waiting = true;
+    lv_async_call(each_later, e);
+}
+
+static void each_gone(lv_event_t *e)
+{
+    each_t *each = lv_event_get_user_data(e);
+    lv_async_call_cancel(each_later, each);
+    each_clear(each);
+    cJSON_Delete(each->item);
+    cJSON_Delete(each->empty);
+}
+
+static lv_obj_t *build_each(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(node, "item");
+    const char *key = tn_str(node, "bind", NULL);
+    each_t *e = cJSON_IsObject(item) && key ? calloc(1, sizeof *e) : NULL;
+    if (!e) return NULL;
+    lv_obj_t *o = box(parent);
+    const bool row = strcmp(tn_str(node, "layout", "col"), "row") == 0;
+    lv_obj_set_flex_flow(o, row ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+    const int32_t gap = tn_px(tn, (int32_t)tn_num(node, "gap", 8));
+    lv_obj_set_style_pad_row(o, gap, 0);
+    lv_obj_set_style_pad_column(o, gap, 0);
+    aligned(o, node);
+    int32_t v;
+    lv_obj_set_width(o, length_of(tn, node, "w", &v) ? v : row ? LV_SIZE_CONTENT : lv_pct(100));
+    lv_obj_set_height(o, length_of(tn, node, "h", &v) ? v : row ? lv_pct(100) : LV_SIZE_CONTENT);
+    e->tn = tn;
+    e->holder = o;
+    e->max = (int)tn_num(node, "max", 6);
+    e->item = cJSON_Duplicate(item, true);
+    e->empty = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(node, "empty"), true);
+    snprintf(e->key, sizeof e->key, "%s", key);
+    lv_obj_add_event_cb(o, each_gone, LV_EVENT_DELETE, e);   /* before the binding's own, which frees e */
+    tn_bind(tn, key, o, each_apply, e);
+    return o;
+}
+
 /* ---- a page that opens from a card ---------------------------------------------- */
 
 static void back_tap(lv_event_t *e)
@@ -1689,26 +1872,6 @@ lv_obj_t *tn_build_back_header(tn_t *tn, lv_obj_t *parent, const char *title)
     return row;
 }
 
-/* "opens": "<page id>" on a node: a tap on it shows that page. */
-static void opens(tn_t *tn, lv_obj_t *made, const cJSON *node)
-{
-    const char *id = tn_str(node, "opens", NULL);
-    if (!id || !made) return;
-    int index = 0, found = -1;
-    const cJSON *p;
-    cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(tn->scene, "pages")) {
-        if (strcmp(tn_str(p, "id", ""), id) == 0) found = index;
-        index++;
-    }
-    if (found < 0) return;
-    button_t *b = calloc(1, sizeof *b);
-    if (!b) return;
-    b->tn = tn;
-    b->go = found;
-    lv_obj_add_flag(made, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(made, button_tap, LV_EVENT_CLICKED, b);
-    lv_obj_add_event_cb(made, button_gone, LV_EVENT_DELETE, b);
-}
 
 /* ---- os7: the menu bar ------------------------------------------------------ */
 
@@ -2316,11 +2479,7 @@ static bool color_of(tn_t *tn, const cJSON *node, const char *key, lv_color_t *o
     if (!s) return false;
     const tn_theme_t *t = &tn->theme;
     if (s[0] == '@') {
-        char name[40];
-        snprintf(name, sizeof name, "%s", s + 1);
-        char *dot = strchr(name, '.');
-        if (dot) *dot = 0;
-        return hex_of(cJSON_GetObjectItemCaseSensitive(tn->data, name), dot ? dot + 1 : "", out);
+        return hex_of(tn_value(tn, s + 1), "", out);
     }
     if (s[0] == '#' && strlen(s) == 7) { *out = lv_color_hex((uint32_t)strtoul(s + 1, NULL, 16)); return true; }
     static const char *NAMES[] = {"page", "card", "card_down", "text", "muted", "line", "accent", "on_accent"};
@@ -2899,6 +3058,7 @@ static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(type, "toggle") == 0) return build_toggle(tn, parent, node);
     if (strcmp(type, "clock") == 0) return build_clock(tn, parent, node);
     if (strcmp(type, "list") == 0) return build_list(tn, parent, node);
+    if (strcmp(type, "each") == 0) return build_each(tn, parent, node);
     if (strcmp(type, "chart") == 0) return build_chart(tn, parent, node);
     if (strcmp(type, "text") == 0) return build_text(tn, parent, node);
     if (strcmp(type, "button") == 0) return build_button(tn, parent, node);
@@ -2941,7 +3101,11 @@ lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         tn->built[tn->built_count].obj = made;
         tn->built_count++;
     }
-    opens(tn, made, node);
+    {   /* on a list with "put" it is the rows that are tapped, not the card */
+        const char *put = tn_str(node, "put", NULL);
+        if (!(put && strcmp(tn_str(node, "type", ""), "list") == 0))
+            goes(tn, made, tn_str(node, "opens", NULL), put, tn_str(node, "from", NULL));
+    }
     /* What a scene may say of any node: its text's face and colour, when it is
      * there at all, and, in a free box, where it stands. */
     const char *type = tn_str(node, "type", "");
