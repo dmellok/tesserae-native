@@ -1,0 +1,789 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "dark",
+ "palette": {
+  "accent": "#FFB81C",
+  "text": "#FFB81C",
+  "page": "#0B0B0B",
+  "card": "#1A1A1A",
+  "line": "#333333",
+  "muted": "#8A8A8A"
+ },
+ "pages": [
+  {
+   "id": "departures",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#0B0B0B",
+    "children": [
+     {
+      "type": "text",
+      "text": "DEPARTURES",
+      "x": 28,
+      "y": 20,
+      "font": "pixel-bold",
+      "font_size": 32,
+      "color": "#FFFFFF"
+     },
+     {
+      "type": "icon",
+      "icon": "train",
+      "size": 34,
+      "x": 262,
+      "y": 18,
+      "color": "#FFB81C"
+     },
+     {
+      "type": "text",
+      "text": "RIVERSIDE STATION",
+      "x": 310,
+      "y": 28,
+      "font": "pixel",
+      "font_size": 16,
+      "color": "#8A8A8A"
+     },
+     {
+      "type": "box",
+      "x": 660,
+      "y": 14,
+      "w": 112,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "08:37",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFFFFF",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "TIME",
+      "x": 30,
+      "y": 84,
+      "font": "pixel",
+      "font_size": 16,
+      "color": "#8A8A8A"
+     },
+     {
+      "type": "text",
+      "text": "DESTINATION",
+      "x": 150,
+      "y": 84,
+      "font": "pixel",
+      "font_size": 16,
+      "color": "#8A8A8A"
+     },
+     {
+      "type": "text",
+      "text": "PLAT",
+      "x": 478,
+      "y": 84,
+      "font": "pixel",
+      "font_size": 16,
+      "color": "#8A8A8A"
+     },
+     {
+      "type": "text",
+      "text": "STATUS",
+      "x": 572,
+      "y": 84,
+      "font": "pixel",
+      "font_size": 16,
+      "color": "#8A8A8A"
+     },
+     {
+      "type": "box",
+      "x": 24,
+      "y": 108,
+      "w": 112,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "08:42",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 144,
+      "y": 108,
+      "w": 318,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "CENTRAL",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 470,
+      "y": 108,
+      "w": 86,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "2",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 564,
+      "y": 108,
+      "w": 212,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "ON TIME",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 22,
+        "color": "#57E389",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 24,
+      "y": 166,
+      "w": 112,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "08:51",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 144,
+      "y": 166,
+      "w": 318,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "HARBOUR",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 470,
+      "y": 166,
+      "w": 86,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "1",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 564,
+      "y": 166,
+      "w": 212,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "ON TIME",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 22,
+        "color": "#57E389",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 24,
+      "y": 224,
+      "w": 112,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "09:03",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 144,
+      "y": 224,
+      "w": 318,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "AIRPORT",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 470,
+      "y": 224,
+      "w": 86,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "4",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 564,
+      "y": 224,
+      "w": 212,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "DELAYED 6",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 22,
+        "color": "#FF5A4F",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 24,
+      "y": 282,
+      "w": 112,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "09:10",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 144,
+      "y": 282,
+      "w": 318,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "NORTHFIELD",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 470,
+      "y": 282,
+      "w": 86,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "2",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 564,
+      "y": 282,
+      "w": 212,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "ON TIME",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 22,
+        "color": "#57E389",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 24,
+      "y": 340,
+      "w": 112,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "09:24",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 144,
+      "y": 340,
+      "w": 318,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "CENTRAL",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 470,
+      "y": 340,
+      "w": 86,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "3",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#FFB81C",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 564,
+      "y": 340,
+      "w": 212,
+      "h": 46,
+      "radius": 5,
+      "fill": "#232323",
+      "fill_to": "#141414",
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "ON TIME",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 22,
+        "color": "#57E389",
+        "anchor": "center",
+        "letter_space": 2
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 22,
+        "w": "100%",
+        "h": 2,
+        "fill": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 24,
+      "y": 406,
+      "w": 752,
+      "h": 2,
+      "fill": "#333333"
+     },
+     {
+      "type": "icon",
+      "icon": "info",
+      "size": 22,
+      "x": 28,
+      "y": 424,
+      "color": "#FFB81C"
+     },
+     {
+      "type": "text",
+      "text": "MIND THE GAP . NEXT FAST SERVICE TO CENTRAL 08:42",
+      "x": 62,
+      "y": 426,
+      "font": "pixel",
+      "font_size": 16,
+      "color": "#FFB81C"
+     }
+    ]
+   }
+  }
+ ],
+ "data": {},
+ "actions": {}
+}

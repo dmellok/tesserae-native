@@ -1,0 +1,1005 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "light",
+ "palette": {
+  "accent": "#E5484D",
+  "text": "#1B1B1F",
+  "muted": "#8A8C96",
+  "line": "#E4E2DB",
+  "page": "#FAFAF7",
+  "card": "#FFFFFF"
+ },
+ "pages": [
+  {
+   "id": "month",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#FAFAF7",
+    "children": [
+     {
+      "type": "text",
+      "text": "September",
+      "x": 36,
+      "y": 22,
+      "font": "outfit",
+      "font_size": 54,
+      "color": "#1B1B1F"
+     },
+     {
+      "type": "text",
+      "text": "2026",
+      "x": 318,
+      "y": 46,
+      "font": "outfit",
+      "font_size": 26,
+      "color": "#8A8C96"
+     },
+     {
+      "type": "text",
+      "text": "MON",
+      "x": 40,
+      "y": 112,
+      "font": "semibold",
+      "font_size": 12,
+      "color": "#8A8C96",
+      "w": 44,
+      "align": "center",
+      "letter_space": 1
+     },
+     {
+      "type": "text",
+      "text": "TUE",
+      "x": 104,
+      "y": 112,
+      "font": "semibold",
+      "font_size": 12,
+      "color": "#8A8C96",
+      "w": 44,
+      "align": "center",
+      "letter_space": 1
+     },
+     {
+      "type": "text",
+      "text": "WED",
+      "x": 168,
+      "y": 112,
+      "font": "semibold",
+      "font_size": 12,
+      "color": "#8A8C96",
+      "w": 44,
+      "align": "center",
+      "letter_space": 1
+     },
+     {
+      "type": "text",
+      "text": "THU",
+      "x": 232,
+      "y": 112,
+      "font": "semibold",
+      "font_size": 12,
+      "color": "#8A8C96",
+      "w": 44,
+      "align": "center",
+      "letter_space": 1
+     },
+     {
+      "type": "text",
+      "text": "FRI",
+      "x": 296,
+      "y": 112,
+      "font": "semibold",
+      "font_size": 12,
+      "color": "#8A8C96",
+      "w": 44,
+      "align": "center",
+      "letter_space": 1
+     },
+     {
+      "type": "text",
+      "text": "SAT",
+      "x": 360,
+      "y": 112,
+      "font": "semibold",
+      "font_size": 12,
+      "color": "#8A8C96",
+      "w": 44,
+      "align": "center",
+      "letter_space": 1
+     },
+     {
+      "type": "text",
+      "text": "SUN",
+      "x": 424,
+      "y": 112,
+      "font": "semibold",
+      "font_size": 12,
+      "color": "#8A8C96",
+      "w": 44,
+      "align": "center",
+      "letter_space": 1
+     },
+     {
+      "type": "box",
+      "x": 104,
+      "y": 136,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "1",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 168,
+      "y": 136,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "2",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 232,
+      "y": 136,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "3",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 251,
+      "y": 182,
+      "w": 6,
+      "h": 6,
+      "radius": 3,
+      "fill": "#2F7CF6"
+     },
+     {
+      "type": "box",
+      "x": 296,
+      "y": 136,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "4",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 360,
+      "y": 136,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "5",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#8A8C96",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 424,
+      "y": 136,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "6",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#8A8C96",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 40,
+      "y": 198,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "7",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 104,
+      "y": 198,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "8",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 168,
+      "y": 198,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "9",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 187,
+      "y": 244,
+      "w": 6,
+      "h": 6,
+      "radius": 3,
+      "fill": "#1FAE6B"
+     },
+     {
+      "type": "box",
+      "x": 232,
+      "y": 198,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "10",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 296,
+      "y": 198,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "11",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 360,
+      "y": 198,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "12",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#8A8C96",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 424,
+      "y": 198,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "13",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#8A8C96",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 40,
+      "y": 260,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "14",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 104,
+      "y": 260,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": "#E5484D",
+      "children": [
+       {
+        "type": "text",
+        "text": "15",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#FFFFFF",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 168,
+      "y": 260,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "16",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 187,
+      "y": 306,
+      "w": 6,
+      "h": 6,
+      "radius": 3,
+      "fill": "#8A68F5"
+     },
+     {
+      "type": "box",
+      "x": 232,
+      "y": 260,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "17",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 296,
+      "y": 260,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "18",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 360,
+      "y": 260,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "19",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#8A8C96",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 424,
+      "y": 260,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "20",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#8A8C96",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 40,
+      "y": 322,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "21",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 104,
+      "y": 322,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "22",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 123,
+      "y": 368,
+      "w": 6,
+      "h": 6,
+      "radius": 3,
+      "fill": "#2F7CF6"
+     },
+     {
+      "type": "box",
+      "x": 168,
+      "y": 322,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "23",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 232,
+      "y": 322,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "24",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 296,
+      "y": 322,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "25",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 360,
+      "y": 322,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "26",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#8A8C96",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 424,
+      "y": 322,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "27",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#8A8C96",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 443,
+      "y": 368,
+      "w": 6,
+      "h": 6,
+      "radius": 3,
+      "fill": "#F2A900"
+     },
+     {
+      "type": "box",
+      "x": 40,
+      "y": 384,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "28",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 104,
+      "y": 384,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "29",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 168,
+      "y": 384,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": null,
+      "children": [
+       {
+        "type": "text",
+        "text": "30",
+        "x": 0,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 20,
+        "color": "#1B1B1F",
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 500,
+      "y": 28,
+      "w": 1,
+      "h": 424,
+      "fill": "#E4E2DB"
+     },
+     {
+      "type": "box",
+      "x": 524,
+      "y": 28,
+      "w": 264,
+      "h": 424,
+      "children": [
+       {
+        "type": "text",
+        "text": "TUESDAY 15",
+        "x": 0,
+        "y": 6,
+        "font": "semibold",
+        "font_size": 13,
+        "color": "#E5484D",
+        "letter_space": 3
+       },
+       {
+        "type": "text",
+        "text": "Today",
+        "x": 0,
+        "y": 22,
+        "font": "outfit",
+        "font_size": 26,
+        "color": "#1B1B1F"
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 54,
+        "w": 264,
+        "h": 60,
+        "children": [
+         {
+          "type": "box",
+          "x": 0,
+          "y": 6,
+          "w": 4,
+          "h": 46,
+          "radius": 2,
+          "fill": "#2F7CF6"
+         },
+         {
+          "type": "text",
+          "text": "09:30 · 45 min",
+          "x": 16,
+          "y": 4,
+          "font": "regular",
+          "font_size": 13,
+          "color": "#8A8C96"
+         },
+         {
+          "type": "text",
+          "text": "Design review",
+          "x": 16,
+          "y": 24,
+          "font": "semibold",
+          "font_size": 18,
+          "color": "#1B1B1F"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 124,
+        "w": 264,
+        "h": 60,
+        "children": [
+         {
+          "type": "box",
+          "x": 0,
+          "y": 6,
+          "w": 4,
+          "h": 46,
+          "radius": 2,
+          "fill": "#F2A900"
+         },
+         {
+          "type": "text",
+          "text": "12:15",
+          "x": 16,
+          "y": 4,
+          "font": "regular",
+          "font_size": 13,
+          "color": "#8A8C96"
+         },
+         {
+          "type": "text",
+          "text": "Lunch with Sam",
+          "x": 16,
+          "y": 24,
+          "font": "semibold",
+          "font_size": 18,
+          "color": "#1B1B1F"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 194,
+        "w": 264,
+        "h": 60,
+        "children": [
+         {
+          "type": "box",
+          "x": 0,
+          "y": 6,
+          "w": 4,
+          "h": 46,
+          "radius": 2,
+          "fill": "#8A68F5"
+         },
+         {
+          "type": "text",
+          "text": "17:00",
+          "x": 16,
+          "y": 4,
+          "font": "regular",
+          "font_size": 13,
+          "color": "#8A8C96"
+         },
+         {
+          "type": "text",
+          "text": "Pick up parcel",
+          "x": 16,
+          "y": 24,
+          "font": "semibold",
+          "font_size": 18,
+          "color": "#1B1B1F"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 276,
+        "w": 264,
+        "h": 1,
+        "fill": "#E4E2DB"
+       },
+       {
+        "type": "text",
+        "text": "TOMORROW",
+        "x": 0,
+        "y": 292,
+        "font": "semibold",
+        "font_size": 13,
+        "color": "#8A8C96",
+        "letter_space": 3
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 334,
+        "w": 264,
+        "h": 60,
+        "children": [
+         {
+          "type": "box",
+          "x": 0,
+          "y": 6,
+          "w": 4,
+          "h": 46,
+          "radius": 2,
+          "fill": "#E5484D"
+         },
+         {
+          "type": "text",
+          "text": "All day",
+          "x": 16,
+          "y": 4,
+          "font": "regular",
+          "font_size": 13,
+          "color": "#8A8C96"
+         },
+         {
+          "type": "text",
+          "text": "Robin's birthday",
+          "x": 16,
+          "y": 24,
+          "font": "semibold",
+          "font_size": 18,
+          "color": "#1B1B1F"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {},
+ "actions": {}
+}
