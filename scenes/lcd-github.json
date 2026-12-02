@@ -1,0 +1,529 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "light",
+ "palette": {
+  "accent": "#1C1D22",
+  "text": "#1C1D22",
+  "muted": "#7B7F8C",
+  "line": "#E6E3DC",
+  "page": "#F2F0EB",
+  "card": "#FFFFFF",
+  "card_down": "#F2F0EB",
+  "on_accent": "#FFFFFF"
+ },
+ "pages": [
+  {
+   "id": "github",
+   "title": "GitHub",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#F2F0EB",
+    "children": [
+     {
+      "type": "box",
+      "x": 16,
+      "y": 12,
+      "w": 40,
+      "h": 40,
+      "radius": 13,
+      "fill": "#1C1D22",
+      "color": "#FFFFFF",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "star",
+        "size": 22,
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "bind": "name",
+      "x": 68,
+      "y": 14,
+      "font": "outfit",
+      "font_size": 28,
+      "color": "#1C1D22"
+     },
+     {
+      "type": "box",
+      "x": -16,
+      "y": 14,
+      "w": 150,
+      "h": 36,
+      "anchor": "top-right",
+      "radius": 18,
+      "fill": "#FFFFFF",
+      "children": [
+       {
+        "type": "box",
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 8,
+        "anchor": "left",
+        "radius": 4,
+        "fill": "#1FAE6B"
+       },
+       {
+        "type": "text",
+        "text": "GitHub · live",
+        "x": 32,
+        "y": 0,
+        "font": "semibold",
+        "font_size": 14,
+        "color": "#1C1D22",
+        "anchor": "left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 66,
+      "w": 186,
+      "h": 108,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 14,
+        "w": 40,
+        "h": 40,
+        "radius": 13,
+        "fill": "#FFF0C2",
+        "color": "#F2A900",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "star",
+          "size": 22,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Stars",
+        "x": 64,
+        "y": 24,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "bind": "stars",
+        "x": 14,
+        "y": 58,
+        "font": "outfit",
+        "font_size": 38,
+        "color": "#1C1D22",
+        "precision": 0
+       }
+      ],
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14
+     },
+     {
+      "type": "box",
+      "x": 210,
+      "y": 66,
+      "w": 186,
+      "h": 108,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 14,
+        "w": 40,
+        "h": 40,
+        "radius": 13,
+        "fill": "#DCE9FF",
+        "color": "#2F7CF6",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "users",
+          "size": 22,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Forks",
+        "x": 64,
+        "y": 24,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "bind": "forks",
+        "x": 14,
+        "y": 58,
+        "font": "outfit",
+        "font_size": 38,
+        "color": "#1C1D22",
+        "precision": 0
+       }
+      ],
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14
+     },
+     {
+      "type": "box",
+      "x": 404,
+      "y": 66,
+      "w": 186,
+      "h": 108,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 14,
+        "w": 40,
+        "h": 40,
+        "radius": 13,
+        "fill": "#FFE0E1",
+        "color": "#E5484D",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "warning",
+          "size": 22,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Open issues",
+        "x": 64,
+        "y": 24,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "bind": "issues",
+        "x": 14,
+        "y": 58,
+        "font": "outfit",
+        "font_size": 38,
+        "color": "#1C1D22",
+        "precision": 0
+       }
+      ],
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14
+     },
+     {
+      "type": "box",
+      "x": 598,
+      "y": 66,
+      "w": 186,
+      "h": 108,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 14,
+        "w": 40,
+        "h": 40,
+        "radius": 13,
+        "fill": "#E8E0FF",
+        "color": "#8A68F5",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "list-checks",
+          "size": 22,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Open PRs",
+        "x": 64,
+        "y": 24,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "bind": "prs",
+        "x": 14,
+        "y": 58,
+        "font": "outfit",
+        "font_size": 38,
+        "color": "#1C1D22",
+        "precision": 0
+       }
+      ],
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 190,
+      "w": 480,
+      "h": 134,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "children": [
+       {
+        "type": "text",
+        "text": "Commits a week, the last year",
+        "x": 18,
+        "y": 14,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "box",
+        "x": -16,
+        "y": 12,
+        "w": 86,
+        "h": 24,
+        "anchor": "top-right",
+        "radius": 12,
+        "fill": "#D8F2E4",
+        "children": [
+         {
+          "type": "text",
+          "text": "52 weeks",
+          "x": 0,
+          "y": 0,
+          "font": "semibold",
+          "font_size": 12,
+          "color": "#1FAE6B",
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "graph",
+        "x": 18,
+        "y": 44,
+        "w": 444,
+        "h": 76,
+        "history": "weeks",
+        "kind": "bars"
+       }
+      ],
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14
+     },
+     {
+      "type": "box",
+      "x": 512,
+      "y": 190,
+      "w": 272,
+      "h": 134,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 14,
+        "w": 40,
+        "h": 40,
+        "radius": 13,
+        "fill": "#D8F2E4",
+        "color": "#1FAE6B",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "package",
+          "size": 22,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Latest release",
+        "x": 64,
+        "y": 14,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "bind": "rel",
+        "x": 64,
+        "y": 32,
+        "font": "outfit",
+        "font_size": 22,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "box",
+        "x": 16,
+        "y": 72,
+        "w": 240,
+        "h": 1,
+        "fill": "#E6E3DC"
+       },
+       {
+        "type": "icon",
+        "icon": "heart",
+        "size": 18,
+        "x": 16,
+        "y": 90,
+        "color": "#E5484D"
+       },
+       {
+        "type": "text",
+        "text": "Watching",
+        "x": 42,
+        "y": 90,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "bind": "watchers",
+        "x": -16,
+        "y": 84,
+        "font": "outfit",
+        "font_size": 22,
+        "color": "#1C1D22",
+        "anchor": "top-right"
+       }
+      ],
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14
+     },
+     {
+      "type": "list",
+      "x": 16,
+      "y": 340,
+      "w": 768,
+      "h": 124,
+      "label": "Latest commits",
+      "icon": "clock",
+      "max": 2,
+      "bind": "commits"
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "name": "dmellok/tesserae",
+  "stars": 0,
+  "forks": 0,
+  "issues": 0,
+  "prs": 0,
+  "weeks": [
+   3,
+   5,
+   2,
+   8,
+   6,
+   9,
+   4,
+   7,
+   10,
+   6,
+   8,
+   12
+  ],
+  "rel": "v0.0.0",
+  "watchers": 0,
+  "commits": [
+   {
+    "text": "…",
+    "detail": ""
+   }
+  ]
+ },
+ "sources": {
+  "name": {
+   "json": "https://api.github.com/repos/dmellok/tesserae",
+   "field": "full_name",
+   "every": 900
+  },
+  "stars": {
+   "json": "https://api.github.com/repos/dmellok/tesserae",
+   "field": "stargazers_count",
+   "every": 900
+  },
+  "forks": {
+   "json": "https://api.github.com/repos/dmellok/tesserae",
+   "field": "forks_count",
+   "every": 900
+  },
+  "issues": {
+   "json": "https://api.github.com/repos/dmellok/tesserae/issues?state=open&per_page=100",
+   "every": 900,
+   "count": true
+  },
+  "prs": {
+   "json": "https://api.github.com/repos/dmellok/tesserae/pulls?state=open&per_page=100",
+   "every": 900,
+   "count": true
+  },
+  "weeks": {
+   "json": "https://api.github.com/repos/dmellok/tesserae/stats/commit_activity",
+   "field": "[].total",
+   "every": 3600
+  },
+  "rel": {
+   "json": "https://api.github.com/repos/dmellok/tesserae/releases/latest",
+   "field": "tag_name",
+   "every": 1800
+  },
+  "watchers": {
+   "json": "https://api.github.com/repos/dmellok/tesserae",
+   "field": "subscribers_count",
+   "every": 900
+  },
+  "commits": {
+   "json": "https://api.github.com/repos/dmellok/tesserae/commits?per_page=3",
+   "every": 600,
+   "rows": {
+    "text": "commit.message",
+    "detail": "commit.author.name"
+   }
+  }
+ }
+}
