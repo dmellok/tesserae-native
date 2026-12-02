@@ -2464,6 +2464,9 @@ static lv_obj_t *build_segments(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_style_radius(row, OS7 ? 4 * t->unit : tn_px(tn, 12), 0);
     lv_obj_set_style_clip_corner(row, true, 0);
     lv_obj_set_style_border_width(row, edge, 0);
+    /* The outline after the cells: drawn before them, a filled cell covered it
+     * at the rounded corners and the outline came out cut. */
+    lv_obj_set_style_border_post(row, true, 0);
     lv_obj_set_style_border_color(row, t->ink || OS7 ? t->text : t->line, 0);
     lv_obj_set_style_bg_color(row, t->ink || OS7 ? t->card : t->line, 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
@@ -2769,7 +2772,10 @@ static lv_obj_t *build_box(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_width(o, length_of(tn, node, "w", &v) ? v : lv_pct(100));
     lv_obj_set_height(o, length_of(tn, node, "h", &v) ? v : lv_pct(100));
     lv_obj_set_style_pad_all(o, tn_px(tn, (int32_t)tn_num(node, "pad", 0)), 0);
-    if (tn_flag(node, "clip", false)) lv_obj_set_style_clip_corner(o, true, 0);
+    if (tn_flag(node, "clip", false)) {
+        lv_obj_set_style_clip_corner(o, true, 0);
+        lv_obj_set_style_border_post(o, true, 0);   /* its outline over what is clipped to it, not under */
+    }
     paint(tn, o, node, 0);
     const cJSON *down = cJSON_GetObjectItemCaseSensitive(node, "down"), *on = cJSON_GetObjectItemCaseSensitive(node, "on");
     if (cJSON_IsObject(down)) paint(tn, o, down, LV_STATE_PRESSED);
