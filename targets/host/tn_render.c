@@ -1,6 +1,6 @@
 /* Headless render: a scene to PNG, with simulated time, values and taps.
  *
- *   tn-render scene.json out.png [--glass lcd|ink4|ink2] [--size 800x480]
+ *   tn-render scene.json out.png [--glass lcd|ink16|ink4|ink2] [--size 800x480]
  *             [--at ms] [--time HH:MM] [--set key=json@ms]... [--tap x,y@ms]...
  *             [--frames n --every ms]
  *
@@ -24,6 +24,7 @@ static uint32_t now_ms;
 static uint32_t tick(void) { return now_ms; }
 
 static int W = 800, H = 480;
+static int greys = 4;   /* of a paper glass with greys */
 static tn_glass_t glass = TN_GLASS_LCD;
 static uint8_t *frame;
 static int fixed_hour = -1, fixed_minute;
@@ -91,8 +92,9 @@ static void save(const char *path)
             g = (uint8_t)(((p >> 5) & 63) * 255 / 63);
             b = (uint8_t)((p & 31) * 255 / 31);
         } else {
-            int inks = glass == TN_GLASS_INK4 ? 4 : 2;
-            r = g = b = (uint8_t)(tn_ink_level(frame[i], inks) * 255 / (inks - 1));
+            int inks = glass == TN_GLASS_INK4 ? greys : 2;
+            const uint8_t level = inks == 16 ? tn_ink_dither(frame[i], 16, i % W, i / W) : tn_ink_level(frame[i], inks);
+            r = g = b = (uint8_t)(level * 255 / (inks - 1));
         }
         rgb[3 * i] = r; rgb[3 * i + 1] = g; rgb[3 * i + 2] = b;
     }
@@ -122,7 +124,12 @@ int main(int argc, char **argv)
     static event_t events[64];
     for (int i = 3; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
-        if (!strcmp(a, "--glass")) { glass = !strcmp(v, "ink4") ? TN_GLASS_INK4 : !strcmp(v, "ink2") ? TN_GLASS_INK2 : TN_GLASS_LCD; i++; }
+        if (!strcmp(a, "--glass")) {
+            /* ink16: paper that prints sixteen greys. The renderer draws it as it does four; only what comes out differs. */
+            glass = !strcmp(v, "ink4") || !strcmp(v, "ink16") ? TN_GLASS_INK4 : !strcmp(v, "ink2") ? TN_GLASS_INK2 : TN_GLASS_LCD;
+            greys = !strcmp(v, "ink16") ? 16 : 4;
+            i++;
+        }
         else if (!strcmp(a, "--size")) { sscanf(v, "%dx%d", &W, &H); i++; }
         else if (!strcmp(a, "--at")) { at = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--time")) { sscanf(v, "%d:%d", &fixed_hour, &fixed_minute); i++; }

@@ -1,6 +1,6 @@
 """The house on the reTerminal E1003, light: white tiles on a white page, each
-with a grey line round it and a grey edge under it, and one that is on goes
-down onto that edge and turns black. With dials."""
+lifted by a soft shadow (the panel prints sixteen greys), and one that is on
+loses its shadow and turns black. With dials."""
 import json, math
 sources, actions, data = {}, {}, {}
 K, W, G, D = "#000000", "#FFFFFF", "#AAAAAA", "#555555"
@@ -15,20 +15,21 @@ def ticks(cx, cy, r1, r2, n, start=135, sweep=270, every=5):
     return [{"type": "line", "width": 2 if i % every == 0 else 1, "color": K, "rounded": False,
              "points": [polar(cx, cy, r1 if i % every else r1 - 3, start + sweep * i / (n - 1)), polar(cx, cy, r2, start + sweep * i / (n - 1))]} for i in range(n)]
 
+SH = {"shadow": K, "shadow_x": 0, "shadow_y": 5, "shadow_blur": 18, "shadow_opa": 26}   # a soft shadow: this panel prints sixteen greys
+LINE = "#DDDDDD"
 def raised(x, y, w, h, kids=(), r=16, **m):
-    """A white tile on the white page: a grey line round it and a grey edge under it."""
-    return [B(x + 3, y + 3, w, h, radius=r, fill=G), B(x, y, w, h, kids, **{"radius": r, "fill": W, "color": K, "border": G, "border_width": 2, **m})]
+    """A white tile on the white page, lifted by a soft shadow."""
+    return [B(x, y, w, h, kids, **{"radius": r, "fill": W, "color": K, "border": LINE, "border_width": 1, **SH, **m})]
 def well(x, y, w, h, kids=(), r=12, fill=W, **m):
     return [B(x, y, w, h, kids, radius=r, fill=fill, color=K, **m)]
 def switch(x, y, w, h, key, kids, r=16, action=None, toggle=True, test=None, **m):
-    """A tile that goes down onto its edge, and black, while its value is on."""
+    """A tile that loses its shadow, and goes black, while its value is on."""
     t = {"is": test} if test else {}
-    return [B(x + 3, y + 3, w, h, radius=r, fill=G),
-            B(x, y, w, h, kids, radius=r, fill=W, color=K, border=G, border_width=2, bind=key, action=action or key + ".tap",
-              on={"fill": K, "color": W, "border": K, "move": [3, 3]}, down={"move": [3, 3]}, **({"toggle": True} if toggle else {}), **t, **m)]
+    return [B(x, y, w, h, kids, radius=r, fill=W, color=K, border=LINE, border_width=1, **SH, bind=key, action=action or key + ".tap",
+              on={"fill": K, "color": W, "border": K, "shadow_opa": 0}, down={"shadow_opa": 0, "fill": LINE}, **({"toggle": True} if toggle else {}), **t, **m)]
 def knob(x, y, size, icon, action, lit=False):
-    return [B(x + 3, y + 3, size, size, radius="full", fill=G),
-            B(x, y, size, size, [I(icon, size // 2, anchor="center")], radius="full", fill=W, color=K, border=G, border_width=2, action=action, down={"move": [3, 3], "fill": K, "color": W})]
+    return [B(x, y, size, size, [I(icon, size // 2, anchor="center")], radius="full", fill=W, color=K, border=LINE, border_width=1,
+              **{**SH, "shadow_y": 3, "shadow_blur": 10}, action=action, down={"shadow_opa": 0, "fill": K, "color": W})]
 
 # -- left: the time and the weather --------------------------------------------------
 WX = {"sunny": ("sun", "Sunny"), "clear-night": ("moon", "Clear"), "partlycloudy": ("cloud-sun", "Partly cloudy"), "cloudy": ("cloud", "Cloudy"),
@@ -41,11 +42,11 @@ clock = raised(16, 16, 188, 100, [{**T("", 58, x=14, y=4), "time": "24"}, {**T("
 outside = raised(16, 132, 188, 190, [cap("OUTSIDE", x=16, y=12),
     *[I(icon, 22, anchor="top-right", x=-14, y=8, when="wx_cond", **{"is": c}) for c, (icon, _) in WX.items()],
     *ticks(94, 106, 66, 72, 28),
-    {"type": "arc", "x": 36, "y": 48, "w": 116, "h": 116, "start": 135, "end": 45, "width": 9, "color": K, "track": G, "bind": "wx", "min": -5, "max": 40},
+    {"type": "arc", "x": 36, "y": 48, "w": 116, "h": 116, "start": 135, "end": 45, "width": 9, "color": K, "track": "#CCCCCC", "bind": "wx", "min": -5, "max": 40},
     V("wx", 40, anchor="top", y=80, unit="°", precision=0, w="content"),
     *[T(word, 12, anchor="bottom", y=-12, w="content", when="wx_cond", **{"is": c}) for c, (_, word) in WX.items()]])
 def ring(x, key, label, icon, lo, hi, unit, precision=0):
-    return raised(x, 338, 87, 126, [{"type": "arc", "x": 12, "y": 10, "w": 63, "h": 63, "start": 270, "end": 269, "width": 7, "color": K, "track": G, "bind": key, "min": lo, "max": hi},
+    return raised(x, 338, 87, 126, [{"type": "arc", "x": 12, "y": 10, "w": 63, "h": 63, "start": 270, "end": 269, "width": 7, "color": K, "track": "#CCCCCC", "bind": key, "min": lo, "max": hi},
         I(icon, 20, anchor="top", y=31), V(key, 17, anchor="bottom", y=-24, unit=unit, precision=precision, w="content"), cap(label, anchor="bottom", y=-9, w="content")])
 rings = ring(16, "in_t", "INSIDE", "thermometer", 10, 32, "°", 1) + ring(117, "wx_hum", "HUMID", "drop", 0, 100, "%")
 
@@ -55,12 +56,11 @@ sources.update({"play": {"ha": P}, "play_title": {"ha": P, "attribute": "media_t
 actions.update({"play.tap": {"ha": "media_player.media_play_pause", "entity_id": P}, "play.next": {"ha": "media_player.media_next_track", "entity_id": P},
                 "play.prev": {"ha": "media_player.media_previous_track", "entity_id": P}})
 data.update({"play": "idle", "play_title": "Nothing playing", "play_artist": "", "art": ""})
-art = raised(218, 16, 204, 204) + well(230, 28, 180, 180, [{"type": "image", "bind": "art", "frame": False, "x": 0, "y": 0, "w": 180, "h": 180}], clip=True, fill=G)
+art = raised(218, 16, 204, 204) + well(230, 28, 180, 180, [{"type": "image", "bind": "art", "frame": False, "x": 0, "y": 0, "w": 180, "h": 180}], clip=True, fill="#CCCCCC")
 player = raised(218, 236, 204, 108, [V("play_title", 15, x=14, y=10, w=176), V("play_artist", 11, font="regular", x=14, y=30, w=176)]) + \
     knob(240, 290, 40, "skip-back", "play.prev") + \
-    [B(303, 289, 46, 46, radius="full", fill=G),
-     B(300, 286, 46, 46, [I("pause", 24, anchor="center", when="play", **{"is": "playing"}), I("play", 24, anchor="center", unless="play", **{"is": "playing"})],
-       radius="full", fill=K, color=W, action="play.tap", down={"move": [3, 3]})] + knob(362, 290, 40, "skip-forward", "play.next")
+    [B(300, 286, 46, 46, [I("pause", 24, anchor="center", when="play", **{"is": "playing"}), I("play", 24, anchor="center", unless="play", **{"is": "playing"})],
+       radius="full", fill=K, color=W, **{**SH, "shadow_y": 3, "shadow_blur": 10, "shadow_opa": 40}, action="play.tap", down={"shadow_opa": 0})] + knob(362, 290, 40, "skip-forward", "play.next")
 def blind(i, key, name, entity):
     sources[key] = {"ha": entity}
     actions[key + ".tap"] = {"ha": "cover.toggle", "entity_id": entity}
@@ -80,7 +80,7 @@ for i, (key, name, entity, icon) in enumerate(LIGHTS):
     actions[key + ".tap"] = {"ha": "light.toggle", "on": "light.turn_on", "off": "light.turn_off", "entity_id": entity}
     data[key] = False
     lights += switch(436 + (i % 2) * 101, 16 + (i // 2) * 76, 87, 62, key, [I(icon, 26, anchor="left", x=10, y=-8),
-        B(0, 10, 10, 10, anchor="top-right", x=-10, radius="full", border=G, border_width=2, bind=key, on={"fill": W, "border": W}),
+        B(0, 10, 10, 10, anchor="top-right", x=-10, radius="full", border="#BBBBBB", border_width=2, bind=key, on={"fill": W, "border": W}),
         T(name, 12, anchor="bottom-left", x=10, y=-8)], r=14)
 actions["all_off"] = {"ha": "light.turn_off", "entity_id": [l[2] for l in LIGHTS] + ["light.shooting_lights", "light.office_shooting_table"]}
 AC = "climate.living_room_ac"
@@ -89,13 +89,12 @@ actions.update({"ac.set": {"ha": "climate.set_temperature", "entity_id": AC, "va
                 "ac.tap": {"ha": "climate.toggle", "on": "climate.turn_on", "off": "climate.turn_off", "entity_id": AC}})
 data.update({"ac": "off", "ac_target": 22})
 aircon = raised(436, 244, 188, 172, [cap("AIR CON", x=14, y=10), *ticks(94, 80, 50, 55, 13, every=3),
-    {"type": "arc", "x": 50, "y": 36, "w": 88, "h": 88, "start": 135, "end": 45, "width": 8, "color": K, "track": G, "bind": "ac_target", "min": 18, "max": 30},
+    {"type": "arc", "x": 50, "y": 36, "w": 88, "h": 88, "start": 135, "end": 45, "width": 8, "color": K, "track": "#CCCCCC", "bind": "ac_target", "min": 18, "max": 30},
     {"type": "stepper", "x": 14, "y": 122, "w": 160, "bind": "ac_target", "action": "ac.set", "min": 18, "max": 30, "step": 1, "unit": "°", "size": 38, "style": "title"}]) + \
-    [  # down and black while it runs: the test is for "off", so the looks are the other way about
-     B(512, 306, 42, 42, radius=21, fill=G),
-     B(512, 306, 42, 42, [I("power", 20, anchor="center")], radius=21, fill=K, color=W, bind="ac", action="ac.tap",
-       on={"fill": W, "color": K, "border": G, "border_width": 2, "move": [-3, -3]}, **{"is": "off"})]
-alloff = raised(436, 432, 188, 32, [I("power", 16, anchor="left", x=14), T("All lights off", 13, anchor="left", x=38)], r=16, fill=K, color=W, border=K, action="all_off", down={"move": [3, 3]})
+    [  # black while it runs: the test is for "off", so the looks are the other way about. It sits on the dial's centre.
+     B(509, 303, 42, 42, [I("power", 20, anchor="center")], radius=21, fill=K, color=W, bind="ac", action="ac.tap",
+       on={"fill": W, "color": K, "border": LINE, "border_width": 1, "shadow": K, "shadow_x": 0, "shadow_y": 0, "shadow_blur": 10, "shadow_opa": 30}, **{"is": "off"})]
+alloff = raised(436, 432, 188, 32, [I("power", 16, anchor="left", x=14), T("All lights off", 13, anchor="left", x=38)], r=16, fill=K, color=W, border=K, action="all_off", down={"shadow_opa": 0})
 
 root = B(0, 0, "100%", "100%", [*clock, *outside, *rings, *art, *player, *blinds, *lights, *aircon, *alloff], fill=W)
 # It tells the time, so it wakes each minute to keep it.
