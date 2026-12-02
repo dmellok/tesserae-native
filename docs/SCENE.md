@@ -16,7 +16,8 @@ This is the spike's format. It will change; `"scene": 0` says so.
 | `look` | How the parts are drawn: `"soft"` (default, rounded cards) or `"os7"` (the classic Macintosh System 7, after Mosaic's look of that name: windows with title bars on the 50% desktop, and a menu bar whose titles are the pages). |
 | `scale` | Optional multiplier on every size. `1` suits a glass 480 pixels on its short side. |
 | `pad` | Space around a page, in design pixels. Default 16. |
-| `pages` | A list of pages. Each has an `id`, a `root` node, and optionally a `title` (its name in the os7 menu bar). |
+| `pages` | A list of pages. Each has an `id`, a `root` node, and optionally a `title` (its name in the os7 menu bar and at the top of a detail page), `detail: true` and a `background`. |
+| `background` | Optional key of a picture every page stands on; a page may name its own. |
 | `data` | Values shown until the host sets a key. Also what the preview's value controls are made from. |
 
 Sizes are design pixels: one design pixel is one glass pixel when the glass is 480 pixels on its short side, and
@@ -42,16 +43,33 @@ Every node has a `type`. A type the renderer does not know is left out, so an ol
 | `gauge` | `label`, `icon`, `bind`, `unit`, `min`, `max`, `precision` | A number inside an arc. |
 | `toggle` | `label`, `icon`, `bind`, `action`, `on`, `off` | An on/off state. A tap flips it at once and sends `action` with the new state. |
 | `clock` | `label`, `icon`, `hours` (`"24"` or `"12"`), `date`, `caption_bind` | The time, and the date under it. |
-| `list` | `label`, `icon`, `bind`, `max` | Rows from a list. An item is a string or `{text, detail, icon}`. |
+| `list` | `label`, `icon`, `bind`, `max`, `action` | Rows from a list. An item is a string or `{text, detail, icon}`. With `action`, each row has a box to tick (`{text, id, done}`) and a tap sends `{"id", "done"}`. |
 | `chart` | `label`, `icon`, `bind`, `unit`, `history` | A line of history filling the card, with the latest value. |
 | `text` | `text` or `bind`, `style`, `muted` | A line of text. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. |
 | `button` | `label`, `icon`, `action` or `page` | Sends `action`, or shows page number `page`. |
 | `slider` | `label`, `icon`, `bind`, `unit`, `min`, `max`, `step`, `action` | A level and a bar to drag. Sends `action` with the new number where the finger lifts. |
 | `climate` | `label`, `icon`, `bind`, `target`, `unit`, `step`, `min`, `max`, `action` | The temperature now, and a setpoint with a key either side. Sends `action` with the new setpoint. |
-| `media` | `label`, `icon`, `bind`, `title`, `artist`, `action`, `action_next`, `action_previous` | What is playing, and three keys. `bind` is the state (`"playing"` or true). |
+| `media` | `label`, `icon`, `bind`, `title`, `artist`, `art`, `action`, `action_next`, `action_previous` | What is playing, and three keys. `bind` is the state (`"playing"` or true). |
 | `weather` | `label`, `icon`, `bind`, `unit`, `condition`, `forecast` | Temperature, the condition as Home Assistant words it, and up to four days of `{day, condition, high}`. |
+| `light` | `label`, `icon`, `bind`, `action`, `level`, `action_level`, `min`, `max`, `step` | A switch whose card fills when on, with a bar under its name for how much when `level` is given. Sends `action` with the new state and `action_level` with the new number. |
+| `state` | `label`, `icon`, `bind`, `caption_bind` | What something is, as a word: `not_home` reads "Not home". |
+| `actions` | `label`, `icon`, `bind`, `caption_bind`, `keys` | A word of state and up to five keys under it. A key is `{icon, action}`. For a cover, a vacuum, an alarm, a timer. |
+| `chips` | `label`, `icon`, `bind`, `options` or `options_bind`, `action` | A few choices as tiles, the one in force filled. A tap sends `action` with the choice. |
+| `image` | `label`, `icon`, `bind`, `frame` | A picture, in a card or (`frame: false`) bare. The host supplies it; see "Pictures". |
 
 `icon` is a Phosphor icon name from the embedded set (`assets/fonts/build_icons.py`).
+
+## Pages that open from a card
+
+A page with `"detail": true` is not among the pages a swipe or a page key turns to. It is reached from a node that
+carries `"opens": "<page id>"`: a tap on that node shows the page, with its title and a way back at the top.
+
+## Pictures
+
+A picture is named by a key, like a value. The renderer asks its host for it at the size it will be drawn
+(`image_wanted` in `tn.h`), and the host hands the pixels over in the glass's own format. The value bound to the key
+is a word for which picture it is: when the host sets a new one, the picture is asked for again. So a server says a
+new album cover has arrived by changing that word.
 
 ## Values
 

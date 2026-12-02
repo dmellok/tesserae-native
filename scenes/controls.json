@@ -1,0 +1,165 @@
+{
+ "scene": 0,
+ "pages": [
+  {
+   "id": "rooms",
+   "title": "Rooms",
+   "root": {
+    "type": "grid",
+    "cols": 4,
+    "rows": 2,
+    "children": [
+     {
+      "type": "light",
+      "at": [
+       0,
+       0
+      ],
+      "label": "Floor lamp",
+      "icon": "lightbulb",
+      "bind": "lamp",
+      "level": "lamp_level",
+      "action": "lamp.tap",
+      "action_level": "lamp.level"
+     },
+     {
+      "type": "state",
+      "at": [
+       1,
+       0
+      ],
+      "label": "Alex",
+      "icon": "user",
+      "bind": "who",
+      "opens": "who"
+     },
+     {
+      "type": "chips",
+      "at": [
+       2,
+       0
+      ],
+      "span": [
+       2,
+       1
+      ],
+      "label": "Mode",
+      "icon": "fan",
+      "bind": "mode",
+      "options": [
+       "auto",
+       "heat",
+       "cool",
+       "dry",
+       "fan_only",
+       "off"
+      ],
+      "action": "mode.set"
+     },
+     {
+      "type": "actions",
+      "at": [
+       0,
+       1
+      ],
+      "label": "Blinds",
+      "icon": "door",
+      "bind": "blinds",
+      "keys": [
+       {
+        "icon": "arrow-up",
+        "action": "b.up"
+       },
+       {
+        "icon": "pause",
+        "action": "b.stop"
+       },
+       {
+        "icon": "arrow-down",
+        "action": "b.down"
+       }
+      ]
+     },
+     {
+      "type": "list",
+      "at": [
+       1,
+       1
+      ],
+      "span": [
+       2,
+       1
+      ],
+      "label": "Shopping",
+      "icon": "list-checks",
+      "bind": "todo",
+      "action": "todo.tick",
+      "max": 3
+     },
+     {
+      "type": "light",
+      "at": [
+       3,
+       1
+      ],
+      "label": "Fan",
+      "icon": "fan",
+      "bind": "fan"
+     }
+    ]
+   }
+  },
+  {
+   "id": "who",
+   "title": "Alex",
+   "detail": true,
+   "root": {
+    "type": "grid",
+    "cols": 2,
+    "rows": 1,
+    "children": [
+     {
+      "type": "state",
+      "label": "Alex",
+      "icon": "user",
+      "bind": "who"
+     },
+     {
+      "type": "chips",
+      "label": "Mode",
+      "bind": "mode",
+      "options": [
+       "auto",
+       "heat",
+       "cool"
+      ],
+      "action": "mode.set"
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "lamp": true,
+  "lamp_level": 70,
+  "mode": "heat",
+  "blinds": "open",
+  "fan": false,
+  "todo": [
+   {
+    "text": "Oat milk",
+    "id": "1",
+    "done": true
+   },
+   {
+    "text": "Coffee beans",
+    "id": "2"
+   },
+   {
+    "text": "Lemons",
+    "id": "3"
+   }
+  ],
+  "who": "not_home"
+ }
+}

@@ -33,6 +33,12 @@ typedef struct {
     void (*action)(const char *id, const char *value_json, void *ctx);
     /* Local time for the clock. NULL uses the C library's localtime(). */
     bool (*local_time)(struct tm *out, void *ctx);
+    /* A picture is wanted: the one named `key`, at this many pixels. The host
+     * gets it (from its server, usually) and hands it over with
+     * tn_set_image(). Called when a picture's place is laid out or resized,
+     * and when the value bound to `key` changes, which is how a host says a
+     * picture is a new one. NULL: no pictures. */
+    void (*image_wanted)(const char *key, int32_t w, int32_t h, void *ctx);
     void *ctx;
 } tn_host_t;
 
@@ -52,6 +58,13 @@ bool tn_set(tn_t *tn, const char *key, const char *value_json);
  * a glass already shows draws nothing. */
 char *tn_values_json(const tn_t *tn);
 bool tn_set_values_json(tn_t *tn, const char *object_json);
+
+/* Hand over a picture: `w` x `h` pixels in the glass's own format, one byte of
+ * luma a pixel on paper and RGB565 (low byte first) on a lit glass. Copied.
+ * False if there is no room for it. */
+bool tn_set_image(tn_t *tn, const char *key, int32_t w, int32_t h, const uint8_t *pixels);
+/* 1 for a glass that takes luma, 2 for one that takes RGB565. */
+int tn_image_bytes_per_pixel(const tn_t *tn);
 
 /* Pages. */
 int tn_page_count(const tn_t *tn);

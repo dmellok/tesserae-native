@@ -33,7 +33,21 @@ static char actions[ACTIONS][160];
 static int action_head, action_count;
 static char action_out[160];
 
+/* Pictures the renderer asked for and JavaScript has not yet taken. */
+#define WANTS 16
+static char wants[WANTS][96];
+static int want_head, want_count;
+static char want_out[96];
+
 static uint32_t tick(void) { return now_ms; }
+
+static void on_image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
+{
+    (void)ctx;
+    if (want_count == WANTS) { want_head = (want_head + 1) % WANTS; want_count--; }
+    snprintf(wants[(want_head + want_count) % WANTS], sizeof wants[0], "%s\n%d\n%d", key, (int)w, (int)h);
+    want_count++;
+}
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
 {
@@ -88,7 +102,7 @@ int tnw_create(int w, int h, int glass_kind)
     lv_indev_t *indev = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, pointer);
-    tn_host_t host = {.action = on_action, .local_time = local_time};
+    tn_host_t host = {.action = on_action, .local_time = local_time, .image_wanted = on_image_wanted};
     tn = tn_create(display, glass, &host);
     return tn != NULL;
 }
@@ -162,6 +176,21 @@ const int32_t *tnw_rect(int index)
 }
 
 int tnw_scale_pct(void) { return tn ? tn_scale_pct(tn) : 100; }
+
+/* The oldest picture asked for and not yet taken, as "key\nwidth\nheight", or
+ * NULL. JavaScript fetches it and hands it over with tnw_set_image: `pixels`
+ * is width x height in the glass's format, tnw_image_bpp() bytes a pixel. */
+const char *tnw_take_image_request(void)
+{
+    if (want_count == 0) return NULL;
+    snprintf(want_out, sizeof want_out, "%s", wants[want_head]);
+    want_head = (want_head + 1) % WANTS;
+    want_count--;
+    return want_out;
+}
+
+int tnw_image_bpp(void) { return tn ? tn_image_bytes_per_pixel(tn) : 2; }
+int tnw_set_image(const char *key, int w, int h, const uint8_t *pixels) { return tn && tn_set_image(tn, key, w, h, pixels); }
 int tnw_glass(void) { return (int)glass; }
 
 /* The oldest action not yet taken, as "id\nvalue", or NULL. */

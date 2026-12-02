@@ -483,6 +483,7 @@ static lv_obj_t *build_gauge(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 typedef struct {
     tn_t *tn;
     lv_obj_t *card, *track, *knob, *state_label;
+    lv_obj_t *also;      /* a part that turns with it (a light's level bar), or NULL */
     char action[48];
     char on_text[24], off_text[24];
     bool on;
@@ -490,8 +491,9 @@ typedef struct {
 
 static void toggle_paint(toggle_t *g)
 {
-    lv_obj_t *all[] = {g->card, g->track, g->knob};
+    lv_obj_t *all[] = {g->card, g->track, g->knob, g->also};
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) {
+        if (!all[i]) continue;
         if (g->on) lv_obj_add_state(all[i], LV_STATE_CHECKED);
         else lv_obj_remove_state(all[i], LV_STATE_CHECKED);
     }
@@ -688,7 +690,20 @@ typedef struct {
     tn_t *tn;
     lv_obj_t *rows;
     int max;
+    char action[48];   /* with one, a row is ticked off by a tap */
 } list_t;
+
+typedef struct { tn_t *tn; char action[48]; char id[64]; bool done; } tick_t;
+
+static void tick_tap(lv_event_t *e)
+{
+    tick_t *t = lv_event_get_user_data(e);
+    char buf[128];
+    snprintf(buf, sizeof buf, "{\"id\":\"%s\",\"done\":%s}", t->id, t->done ? "false" : "true");
+    tn_emit(t->tn, t->action, buf);
+}
+
+static void tick_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
 
 static void list_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
 {
@@ -712,6 +727,31 @@ static void list_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first
         lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(row, tn_px(tn, 10), 0);
         lv_obj_set_style_pad_ver(row, tn_px(tn, 9), 0);
+        if (l->action[0]) {
+            /* A thing to do: a box to tick, and the whole row takes the tap. */
+            const bool done = cJSON_IsObject(item) && tn_flag(item, "done", false);
+            lv_obj_t *tick = box(row);
+            lv_obj_set_size(tick, tn_px(tn, 22), tn_px(tn, 22));
+            lv_obj_set_style_radius(tick, OS7 ? 0 : tn_px(tn, 6), 0);
+            lv_obj_set_style_border_width(tick, OS7 ? tn->theme.unit : tn_px(tn, 2), 0);
+            lv_obj_set_style_border_color(tick, tn->theme.text, 0);
+            lv_obj_set_style_bg_color(tick, tn->theme.text, 0);
+            lv_obj_set_style_bg_opa(tick, done ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+            if (done) {
+                lv_obj_t *mark = icon(tn, tick, "check", 16);
+                if (mark) { lv_obj_set_style_text_color(mark, tn->theme.card, 0); lv_obj_center(mark); }
+            }
+            tick_t *t = calloc(1, sizeof *t);
+            if (t) {
+                t->tn = tn;
+                t->done = done;
+                snprintf(t->action, sizeof t->action, "%s", l->action);
+                snprintf(t->id, sizeof t->id, "%s", cJSON_IsObject(item) ? tn_str(item, "id", main_text) : main_text);
+                lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_add_event_cb(row, tick_tap, LV_EVENT_CLICKED, t);
+                lv_obj_add_event_cb(row, tick_gone, LV_EVENT_DELETE, t);
+            }
+        }
         icon(tn, row, name, 20);
         lv_obj_t *m = text(tn, row, main_text, TN_TYPE_BODY, false);
         lv_obj_set_flex_grow(m, 1);
@@ -729,6 +769,7 @@ static lv_obj_t *build_list(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (!l) return NULL;
     l->tn = tn;
     l->max = (int)tn_num(node, "max", 4);
+    snprintf(l->action, sizeof l->action, "%s", tn_str(node, "action", ""));
     lv_obj_t *c = card(tn, parent);
     header(tn, c, node);
     l->rows = flex(c, false);
@@ -883,7 +924,7 @@ static void slider_paint(slider_t *s)
 {
     char buf[32];
     format_number(buf, sizeof buf, s->value, s->precision);
-    lv_label_set_text(s->label, buf);
+    if (s->label) lv_label_set_text(s->label, buf);
     double span = s->max - s->min;
     lv_bar_set_value(s->bar, span > 0 ? (int32_t)((s->value - s->min) * 1000 / span) : 0, LV_ANIM_OFF);
 }
@@ -925,35 +966,10 @@ static void slider_touch(lv_event_t *e)
     }
 }
 
-static lv_obj_t *build_slider(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+/* The bar of a level: a track, filled as far as the value, that a finger drags. */
+static lv_obj_t *level_bar(tn_t *tn, lv_obj_t *c, slider_t *s)
 {
     const tn_theme_t *t = &tn->theme;
-    slider_t *s = calloc(1, sizeof *s);
-    if (!s) return NULL;
-    s->tn = tn;
-    s->min = tn_num(node, "min", 0);
-    s->max = tn_num(node, "max", 100);
-    s->step = tn_num(node, "step", 1);
-    s->precision = (int)tn_num(node, "precision", 0);
-    s->value = s->min;
-    snprintf(s->action, sizeof s->action, "%s", tn_str(node, "action", ""));
-
-    lv_obj_t *c = card(tn, parent);
-    header(tn, c, node);
-    spacer(c);
-    lv_obj_t *row = flex(c, true);
-    lv_obj_add_flag(row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-    lv_obj_set_style_pad_column(row, tn_px(tn, 4), 0);
-    s->label = figure(tn, row, TN_TYPE_NUMBER);
-    const char *unit = tn_str(node, "unit", NULL);
-    if (unit) {
-        lv_obj_t *u = text(tn, row, unit, TN_TYPE_BODY, true);
-        lv_obj_set_style_translate_y(u, tn_font(tn, TN_TYPE_BODY)->base_line, 0);
-    }
-    lv_obj_t *air = box(c);
-    lv_obj_set_size(air, 1, tn_px(tn, 10));
-
     lv_obj_t *bar = lv_bar_create(c);
     s->bar = bar;
     lv_obj_remove_style_all(bar);
@@ -981,6 +997,38 @@ static lv_obj_t *build_slider(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_add_event_cb(bar, slider_touch, LV_EVENT_PRESSED, s);
     lv_obj_add_event_cb(bar, slider_touch, LV_EVENT_PRESSING, s);
     lv_obj_add_event_cb(bar, slider_touch, LV_EVENT_RELEASED, s);
+    return bar;
+}
+
+static lv_obj_t *build_slider(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    slider_t *s = calloc(1, sizeof *s);
+    if (!s) return NULL;
+    s->tn = tn;
+    s->min = tn_num(node, "min", 0);
+    s->max = tn_num(node, "max", 100);
+    s->step = tn_num(node, "step", 1);
+    s->precision = (int)tn_num(node, "precision", 0);
+    s->value = s->min;
+    snprintf(s->action, sizeof s->action, "%s", tn_str(node, "action", ""));
+
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    spacer(c);
+    lv_obj_t *row = flex(c, true);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 4), 0);
+    s->label = figure(tn, row, TN_TYPE_NUMBER);
+    const char *unit = tn_str(node, "unit", NULL);
+    if (unit) {
+        lv_obj_t *u = text(tn, row, unit, TN_TYPE_BODY, true);
+        lv_obj_set_style_translate_y(u, tn_font(tn, TN_TYPE_BODY)->base_line, 0);
+    }
+    lv_obj_t *air = box(c);
+    lv_obj_set_size(air, 1, tn_px(tn, 10));
+
+    level_bar(tn, c, s);
     slider_paint(s);
     tn_bind(tn, tn_str(node, "bind", ""), c, slider_apply, s);
     return c;
@@ -1089,11 +1137,30 @@ static lv_obj_t *build_media(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *c = card(tn, parent);
     header(tn, c, node);
     spacer(c);
-    lv_obj_t *title = text(tn, c, "", TN_TYPE_TITLE, false);
+    lv_obj_t *words = c;
+    const char *art = tn_str(node, "art", NULL);
+    if (art) {
+        /* The cover at the left, and what is playing beside it. */
+        lv_obj_t *top = flex(c, true);
+        lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(top, tn_px(tn, 14), 0);
+        lv_obj_t *cover = tn_build_picture(tn, top, art);
+        if (cover) {
+            lv_obj_set_size(cover, tn_px(tn, 76), tn_px(tn, 76));
+            lv_obj_set_style_radius(cover, OS7 ? 0 : tn_px(tn, 10), 0);
+            lv_obj_set_style_clip_corner(cover, !OS7, 0);
+            lv_obj_set_style_border_width(cover, tn->theme.ink || OS7 ? tn->theme.unit : 0, 0);
+            lv_obj_set_style_border_color(cover, tn->theme.text, 0);
+        }
+        words = flex(top, false);
+        lv_obj_set_flex_grow(words, 1);
+        lv_obj_set_style_pad_row(words, tn_px(tn, 4), 0);
+    }
+    lv_obj_t *title = text(tn, words, "", TN_TYPE_TITLE, false);
     lv_obj_set_width(title, lv_pct(100));
     lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_height(title, lv_font_get_line_height(tn_font(tn, TN_TYPE_TITLE)));
-    lv_obj_t *artist = text(tn, c, "", TN_TYPE_BODY, true);
+    lv_obj_t *artist = text(tn, words, "", TN_TYPE_BODY, true);
     lv_obj_set_width(artist, lv_pct(100));
     lv_label_set_long_mode(artist, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_height(artist, lv_font_get_line_height(tn_font(tn, TN_TYPE_BODY)));
@@ -1222,6 +1289,348 @@ static lv_obj_t *build_weather(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     return c;
 }
 
+/* ---- pictures --------------------------------------------------------------- */
+
+typedef struct { tn_t *tn; lv_obj_t *holder, *image; char key[40]; int32_t asked_w, asked_h; } picture_t;
+
+static void picture_ask(picture_t *p, bool again)
+{
+    const int32_t w = lv_obj_get_content_width(p->holder), h = lv_obj_get_content_height(p->holder);
+    if (w <= 0 || h <= 0 || !p->tn->host.image_wanted) return;
+    if (!again && w == p->asked_w && h == p->asked_h) return;
+    p->asked_w = w;
+    p->asked_h = h;
+    p->tn->host.image_wanted(p->key, w, h, p->tn->host.ctx);
+}
+
+static void picture_show(picture_t *p)
+{
+    const lv_image_dsc_t *dsc = tn_image(p->tn, p->key);
+    if (!dsc) return;
+    lv_image_set_src(p->image, dsc);
+    lv_obj_center(p->image);
+    lv_obj_invalidate(p->image);
+}
+
+/* The value bound to a picture's key is a word for which picture it is: when
+ * it changes, the picture is asked for again. */
+static void picture_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)value;
+    picture_t *p = b->state;
+    if (first) picture_show(p);   /* a page turned back to still has its picture */
+    picture_ask(p, !first);
+}
+
+static void picture_sized(lv_event_t *e) { picture_ask(lv_event_get_user_data(e), false); }
+
+void tn_images_changed(tn_t *tn, const char *key)
+{
+    for (int i = 0; i < tn->binding_count; i++) {
+        tn_binding_t *b = &tn->bindings[i];
+        if (b->apply == picture_apply && strcmp(b->key, key) == 0) picture_show(b->state);
+    }
+}
+
+lv_obj_t *tn_build_picture(tn_t *tn, lv_obj_t *parent, const char *key)
+{
+    picture_t *p = calloc(1, sizeof *p);
+    if (!p) return NULL;
+    p->tn = tn;
+    snprintf(p->key, sizeof p->key, "%s", key ? key : "");
+    p->holder = box(parent);
+    lv_obj_set_size(p->holder, lv_pct(100), lv_pct(100));
+    p->image = lv_image_create(p->holder);
+    lv_obj_remove_flag(p->image, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(p->image);
+    lv_obj_add_event_cb(p->holder, picture_sized, LV_EVENT_SIZE_CHANGED, p);
+    tn_bind(tn, p->key, p->holder, picture_apply, p);
+    return p->holder;
+}
+
+static lv_obj_t *build_image(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const char *key = tn_str(node, "bind", "");
+    if (!tn_flag(node, "frame", true)) return tn_build_picture(tn, parent, key);   /* the bare picture */
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    lv_obj_t *picture = tn_build_picture(tn, c, key);
+    if (picture) {
+        lv_obj_set_width(picture, lv_pct(100));
+        lv_obj_set_flex_grow(picture, 1);
+    }
+    return c;
+}
+
+/* One line that takes its column's width, and ends in dots when it is too long. */
+static lv_obj_t *line_of(tn_t *tn, lv_obj_t *parent, const char *s, tn_type_t type, bool muted)
+{
+    lv_obj_t *l = text(tn, parent, s, type, muted);
+    lv_obj_set_width(l, lv_pct(100));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(l, lv_font_get_line_height(tn_font(tn, type)));
+    return l;
+}
+
+/* ---- a word of state ---------------------------------------------------------- */
+
+static void state_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    lv_obj_t *label = *(lv_obj_t **)b->state;
+    char buf[64] = "\xE2\x80\x93";
+    if (cJSON_IsString(value)) {
+        /* As a server words a state ("not_home"), made to read. */
+        snprintf(buf, sizeof buf, "%s", value->valuestring);
+        for (char *c = buf; *c; c++) if (*c == '_') *c = ' ';
+        buf[0] = (char)toupper((unsigned char)buf[0]);
+    } else if (cJSON_IsNumber(value)) {
+        format_number(buf, sizeof buf, value->valuedouble, -1);
+    } else if (cJSON_IsBool(value)) {
+        snprintf(buf, sizeof buf, "%s", cJSON_IsTrue(value) ? "On" : "Off");
+    }
+    lv_label_set_text(label, buf);
+}
+
+/* What something is, as a word: someone's whereabouts, a door, the sun. The
+ * card of a value, with a word where the figure would be. */
+static lv_obj_t *build_state(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    spacer(c);
+    lv_obj_t *value = line_of(tn, c, "", TN_TYPE_TITLE, false);
+    lv_obj_t **slot = malloc(sizeof *slot);
+    if (slot) { *slot = value; tn_bind(tn, tn_str(node, "bind", ""), c, state_apply, slot); }
+    const char *caption = tn_str(node, "caption_bind", NULL);
+    if (caption) bind_text(tn, c, line_of(tn, c, "", TN_TYPE_CAPTION, true), caption);
+    return c;
+}
+
+/* ---- a light: a switch that can also be turned up and down ----------------------- */
+
+/* The toggle's card, and under its name the slider's bar for how much. The bar
+ * turns with the card, so it stays readable when the card fills. */
+static lv_obj_t *build_light(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const tn_theme_t *t = &tn->theme;
+    lv_obj_t *c = build_toggle(tn, parent, node);
+    const char *level_key = tn_str(node, "level", NULL);
+    if (!c || !level_key) return c;
+    slider_t *s = calloc(1, sizeof *s);
+    if (!s) return c;
+    s->tn = tn;
+    s->min = tn_num(node, "min", 0);
+    s->max = tn_num(node, "max", 100);
+    s->step = tn_num(node, "step", 5);
+    s->value = s->min;
+    snprintf(s->action, sizeof s->action, "%s", tn_str(node, "action_level", ""));
+    lv_obj_t *air = box(c);
+    lv_obj_set_size(air, 1, tn_px(tn, 8));
+    lv_obj_t *bar = level_bar(tn, c, s);
+    if (!OS7) {
+        /* On, the card is the accent: the bar is drawn in what stands on it. */
+        lv_obj_set_style_bg_color(bar, t->on_accent, LV_STATE_CHECKED);
+        lv_obj_set_style_bg_opa(bar, t->ink ? LV_OPA_TRANSP : 70, LV_STATE_CHECKED);
+        lv_obj_set_style_border_color(bar, t->on_accent, LV_STATE_CHECKED);
+        lv_obj_set_style_bg_color(bar, t->on_accent, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    }
+    /* The toggle's state is the card's first binding: let the bar follow it. */
+    for (int i = 0; i < tn->binding_count; i++)
+        if (tn->bindings[i].obj == c && tn->bindings[i].apply == toggle_apply) {
+            toggle_t *g = tn->bindings[i].state;
+            g->also = bar;
+            toggle_paint(g);
+        }
+    slider_paint(s);
+    tn_bind(tn, level_key, bar, slider_apply, s);
+    return c;
+}
+
+/* ---- a state and the keys that act on it ---------------------------------------- */
+
+/* A cover, a vacuum, an alarm, a timer: what it is doing, and what can be asked of it. */
+static lv_obj_t *build_actions(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    spacer(c);
+    lv_obj_t *state = text(tn, c, "", TN_TYPE_TITLE, false);
+    lv_obj_t **slot = malloc(sizeof *slot);
+    if (slot) { *slot = state; tn_bind(tn, tn_str(node, "bind", ""), c, state_apply, slot); }
+    const char *caption_key = tn_str(node, "caption_bind", NULL);
+    if (caption_key) bind_text(tn, c, text(tn, c, "", TN_TYPE_CAPTION, true), caption_key);
+    lv_obj_t *air = box(c);
+    lv_obj_set_size(air, 1, tn_px(tn, 8));
+    lv_obj_t *row = flex(c, true);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 10), 0);
+    const cJSON *keys = cJSON_GetObjectItemCaseSensitive(node, "keys");
+    const int count = cJSON_GetArraySize(keys);
+    int shown = 0;
+    const cJSON *key;
+    cJSON_ArrayForEach(key, keys) {
+        if (shown++ == 5) break;
+        round_key(tn, row, tn_str(key, "icon", "power"), count > 2 ? 34 : 42, tn_str(key, "action", ""));
+    }
+    return c;
+}
+
+/* ---- one of a few ---------------------------------------------------------------- */
+
+typedef struct { tn_t *tn; lv_obj_t *row; char action[48]; char current[48]; cJSON *options; } chips_t;
+typedef struct { chips_t *chips; char option[48]; } chip_t;
+
+static void chips_paint(chips_t *k);
+
+static void chip_tap(lv_event_t *e)
+{
+    chip_t *one = lv_event_get_user_data(e);
+    chips_t *k = one->chips;
+    char option[48], buf[64];
+    snprintf(option, sizeof option, "%s", one->option);   /* the repaint below frees `one` */
+    snprintf(k->current, sizeof k->current, "%s", option);
+    if (k->action[0]) {
+        snprintf(buf, sizeof buf, "\"%s\"", option);
+        tn_emit(k->tn, k->action, buf);
+    }
+    chips_paint(k);
+}
+
+static void chip_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+static void chips_paint(chips_t *k)
+{
+    tn_t *tn = k->tn;
+    const tn_theme_t *t = &tn->theme;
+    lv_obj_clean(k->row);
+    const int columns = cJSON_GetArraySize(k->options) <= 4 ? 2 : 3;
+    const cJSON *option;
+    cJSON_ArrayForEach(option, k->options) {
+        if (!cJSON_IsString(option)) continue;
+        const bool chosen = strcmp(option->valuestring, k->current) == 0;
+        lv_obj_t *pill = box(k->row);
+        /* Tiles of one width in even columns, cut like the cards they stand on. */
+        lv_obj_set_size(pill, lv_pct(columns == 2 ? 48 : 31), tn_px(tn, 38));
+        lv_obj_add_flag(pill, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_radius(pill, OS7 ? 4 * t->unit : tn_px(tn, 10), 0);
+        lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(pill, chosen ? t->accent : (t->ink || OS7 ? t->card : t->line), 0);
+        lv_obj_set_style_text_color(pill, chosen ? t->on_accent : t->text, 0);
+        lv_obj_set_style_border_width(pill, t->ink || OS7 ? (OS7 ? t->unit : tn_px(tn, 2)) : 0, 0);
+        lv_obj_set_style_border_color(pill, t->text, 0);
+        char words[48];
+        snprintf(words, sizeof words, "%s", option->valuestring);
+        for (char *c = words; *c; c++) if (*c == '_') *c = ' ';
+        words[0] = (char)toupper((unsigned char)words[0]);
+        lv_obj_t *l = text(tn, pill, words, TN_TYPE_CAPTION, false);
+        lv_obj_center(l);
+        chip_t *one = calloc(1, sizeof *one);
+        if (one) {
+            one->chips = k;
+            snprintf(one->option, sizeof one->option, "%s", option->valuestring);
+            lv_obj_add_event_cb(pill, chip_tap, LV_EVENT_CLICKED, one);
+            lv_obj_add_event_cb(pill, chip_gone, LV_EVENT_DELETE, one);
+        }
+    }
+}
+
+static void chips_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    chips_t *k = b->state;
+    snprintf(k->current, sizeof k->current, "%s", cJSON_IsString(value) ? value->valuestring : "");
+    chips_paint(k);
+}
+
+typedef struct { chips_t *chips; } chips_options_t;
+
+static void chips_options_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    chips_t *k = ((chips_options_t *)b->state)->chips;
+    if (!cJSON_IsArray(value)) return;
+    cJSON_Delete(k->options);
+    k->options = cJSON_Duplicate(value, true);
+    chips_paint(k);
+}
+
+static void chips_gone(lv_event_t *e) { cJSON_Delete(((chips_t *)lv_event_get_user_data(e))->options); }
+
+/* A mode, a source, a preset: the choices as tiles, the one in force filled. */
+static lv_obj_t *build_chips(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    chips_t *k = calloc(1, sizeof *k);
+    if (!k) return NULL;
+    k->tn = tn;
+    snprintf(k->action, sizeof k->action, "%s", tn_str(node, "action", ""));
+    k->options = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(node, "options"), true);
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    k->row = flex(c, true);
+    lv_obj_set_flex_flow(k->row, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(k->row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_column(k->row, 0, 0);
+    lv_obj_set_style_pad_row(k->row, tn_px(tn, 8), 0);
+    lv_obj_set_style_pad_top(k->row, tn_px(tn, 6), 0);
+    lv_obj_add_event_cb(c, chips_gone, LV_EVENT_DELETE, k);   /* before the binding, which frees k */
+    tn_bind(tn, tn_str(node, "bind", ""), c, chips_apply, k);
+    const char *options_key = tn_str(node, "options_bind", NULL);
+    if (options_key) {
+        chips_options_t *o = calloc(1, sizeof *o);
+        if (o) { o->chips = k; tn_bind(tn, options_key, k->row, chips_options_apply, o); }
+    }
+    return c;
+}
+
+/* ---- a page that opens from a card ---------------------------------------------- */
+
+static void back_tap(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    tn_show_page(tn, tn->back_page, true);
+}
+
+/* The top of a detail page: the way back, and what the page is. */
+lv_obj_t *tn_build_back_header(tn_t *tn, lv_obj_t *parent, const char *title)
+{
+    lv_obj_t *row = flex(parent, true);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 14), 0);
+    lv_obj_set_style_pad_bottom(row, tn_px(tn, 10), 0);
+    lv_obj_t *back = round_key(tn, row, "arrow-left", 40, NULL);
+    lv_obj_add_event_cb(back, back_tap, LV_EVENT_CLICKED, tn);
+    lv_obj_t *l = text(tn, row, title ? title : "", TN_TYPE_TITLE, false);
+    lv_obj_set_style_text_color(l, tn->theme.text, 0);
+    if (OS7) { /* on the desktop's pattern a title needs a plate of paper */
+        lv_obj_set_style_bg_color(l, tn->theme.card, 0);
+        lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
+        lv_obj_set_style_pad_hor(l, 4 * tn->theme.unit, 0);
+    }
+    return row;
+}
+
+/* "opens": "<page id>" on a node: a tap on it shows that page. */
+static void opens(tn_t *tn, lv_obj_t *made, const cJSON *node)
+{
+    const char *id = tn_str(node, "opens", NULL);
+    if (!id || !made) return;
+    int index = 0, found = -1;
+    const cJSON *p;
+    cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(tn->scene, "pages")) {
+        if (strcmp(tn_str(p, "id", ""), id) == 0) found = index;
+        index++;
+    }
+    if (found < 0) return;
+    button_t *b = calloc(1, sizeof *b);
+    if (!b) return;
+    b->tn = tn;
+    b->go = found;
+    lv_obj_add_flag(made, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(made, button_tap, LV_EVENT_CLICKED, b);
+    lv_obj_add_event_cb(made, button_gone, LV_EVENT_DELETE, b);
+}
+
 /* ---- os7: the menu bar ------------------------------------------------------ */
 
 static void menu_tap(lv_event_t *e)
@@ -1261,6 +1670,7 @@ lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page)
     int index = 0;
     const cJSON *p;
     cJSON_ArrayForEach(p, pages) {
+        if (tn_flag(p, "detail", false)) { index++; continue; }   /* reached from a card, not from here */
         char fallback[16];
         snprintf(fallback, sizeof fallback, "Page %d", index + 1);
         lv_obj_t *item = box(bar);
@@ -1403,7 +1813,7 @@ static lv_obj_t *build_card(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     return c;
 }
 
-lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     const char *type = tn_str(node, "type", "");
     if (strcmp(type, "grid") == 0) return build_grid(tn, parent, node);
@@ -1422,7 +1832,19 @@ lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(type, "climate") == 0) return build_climate(tn, parent, node);
     if (strcmp(type, "media") == 0) return build_media(tn, parent, node);
     if (strcmp(type, "weather") == 0) return build_weather(tn, parent, node);
+    if (strcmp(type, "image") == 0) return build_image(tn, parent, node);
+    if (strcmp(type, "state") == 0) return build_state(tn, parent, node);
+    if (strcmp(type, "light") == 0) return build_light(tn, parent, node);
+    if (strcmp(type, "actions") == 0) return build_actions(tn, parent, node);
+    if (strcmp(type, "chips") == 0) return build_chips(tn, parent, node);
     /* A type this build does not know is left out, so an older device still
      * draws the rest of a newer scene. */
     return NULL;
+}
+
+lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *made = build_one(tn, parent, node);
+    opens(tn, made, node);
+    return made;
 }
