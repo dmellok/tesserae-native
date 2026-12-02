@@ -51,6 +51,15 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 | `key` | `icon`, `size`, `action`, and `bind` with `icon_on` | A round key that sends `action`. With `bind`, it shows `icon_on` while the value is on or `"playing"`. |
 | `bar` | `bind`, `min`, `max`, `size`, and `action` with `step` | A bar filled to a value. With `action` it takes a finger and sends the new number. |
 | `space` | `grow` | Empty room that takes what is left. |
+| `graph` | `history`, `history2`, `kind` (`line`, `bars`), `range`, `unit`, `precision`, `base` | History as a line or bars. `history2` is a second series drawn behind the first; `range` writes the highest and lowest beside it; `base` draws a line under it. The `chart` card takes `kind`, `history2` and `range` too. |
+| `stepper` | `bind`, `action`, `min`, `max`, `step`, `unit`, `precision`, `size`, `style` | A number with a large key either side. A tap shows the new number at once and sends it. |
+| `segments` | `bind`, `action`, `size`, `options` | A few choices side by side, the one in force filled. An option is a string or `{label, value, icon}`. |
+
+A bound `text` shows a number with `precision`, `prefix` and `unit`. A `key` with `label` carries a word under its icon
+and is a rounded bar; `hold: true` on a `key` or a `box` sends its action on a long press only.
+
+For an editor, `tn_node_rect` and `tn_node_at` (`tn.h`) say where a node is and which node is under a point, a node
+being named by its path of child indexes from the page's root.
 
 ### Free drawing
 
