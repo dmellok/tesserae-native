@@ -52,6 +52,7 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 | `bar` | `bind`, `min`, `max`, `size`, and `action` with `step` | A bar filled to a value. With `action` it takes a finger and sends the new number. |
 | `space` | `grow` | Empty room that takes what is left. |
 | `graph` | `history`, `history2`, `kind` (`line`, `bars`), `range`, `unit`, `precision`, `base` | History as a line or bars. `history2` is a second series drawn behind the first; `range` writes the highest and lowest beside it; `base` draws a line under it. The `chart` card takes `kind`, `history2` and `range` too. |
+| `heatmap` | `bind`, `rows` (7), `gap`, `radius`, `color`, `empty` | A grid of squares, each as dark as its number is large: a year of days. Bound to a list of numbers, or a list of lists (weeks of days), read column by column. Five tones between `empty` and `color`. |
 | `stepper` | `bind`, `action`, `min`, `max`, `step`, `unit`, `precision`, `size`, `style` | A number with a large key either side. A tap shows the new number at once and sends it. |
 | `segments` | `bind`, `action`, `size`, `options` | A few choices side by side, the one in force filled. An option is a string or `{label, value, icon}`. |
 

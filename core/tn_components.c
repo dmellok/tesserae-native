@@ -1793,7 +1793,7 @@ lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page)
 
 static bool is_part(const char *type)
 {
-    static const char *PARTS[] = {"text", "icon", "key", "bar", "space", "box", "line", "arc", "stepper", "segments"};
+    static const char *PARTS[] = {"text", "icon", "key", "bar", "space", "box", "line", "arc", "stepper", "segments", "heatmap"};
     for (size_t i = 0; i < sizeof PARTS / sizeof *PARTS; i++)
         if (strcmp(type, PARTS[i]) == 0) return true;
     return false;
@@ -2030,6 +2030,104 @@ static lv_obj_t *build_graph(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         if (two) { two->g = g; tn_bind(tn, second, c, graph_apply_second, two); }
     }
     return wrap;
+}
+
+/* ---- a heat map: a year of days, each a square as dark as it was busy ----------
+ *
+ * Bound to a list of numbers, or a list of lists (weeks of days), which is
+ * read column by column. Each cell takes one of five tones between "empty"
+ * and "color" by its share of the largest. Drawn in one pass, not as hundreds
+ * of objects. */
+typedef struct {
+    int32_t *v;
+    int count, rows;
+    int32_t max, gap, radius;
+    lv_color_t lo, hi;
+    bool ink;
+} heat_t;
+
+static void heat_draw(lv_event_t *e)
+{
+    heat_t *h = lv_event_get_user_data(e);
+    lv_obj_t *obj = lv_event_get_target_obj(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    if (!h->v || h->count == 0 || h->rows <= 0) return;
+    lv_area_t box;
+    lv_obj_get_coords(obj, &box);
+    const int cols = (h->count + h->rows - 1) / h->rows;
+    const int32_t by_w = (lv_area_get_width(&box) + h->gap) / cols - h->gap;
+    const int32_t by_h = (lv_area_get_height(&box) + h->gap) / h->rows - h->gap;
+    const int32_t cell = by_w < by_h ? by_w : by_h;
+    if (cell < 1) return;
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.radius = h->radius < cell / 2 ? h->radius : cell / 2;
+    dsc.bg_opa = LV_OPA_COVER;
+    for (int i = 0; i < h->count; i++) {
+        const int col = i / h->rows, row = i % h->rows;
+        int level = 0;
+        if (h->v[i] > 0 && h->max > 0) {
+            /* By the root of its share: one very busy day would otherwise
+             * leave every ordinary one in the palest tone. */
+            level = 1 + (int)(sqrtf((float)h->v[i] / (float)h->max) * 3.999f);
+            if (level > 4) level = 4;
+        }
+        /* Paper has three inks to tell a day by: none, some, a lot. */
+        if (h->ink) dsc.bg_color = level == 0 ? lv_color_make(170, 170, 170) : level <= 2 ? lv_color_make(85, 85, 85) : lv_color_black();
+        else dsc.bg_color = lv_color_mix(h->hi, h->lo, (uint8_t)(level * 255 / 4));
+        lv_area_t a;
+        a.x1 = box.x1 + col * (cell + h->gap);
+        a.y1 = box.y1 + row * (cell + h->gap);
+        a.x2 = a.x1 + cell - 1;
+        a.y2 = a.y1 + cell - 1;
+        lv_draw_rect(layer, &dsc, &a);
+    }
+}
+
+static void heat_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    heat_t *h = b->state;
+    int count = 0;
+    const cJSON *item, *inner;
+    cJSON_ArrayForEach(item, value) count += cJSON_IsArray(item) ? cJSON_GetArraySize(item) : 1;
+    int32_t *v = realloc(h->v, (size_t)(count ? count : 1) * sizeof *v);
+    if (!v) return;
+    h->v = v;
+    h->count = 0;
+    h->max = 0;
+    cJSON_ArrayForEach(item, value) {
+        if (cJSON_IsArray(item)) {
+            cJSON_ArrayForEach(inner, item) h->v[h->count++] = cJSON_IsNumber(inner) ? (int32_t)inner->valuedouble : 0;
+        } else {
+            h->v[h->count++] = cJSON_IsNumber(item) ? (int32_t)item->valuedouble : 0;
+        }
+    }
+    for (int i = 0; i < h->count; i++) if (h->v[i] > h->max) h->max = h->v[i];
+    lv_obj_invalidate(b->obj);
+}
+
+static void heat_gone(lv_event_t *e) { free(((heat_t *)lv_event_get_user_data(e))->v); }
+
+static lv_obj_t *build_heatmap(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const tn_theme_t *t = &tn->theme;
+    heat_t *h = calloc(1, sizeof *h);
+    if (!h) return NULL;
+    h->rows = (int)tn_num(node, "rows", 7);
+    h->gap = tn_px(tn, (int32_t)tn_num(node, "gap", 2));
+    h->radius = tn_px(tn, (int32_t)tn_num(node, "radius", 2));
+    h->ink = t->ink;
+    h->lo = t->ink ? t->card : t->line;
+    h->hi = t->ink ? t->text : t->accent;
+    color_of(tn, node, "empty", &h->lo);
+    color_of(tn, node, "color", &h->hi);
+    lv_obj_t *o = box(parent);
+    lv_obj_set_size(o, lv_pct(100), lv_pct(100));
+    lv_obj_add_event_cb(o, heat_draw, LV_EVENT_DRAW_MAIN, h);
+    lv_obj_add_event_cb(o, heat_gone, LV_EVENT_DELETE, h);
+    tn_bind(tn, tn_str(node, "bind", ""), o, heat_apply, h);   /* the binding owns h */
+    return o;
 }
 
 /* ---- a stepper: a number with a large key either side ----------------------- */
@@ -2818,6 +2916,7 @@ static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(type, "bar") == 0) return build_bar(tn, parent, node);
     if (strcmp(type, "space") == 0) return spacer(parent);
     if (strcmp(type, "graph") == 0) return build_graph(tn, parent, node);
+    if (strcmp(type, "heatmap") == 0) return build_heatmap(tn, parent, node);
     if (strcmp(type, "stepper") == 0) return build_stepper(tn, parent, node);
     if (strcmp(type, "segments") == 0) return build_segments(tn, parent, node);
     if (strcmp(type, "box") == 0) return build_box(tn, parent, node);
