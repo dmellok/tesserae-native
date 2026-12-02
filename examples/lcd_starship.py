@@ -5,7 +5,9 @@ its own words: no show's names, marks or insignia. Weather and the house from
 Home Assistant, three pages, every key live."""
 import json
 K = "#000000"
-OR, PE, LI, BL, PB, RD, TN, WH = "#FF9900", "#FFCC99", "#CC99CC", "#9999FF", "#99CCFF", "#CC5544", "#FFCC66", "#FFFFFF"
+OR, PE, LI, BL, PB, RD, TN, WH = "#FF9900", "#FFCC99", "#CC99CC", "#9999FF", "#99CCFF", "#CC6666", "#FFCC66", "#FFFFFF"
+SA, VI = "#FF9966", "#664466"   # salmon, and a dim violet
+import random; random.seed(47)
 sources, actions, data = {}, {}, {}
 def T(text, size, color=OR, **m): return {"type": "text", "text": text, "font": "condensed", "font_size": size, "color": color, **m}
 def V(key, size, color=OR, **m): return {"type": "text", "bind": key, "font": "condensed", "font_size": size, "color": color, **m}
@@ -22,6 +24,17 @@ def bar(x0, y0, w, h, color, code=None, **m):
 def pill(x0, y0, w, h, color, text, size=17, **m):
     return B(x0, y0, w, h, [T(text, size, None, anchor="right", x=-14, w="content")], **{"radius": "full", "fill": color, "color": K, "down": {"fill": WH}, **m})
 def cap_l(x0, y0, h, color): return B(x0, y0, h, h, [B(h // 2, 0, h, h, fill=K)], radius="full", fill=color, clip=True)   # a bar's rounded end
+def cascade(x0, y0, cols=8, rows=4):
+    """Figures in ranks, as such a console is never without: most are the screen's own dressing, the first of each rank a live value."""
+    live = ["wx", "wx_hum", "wx_wind", "wx_pres"]
+    out = []
+    for r in range(rows):
+        hue = [PB, OR, LI, SA][r]
+        out.append(V(live[r], 11, WH, x=x0, y=y0 + r * 12, w=34, align="right", precision=0))
+        for c in range(1, cols):
+            n = random.choice([random.randint(10, 99), random.randint(100, 9999), random.randint(10000, 99999)])
+            out.append(T(str(n), 11, hue if (r + c) % 3 else VI, x=x0 + c * 38, y=y0 + r * 12, w=34, align="right"))
+    return out
 def readout(x0, y0, label, key, unit="", precision=0, color=PB, w=150):
     return [B(x0, y0, 10, 32, radius="full", fill=color), T(label, 12, color, x=x0 + 18, y=y0 - 2, letter_space=1), V(key, 20, WH, x=x0 + 18, y=y0 + 9, unit=unit, precision=precision, w=w - 18)]
 
@@ -38,15 +51,18 @@ def frame(pid, kids):
     title, code, hue = next((t, c, h) for p, t, c, h in PAGES if p == pid)
     upper = [elbow(0, 0, 250, TOP, SW, 24, PE, "bl"), bar(0, 0, SW, 36, PE, "47-0091"), B(0, 36, SW, 4, fill=K),
              bar(256, TOP - 24, 150, 24, OR), bar(412, TOP - 24, 60, 24, LI), bar(478, TOP - 24, 220, 24, PB), bar(704, TOP - 24, 58, 24, OR), cap_l(752, TOP - 24, 24, OR) if False else B(768, TOP - 24, 32, 24, radius=12, fill=RD),
-             T(title, 44, hue, anchor="top-right", x=-14, y=-6, w="content"), T(f"PANEL {code}", 14, PE, anchor="top-right", x=-16, y=46, w="content", letter_space=2),
+             T(title, 44, hue, anchor="top-right", x=-14, y=-6, w="content"), *cascade(478, 44),
              {**T("", 30, WH, x=136, y=2), "time": "24"}, {**T("", 13, PE, x=138, y=40, letter_space=1), "time": "date"},
              *readout(136, 60, "EXT TEMP", "wx", "°", 0, OR, 86), *readout(226, 60, "HUMID", "wx_hum", "%", 0, LI, 80), *readout(310, 60, "WIND", "wx_wind", "", 0, BL, 76), *readout(390, 60, "BARO", "wx_pres", "", 0, PB, 90)]
     lower = [elbow(0, TOP + 8, 250, 110, SW, 24, hue, "tl"), bar(256, TOP + 8, 300, 24, hue), bar(562, TOP + 8, 40, 24, TN), bar(608, TOP + 8, 120, 24, LI), B(734, TOP + 8, 66, 24, radius=12, fill=PB)]
     y = TOP + 8 + 64
     for i, (p, t, c, h) in enumerate(PAGES):
         on = p == pid
+        # The frame's own segments are square, as they are on such a console: it is the keys within a page that are rounded.
+        lower.append(B(0, y + i * 62 - 4, SW, 4, fill=K))
         lower.append(B(0, y + i * 62, SW, 58, [T(t, 15, K, anchor="bottom-right", x=-6, y=-18, w="content"), T(c, 12, K, anchor="bottom-right", x=-6, y=-3, w="content")],
                        fill=WH if on else h, **({} if on else {"opens": p, "down": {"fill": WH}})))
+    lower.append(B(0, y + 3 * 62 - 4, SW, 4, fill=K))
     lower.append(bar(0, y + 3 * 62, SW, 480 - (y + 3 * 62), RD, "99-0001"))
     return {"id": pid, "root": B(0, 0, "100%", "100%", [*upper, *lower, *kids], fill=K)}
 CX, CY = 136, 172   # where a page's own content starts: 664 wide, 308 high
@@ -68,7 +84,7 @@ weather = frame("weather", [
     B(CX + 250, CY + 146, 414, 2, fill="#553300"),
     T("FIVE DAY PROJECTION", 14, OR, x=CX + 250, y=CY + 154, letter_space=2),
     {"type": "each", "bind": "wx_fc", "layout": "row", "max": 5, "gap": 12, "x": CX + 250, "y": CY + 178, "h": 118, "item": day},
-    B(CX + 636, CY + 8, 28, 124, [B(0, 0, 28, 30, fill=OR), B(0, 34, 28, 50, fill=LI), B(0, 88, 28, 36, fill=PB)])])
+    B(CX + 636, CY + 8, 28, 124, [B(0, 0, 28, 30, fill=OR), B(0, 34, 28, 50, fill=LI), B(0, 88, 28, 36, fill=PB)], radius=14, clip=True, fill=K)])
 actions.update({"sweep": {"set": "sweep"}, "log": {"set": "log"}})
 
 # -- 2. the lights and the blinds -----------------------------------------------------------
@@ -80,11 +96,12 @@ def lamp(i, key, name, entity, code):
     actions[key + ".tap"] = {"ha": "light.toggle", "on": "light.turn_on", "off": "light.turn_off", "entity_id": entity}
     actions[key + ".lvl"] = {"ha": "light.turn_on", "entity_id": entity, "value_key": "brightness_pct"}
     x, y = CX + (i % 2) * 336, CY + 4 + (i // 2) * 70
-    return [B(x, y, 150, 40, [T(name, 17, None, anchor="right", x=-14, y=-6, w="content"), T(code, 11, None, anchor="right", x=-14, y=10, w="content")], radius="full", fill="#664411", color=K,
-              bind=key, toggle=True, action=key + ".tap", on={"fill": OR}, down={"fill": WH}),
-            B(x + 158, y, 40, 40, [T("ON", 15, K, anchor="center", w="content", when=key), T("OFF", 15, K, anchor="center", w="content", unless=key)], fill="#553355", bind=key, on={"fill": LI}),
-            {"type": "bar", "x": x + 206, "y": y + 6, "w": 112, "size": 12, "bind": lvl, "action": key + ".lvl", "color": PB, "track": "#223344"},
-            V(lvl, 13, PB, x=x + 206, y=y + 22, w=112, unit=" PERCENT", precision=0)]
+    return [B(x, y, 200, 40, [
+                B(0, 0, 56, 40, [T("ON", 16, K, anchor="center", w="content", when=key), T("OFF", 16, K, anchor="center", w="content", unless=key)], fill=VI, bind=key, on={"fill": LI}),
+                B(60, 0, 140, 40, [T(name, 17, K, anchor="right", x=-16, y=-6, w="content"), T(code, 11, K, anchor="right", x=-16, y=10, w="content")], fill="#664411", bind=key, on={"fill": OR})],
+              radius="full", clip=True, fill=K, bind=key, toggle=True, action=key + ".tap", down={"fill_opa": 60}),
+            {"type": "bar", "x": x + 210, "y": y + 6, "w": 108, "size": 12, "bind": lvl, "action": key + ".lvl", "color": PB, "track": "#223344"},
+            V(lvl, 13, PB, x=x + 210, y=y + 22, w=108, unit=" PERCENT", precision=0)]
 def blind(i, key, name, entity):
     ha(key, entity, "open" if i == 0 else "closed")
     actions[key + ".tap"] = {"ha": "cover.toggle", "entity_id": entity}
@@ -106,12 +123,13 @@ actions.update({"ac.set": {"ha": "climate.set_temperature", "entity_id": AC, "va
 def choice(x0, y0, w, key, action, value, label, hue, dark):
     return B(x0, y0, w, 36, [T(label, 16, None, anchor="right", x=-14, w="content")], radius="full", fill=dark, color=K, bind=key, action=action, value=value, on={"fill": hue}, down={"fill": WH}, **{"is": value})
 def degree(i, n):
-    return B(CX + 236 + i * 48, CY + 28, 42, 62, [T(str(n), 26, None, anchor="center", w="content")], fill="#553300", color=K, bind="ac_target", action="ac.set", value=n, on={"fill": OR}, down={"fill": WH}, **{"is": n})
+    return B(CX + 236 + (i % 5) * 86, CY + 26 + (i // 5) * 36, 80, 30, [T(str(n), 20, None, anchor="right", x=-14, w="content")], radius="full", fill="#553300", color=K, bind="ac_target", action="ac.set", value=n,
+             on={"fill": OR}, down={"fill": WH}, **{"is": n})
 climate = frame("climate", [
     V("ac_target", 120, WH, x=CX, y=CY - 18, unit="°", precision=0, w=230), T("SETPOINT", 16, BL, x=CX + 4, y=CY + 124, letter_space=2),
     T("COOLING ENGAGED", 22, PB, x=CX + 4, y=CY + 142, when="ac", **{"is": "cool"}), T("HEATING ENGAGED", 22, OR, x=CX + 4, y=CY + 142, when="ac", **{"is": "heat"}),
     T("DEHUMIDIFYING", 22, LI, x=CX + 4, y=CY + 142, when="ac", **{"is": "dry"}), T("STANDING BY", 22, PE, x=CX + 4, y=CY + 142, when="ac", **{"is": "off"}),
-    T("SELECT TEMPERATURE", 14, OR, x=CX + 236, y=CY + 4, letter_space=2), *[degree(i, n) for i, n in enumerate(range(18, 27))],
+    T("SELECT TEMPERATURE", 14, OR, x=CX + 236, y=CY + 4, letter_space=2), *[degree(i, n) for i, n in enumerate(range(18, 28))],
     T("MODE", 14, BL, x=CX + 236, y=CY + 104, letter_space=2),
     *[choice(CX + 236 + i * 108, CY + 124, 100, "ac", "ac.mode", v, l, h, d) for i, (v, l, h, d) in enumerate([("off", "STANDBY", PE, "#554433"), ("cool", "COOL", PB, "#334455"), ("heat", "HEAT", OR, "#553300"), ("dry", "DRY", LI, "#443344")])],
     T("CIRCULATION", 14, LI, x=CX + 236, y=CY + 172, letter_space=2),
