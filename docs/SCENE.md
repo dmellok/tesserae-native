@@ -104,7 +104,7 @@ Any node, anywhere, also takes:
 
 | Key | Meaning |
 |---|---|
-| `font`, `font_size`, `letter_space`, `color` | The face (`regular`, `semibold`, `display`, `outfit`, `pixel`, `pixel-bold`, `dot`), its size in design pixels, and the colour of its text. The pixel faces are sharp at multiples of 16. |
+| `font`, `font_size`, `letter_space`, `color` | The face (`regular`, `semibold`, `display`, `outfit`, `pixel`, `pixel-bold`, `dot`, `condensed`), its size in design pixels, and the colour of its text. The pixel faces are sharp at multiples of 16. |
 | `when`, `unless` | A key: the node is there only while its value is on (or equals the node's `is`), or only while it is not. |
 
 `spin` on a `line` or an `arc` turns it while a value is on: `{"bind": key, "period": ms, "origin": [x, y],

@@ -9,6 +9,7 @@
 #   Outfit bold    the os7 look's figures, as in Mosaic's os7
 #   Pixelify Sans  the os7 look's titles and menus (bold) and its menu-bar clock (regular)
 #   DotGothic16    the os7 look's small text
+#   Antonio        a condensed face for a scene to name ("condensed"): labels on a console
 # All under the SIL Open Font License 1.1 (src/OFL*.txt).
 set -e
 cd "$(dirname "$0")"
@@ -42,3 +43,4 @@ instance src/Outfit-VF.ttf wght=700;        subset /tmp/tn-inst.ttf outfit-bold.
 instance src/PixelifySans-VF.ttf wght=700;  subset /tmp/tn-inst.ttf pixelify-bold.ttf;  emit pixel_bold pixelify-bold.ttf
 instance src/PixelifySans-VF.ttf wght=400;  subset /tmp/tn-inst.ttf pixelify-regular.ttf; emit pixel pixelify-regular.ttf
 subset src/DotGothic16-Regular.ttf dotgothic.ttf; emit dot dotgothic.ttf
+instance src/Antonio-VF.ttf wght=600;        subset /tmp/tn-inst.ttf antonio-semibold.ttf; emit condensed antonio-semibold.ttf

@@ -6,11 +6,12 @@
 #include "tn_internal.h"
 
 extern const unsigned char tn_font_regular[], tn_font_semibold[], tn_font_display[];
-extern const unsigned char tn_font_outfit[], tn_font_pixel[], tn_font_pixel_bold[], tn_font_dot[];
+extern const unsigned char tn_font_outfit[], tn_font_pixel[], tn_font_pixel_bold[], tn_font_dot[], tn_font_condensed[];
+extern const size_t tn_font_condensed_len;
 extern const size_t tn_font_regular_len, tn_font_semibold_len, tn_font_display_len;
 extern const size_t tn_font_outfit_len, tn_font_pixel_len, tn_font_pixel_bold_len, tn_font_dot_len;
 
-enum { FACE_REGULAR = 0, FACE_SEMIBOLD, FACE_DISPLAY, FACE_ICONS, FACE_OUTFIT, FACE_PIXEL, FACE_PIXEL_BOLD, FACE_DOT };
+enum { FACE_REGULAR = 0, FACE_SEMIBOLD, FACE_DISPLAY, FACE_ICONS, FACE_OUTFIT, FACE_PIXEL, FACE_PIXEL_BOLD, FACE_DOT, FACE_CONDENSED };
 
 /* ---- JSON helpers -------------------------------------------------------- */
 
@@ -56,6 +57,7 @@ static const lv_font_t *font_get(tn_t *tn, int face, int32_t px)
     if (face == FACE_PIXEL) { data = tn_font_pixel; len = tn_font_pixel_len; }
     if (face == FACE_PIXEL_BOLD) { data = tn_font_pixel_bold; len = tn_font_pixel_bold_len; }
     if (face == FACE_DOT) { data = tn_font_dot; len = tn_font_dot_len; }
+    if (face == FACE_CONDENSED) { data = tn_font_condensed; len = tn_font_condensed_len; }
     lv_font_t *font = lv_tiny_ttf_create_data_ex(data, len, px,
                                                  LV_FONT_KERNING_NONE, /* the faces carry no pair table (assets/fonts/build_fonts.sh) */
                                                  LV_TINY_TTF_CACHE_GLYPH_CNT);
@@ -123,7 +125,7 @@ const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px)
 {
     static const struct { const char *name; int face; } FACES[] = {
         {"regular", FACE_REGULAR}, {"semibold", FACE_SEMIBOLD}, {"display", FACE_DISPLAY}, {"outfit", FACE_OUTFIT},
-        {"pixel", FACE_PIXEL}, {"pixel-bold", FACE_PIXEL_BOLD}, {"dot", FACE_DOT},
+        {"pixel", FACE_PIXEL}, {"pixel-bold", FACE_PIXEL_BOLD}, {"dot", FACE_DOT}, {"condensed", FACE_CONDENSED},
     };
     int face = FACE_REGULAR;
     for (size_t i = 0; i < sizeof FACES / sizeof *FACES; i++)
