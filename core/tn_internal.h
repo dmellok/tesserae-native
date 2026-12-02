@@ -97,6 +97,11 @@ struct tn {
 
     lv_timer_t *clock_timer;
 
+    /* Which object each node of the page became, for an editor that asks where
+     * a node is and which node is under a point. */
+    struct { const cJSON *node; lv_obj_t *obj; } *built;
+    int built_count, built_cap;
+
     tn_image_t images[TN_IMAGE_SLOTS];
     int image_count;
 

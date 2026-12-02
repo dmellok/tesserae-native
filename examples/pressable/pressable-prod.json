@@ -1,0 +1,500 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "pages": [
+  {
+   "id": "home",
+   "title": "Home",
+   "background": "bg",
+   "root": {
+    "type": "box",
+    "children": [
+     {
+      "type": "box",
+      "x": 16,
+      "y": 100,
+      "w": 174,
+      "h": 170,
+      "radius": 18,
+      "action": "living.tap",
+      "border": "#000000",
+      "border_width": 7,
+      "when": "living",
+      "value": false,
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 54,
+        "h": 28,
+        "radius": "full",
+        "fill": "#000000",
+        "children": [
+         {
+          "type": "text",
+          "text": "ON",
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 14,
+          "letter_space": 1,
+          "color": "#ffffff"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 100,
+      "w": 174,
+      "h": 170,
+      "radius": 18,
+      "action": "living.tap",
+      "unless": "living",
+      "value": true,
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 54,
+        "h": 28,
+        "radius": "full",
+        "border": "#000000",
+        "border_width": 2,
+        "children": [
+         {
+          "type": "text",
+          "text": "OFF",
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 14,
+          "letter_space": 1,
+          "color": "#000000"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 214,
+      "y": 100,
+      "w": 174,
+      "h": 170,
+      "radius": 18,
+      "action": "kitchen.tap",
+      "border": "#000000",
+      "border_width": 7,
+      "when": "kitchen",
+      "value": false,
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 54,
+        "h": 28,
+        "radius": "full",
+        "fill": "#000000",
+        "children": [
+         {
+          "type": "text",
+          "text": "ON",
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 14,
+          "letter_space": 1,
+          "color": "#ffffff"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 214,
+      "y": 100,
+      "w": 174,
+      "h": 170,
+      "radius": 18,
+      "action": "kitchen.tap",
+      "unless": "kitchen",
+      "value": true,
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 54,
+        "h": 28,
+        "radius": "full",
+        "border": "#000000",
+        "border_width": 2,
+        "children": [
+         {
+          "type": "text",
+          "text": "OFF",
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 14,
+          "letter_space": 1,
+          "color": "#000000"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 412,
+      "y": 100,
+      "w": 174,
+      "h": 170,
+      "radius": 18,
+      "action": "bedroom.tap",
+      "border": "#000000",
+      "border_width": 7,
+      "when": "bedroom",
+      "value": false,
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 54,
+        "h": 28,
+        "radius": "full",
+        "fill": "#000000",
+        "children": [
+         {
+          "type": "text",
+          "text": "ON",
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 14,
+          "letter_space": 1,
+          "color": "#ffffff"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 412,
+      "y": 100,
+      "w": 174,
+      "h": 170,
+      "radius": 18,
+      "action": "bedroom.tap",
+      "unless": "bedroom",
+      "value": true,
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 54,
+        "h": 28,
+        "radius": "full",
+        "border": "#000000",
+        "border_width": 2,
+        "children": [
+         {
+          "type": "text",
+          "text": "OFF",
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 14,
+          "letter_space": 1,
+          "color": "#000000"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 610,
+      "y": 100,
+      "w": 174,
+      "h": 170,
+      "radius": 18,
+      "action": "porch.tap",
+      "border": "#000000",
+      "border_width": 7,
+      "when": "porch",
+      "value": false,
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 54,
+        "h": 28,
+        "radius": "full",
+        "fill": "#000000",
+        "children": [
+         {
+          "type": "text",
+          "text": "ON",
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 14,
+          "letter_space": 1,
+          "color": "#ffffff"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 610,
+      "y": 100,
+      "w": 174,
+      "h": 170,
+      "radius": 18,
+      "action": "porch.tap",
+      "unless": "porch",
+      "value": true,
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 54,
+        "h": 28,
+        "radius": "full",
+        "border": "#000000",
+        "border_width": 2,
+        "children": [
+         {
+          "type": "text",
+          "text": "OFF",
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 14,
+          "letter_space": 1,
+          "color": "#000000"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "bind": "track",
+      "x": 158,
+      "y": 352,
+      "w": 150,
+      "font": "semibold",
+      "font_size": 24,
+      "color": "#000000"
+     },
+     {
+      "type": "text",
+      "bind": "artist",
+      "x": 158,
+      "y": 384,
+      "w": 150,
+      "font": "regular",
+      "font_size": 17,
+      "color": "#000000"
+     },
+     {
+      "type": "box",
+      "x": 308,
+      "y": 355,
+      "w": 64,
+      "h": 64,
+      "radius": "full",
+      "fill": "#000000",
+      "border": "#000000",
+      "border_width": 3,
+      "color": "#ffffff",
+      "action": "play.tap",
+      "when": "playing",
+      "value": false,
+      "children": [
+       {
+        "type": "icon",
+        "icon": "pause",
+        "size": 30,
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 308,
+      "y": 355,
+      "w": 64,
+      "h": 64,
+      "radius": "full",
+      "fill": "#ffffff",
+      "border": "#000000",
+      "border_width": 3,
+      "color": "#000000",
+      "action": "play.tap",
+      "unless": "playing",
+      "value": true,
+      "children": [
+       {
+        "type": "icon",
+        "icon": "play",
+        "size": 30,
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 412,
+      "y": 310,
+      "w": 112,
+      "h": 154,
+      "radius": 18,
+      "bind": "mode",
+      "is": "Morning",
+      "action": "mode.Morning",
+      "on": {
+       "border": "#000000",
+       "border_width": 7
+      },
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 16,
+        "h": 16,
+        "radius": "full",
+        "fill": "#000000",
+        "when": "mode",
+        "is": "Morning"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 542,
+      "y": 310,
+      "w": 112,
+      "h": 154,
+      "radius": 18,
+      "bind": "mode",
+      "is": "Away",
+      "action": "mode.Away",
+      "on": {
+       "border": "#000000",
+       "border_width": 7
+      },
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 16,
+        "h": 16,
+        "radius": "full",
+        "fill": "#000000",
+        "when": "mode",
+        "is": "Away"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 672,
+      "y": 310,
+      "w": 112,
+      "h": 154,
+      "radius": 18,
+      "bind": "mode",
+      "is": "Night",
+      "action": "mode.Night",
+      "on": {
+       "border": "#000000",
+       "border_width": 7
+      },
+      "children": [
+       {
+        "type": "box",
+        "anchor": "top-right",
+        "x": -12,
+        "y": 12,
+        "w": 16,
+        "h": 16,
+        "radius": "full",
+        "fill": "#000000",
+        "when": "mode",
+        "is": "Night"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "playing": true,
+  "mode": "Morning",
+  "track": "Weightless",
+  "artist": "Marconi Union",
+  "living": true,
+  "kitchen": false,
+  "bedroom": false,
+  "porch": true
+ },
+ "sources": {
+  "bg": {
+   "picture": {
+    "page": "5df7594a7e2f"
+   },
+   "every": 300
+  }
+ },
+ "actions": {
+  "living.tap": {
+   "set": "living"
+  },
+  "kitchen.tap": {
+   "set": "kitchen"
+  },
+  "bedroom.tap": {
+   "set": "bedroom"
+  },
+  "porch.tap": {
+   "set": "porch"
+  },
+  "play.tap": {
+   "set": "playing"
+  },
+  "mode.Morning": {
+   "set": "mode",
+   "to": "Morning"
+  },
+  "mode.Away": {
+   "set": "mode",
+   "to": "Away"
+  },
+  "mode.Night": {
+   "set": "mode",
+   "to": "Night"
+  }
+ }
+}
