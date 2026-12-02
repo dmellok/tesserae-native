@@ -54,3 +54,22 @@ void tn_theme_pick(tn_theme_t *t, const char *name, tn_glass_t glass)
     t->border = 1;
     t->border_color = lv_color_hex(0x24272C);
 }
+
+void tn_theme_look(tn_theme_t *t, tn_look_t look, int32_t short_side)
+{
+    t->look = look;
+    t->unit = short_side / 240 > 0 ? short_side / 240 : 1;
+    if (look != TN_LOOK_OS7) return;
+    /* One-bit by nature: ink and paper. The ink is the theme's text and the
+     * paper its card, so a palette still tints it. */
+    const lv_color_t ink = t->text, paper = t->card;
+    t->page = paper; /* under the desktop's pattern */
+    t->card_down = paper;
+    t->muted = ink;
+    t->line = ink;
+    t->accent = ink;
+    t->on_accent = paper;
+    t->border = t->unit;
+    t->border_color = ink;
+    t->shadow = 0;
+}

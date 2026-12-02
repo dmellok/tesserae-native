@@ -6,9 +6,11 @@
 #include "tn_internal.h"
 
 extern const unsigned char tn_font_regular[], tn_font_semibold[], tn_font_display[];
+extern const unsigned char tn_font_outfit[], tn_font_pixel[], tn_font_pixel_bold[], tn_font_dot[];
 extern const size_t tn_font_regular_len, tn_font_semibold_len, tn_font_display_len;
+extern const size_t tn_font_outfit_len, tn_font_pixel_len, tn_font_pixel_bold_len, tn_font_dot_len;
 
-enum { FACE_REGULAR = 0, FACE_SEMIBOLD, FACE_DISPLAY, FACE_ICONS };
+enum { FACE_REGULAR = 0, FACE_SEMIBOLD, FACE_DISPLAY, FACE_ICONS, FACE_OUTFIT, FACE_PIXEL, FACE_PIXEL_BOLD, FACE_DOT };
 
 /* ---- JSON helpers -------------------------------------------------------- */
 
@@ -50,6 +52,10 @@ static const lv_font_t *font_get(tn_t *tn, int face, int32_t px)
     if (face == FACE_SEMIBOLD) { data = tn_font_semibold; len = tn_font_semibold_len; }
     if (face == FACE_DISPLAY) { data = tn_font_display; len = tn_font_display_len; }
     if (face == FACE_ICONS) { data = tn_icons_ttf; len = tn_icons_ttf_len; }
+    if (face == FACE_OUTFIT) { data = tn_font_outfit; len = tn_font_outfit_len; }
+    if (face == FACE_PIXEL) { data = tn_font_pixel; len = tn_font_pixel_len; }
+    if (face == FACE_PIXEL_BOLD) { data = tn_font_pixel_bold; len = tn_font_pixel_bold_len; }
+    if (face == FACE_DOT) { data = tn_font_dot; len = tn_font_dot_len; }
     lv_font_t *font = lv_tiny_ttf_create_data_ex(data, len, px,
                                                  LV_FONT_KERNING_NONE, /* the faces carry no pair table (assets/fonts/build_fonts.sh) */
                                                  LV_TINY_TTF_CACHE_GLYPH_CNT);
@@ -69,8 +75,34 @@ const lv_font_t *tn_font(tn_t *tn, tn_type_t type)
         [TN_TYPE_TITLE] = {FACE_SEMIBOLD, 26},  [TN_TYPE_NUMBER] = {FACE_DISPLAY, 54},
         [TN_TYPE_HERO] = {FACE_DISPLAY, 108},
     };
+    /* os7, as Mosaic sets it: Outfit bold for the figures, which reads far
+     * better large than a pixel face; Pixelify Sans bold for titles and menus;
+     * DotGothic16 for the small text. */
+    static const struct { int face; int px; } OS7[TN_TYPE_COUNT] = {
+        [TN_TYPE_CAPTION] = {FACE_DOT, 16},     [TN_TYPE_LABEL] = {FACE_PIXEL_BOLD, 16},
+        [TN_TYPE_BODY] = {FACE_DOT, 16},        [TN_TYPE_STRONG] = {FACE_PIXEL_BOLD, 16},
+        [TN_TYPE_TITLE] = {FACE_PIXEL_BOLD, 32}, [TN_TYPE_NUMBER] = {FACE_OUTFIT, 54},
+        [TN_TYPE_HERO] = {FACE_OUTFIT, 108},
+    };
+    if (tn->theme.look == TN_LOOK_OS7) {
+        int32_t px = tn_px(tn, OS7[type].px);
+        /* The two pixel faces are drawn on a grid of 16: off it their pixels
+         * blur, and a glass of ink then cuts them to something else. */
+        if (OS7[type].face != FACE_OUTFIT) px = px < 24 ? 16 : ((px + 8) / 16) * 16;
+        return font_get(tn, OS7[type].face, px);
+    }
     return font_get(tn, ROLES[type].face, tn_px(tn, ROLES[type].px));
 }
+
+/* A figure smaller than a role's: os7 sets every numeral in Outfit, where a
+ * pixel face's 2 and 5 are hard to tell apart at this size. */
+const lv_font_t *tn_font_figure(tn_t *tn, int32_t design_px)
+{
+    return font_get(tn, tn->theme.look == TN_LOOK_OS7 ? FACE_OUTFIT : FACE_SEMIBOLD, tn_px(tn, design_px));
+}
+
+/* The menu bar's clock is set a touch lighter than its titles. */
+const lv_font_t *tn_font_menu_clock(tn_t *tn) { return font_get(tn, FACE_PIXEL, 16 * (tn_px(tn, 16) >= 24 ? (tn_px(tn, 16) + 8) / 16 : 1)); }
 
 const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px) { return font_get(tn, FACE_ICONS, tn_px(tn, design_px)); }
 
@@ -211,21 +243,40 @@ void tn_show_page(tn_t *tn, int index, bool animate)
     lv_obj_set_style_text_font(screen, tn_font(tn, TN_TYPE_BODY), 0);
     lv_obj_add_event_cb(screen, on_gesture, LV_EVENT_GESTURE, tn);
 
+    const bool os7 = tn->theme.look == TN_LOOK_OS7;
     int32_t pad = tn_px(tn, (int32_t)tn_num(tn->scene, "pad", 16));
-    lv_obj_set_style_pad_all(screen, pad, 0);
     lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(screen, tn_px(tn, 10), 0);
+    lv_obj_t *holder = screen;
+    if (os7) {
+        /* The desktop: the 50% pattern, a menu bar, and the windows under it
+         * with room at the right and the bottom for their shadows. */
+        lv_obj_set_style_bg_image_src(screen, &tn->checker, 0);
+        lv_obj_set_style_bg_image_tiled(screen, true, 0);
+        tn_build_menubar(tn, screen, index);
+        holder = lv_obj_create(screen);
+        lv_obj_remove_style_all(holder);
+        lv_obj_remove_flag(holder, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_width(holder, lv_pct(100));
+        lv_obj_set_flex_grow(holder, 1);
+        lv_obj_set_flex_flow(holder, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_all(holder, pad, 0);
+        lv_obj_set_style_pad_right(holder, pad + 2 * tn->theme.unit, 0);
+        lv_obj_set_style_pad_bottom(holder, pad + 2 * tn->theme.unit, 0);
+    } else {
+        lv_obj_set_style_pad_all(screen, pad, 0);
+        lv_obj_set_style_pad_row(screen, tn_px(tn, 10), 0);
+    }
 
     lv_obj_t *root = NULL;
     const cJSON *node = cJSON_GetObjectItemCaseSensitive(page, "root");
-    if (node) root = tn_build_node(tn, screen, node);
+    if (node) root = tn_build_node(tn, holder, node);
     if (root) {
         lv_obj_set_width(root, lv_pct(100));
         lv_obj_set_flex_grow(root, 1);
     }
     tn->root = root;
 
-    if (count > 1) { /* one dot a page */
+    if (count > 1 && !os7) { /* one dot a page; os7 has them in its menu bar */
         lv_obj_t *dots = lv_obj_create(screen);
         lv_obj_remove_style_all(dots);
         lv_obj_set_size(dots, lv_pct(100), tn_px(tn, 8));
@@ -293,6 +344,41 @@ bool tn_child_rect(tn_t *tn, int index, int32_t out[4])
 
 int32_t tn_scale_pct(const tn_t *tn) { return tn->scale_pct; }
 
+/* ---- os7 patterns ----------------------------------------------------------- */
+
+#define TILE 64 /* a tile's side: large enough that a glass is a hundred tiles, not thousands */
+
+/* A tile of ink and paper in the glass's own format, which the tiled background
+ * draws without a conversion. `ink_at` says which pixels are ink. */
+static uint8_t *pattern(tn_t *tn, lv_image_dsc_t *dsc, int w, int h, bool (*ink_at)(int x, int y, int unit))
+{
+    const bool luma = lv_display_get_color_format(tn->display) == LV_COLOR_FORMAT_L8;
+    const int bytes = luma ? 1 : 2;
+    uint8_t *px = malloc((size_t)w * h * bytes);
+    if (!px) return NULL;
+    const uint16_t ink = lv_color_to_u16(tn->theme.text), paper = lv_color_to_u16(tn->theme.card);
+    const uint8_t ink_l = lv_color_luminance(tn->theme.text), paper_l = lv_color_luminance(tn->theme.card);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const bool on = ink_at(x, y, tn->theme.unit);
+            if (luma) px[y * w + x] = on ? ink_l : paper_l;
+            else memcpy(px + (size_t)(y * w + x) * 2, on ? &ink : &paper, 2);
+        }
+    }
+    memset(dsc, 0, sizeof *dsc);
+    dsc->header.magic = LV_IMAGE_HEADER_MAGIC;
+    dsc->header.cf = luma ? LV_COLOR_FORMAT_L8 : LV_COLOR_FORMAT_RGB565;
+    dsc->header.w = (uint32_t)w;
+    dsc->header.h = (uint32_t)h;
+    dsc->header.stride = (uint32_t)(w * bytes);
+    dsc->data = px;
+    dsc->data_size = (uint32_t)(w * h * bytes);
+    return px;
+}
+
+static bool checker_at(int x, int y, int unit) { return ((x / unit) + (y / unit)) % 2 == 0; }
+static bool stripe_at(int x, int y, int unit) { (void)x; return (y / unit) % 2 == 0; }
+
 /* ---- scene --------------------------------------------------------------- */
 
 static void clock_timer(lv_timer_t *t) { tn_clock_tick(lv_timer_get_user_data(t)); }
@@ -324,6 +410,8 @@ void tn_destroy(tn_t *tn)
     cJSON_Delete(tn->scene);
     cJSON_Delete(tn->data);
     free(tn->bindings);
+    free(tn->checker_px);
+    free(tn->stripes_px);
     free(tn);
 }
 
@@ -344,13 +432,45 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     cJSON_Delete(tn->scene);
     tn->scene = scene;
 
-    tn_theme_pick(&tn->theme, tn_str(scene, "theme", NULL), tn->glass);
-    const char *accent = tn_str(scene, "accent", NULL);
-    if (accent && accent[0] == '#' && !tn->theme.ink)
-        tn->theme.accent = lv_color_hex((uint32_t)strtoul(accent + 1, NULL, 16));
-
     int32_t w = lv_display_get_horizontal_resolution(tn->display);
     int32_t h = lv_display_get_vertical_resolution(tn->display);
+
+    tn_theme_pick(&tn->theme, tn_str(scene, "theme", NULL), tn->glass);
+    if (!tn->theme.ink) {
+        /* A palette names the colours of a lit glass one by one ("#RRGGBB").
+         * Paper keeps its inks. "accent" alone is the older, shorter form. */
+        const cJSON *palette = cJSON_GetObjectItemCaseSensitive(scene, "palette");
+        const struct { const char *key; lv_color_t *into; } COLOURS[] = {
+            {"page", &tn->theme.page}, {"card", &tn->theme.card}, {"card_down", &tn->theme.card_down},
+            {"text", &tn->theme.text}, {"muted", &tn->theme.muted}, {"line", &tn->theme.line},
+            {"accent", &tn->theme.accent}, {"on_accent", &tn->theme.on_accent}, {"border", &tn->theme.border_color},
+        };
+        for (size_t i = 0; i < sizeof COLOURS / sizeof *COLOURS; i++) {
+            const char *hex = tn_str(palette, COLOURS[i].key, NULL);
+            if (hex && hex[0] == '#' && strlen(hex) == 7) *COLOURS[i].into = lv_color_hex((uint32_t)strtoul(hex + 1, NULL, 16));
+        }
+        if (cJSON_IsObject(palette) && !tn_str(palette, "border", NULL)) tn->theme.border_color = tn->theme.line;
+        const char *accent = tn_str(scene, "accent", NULL);
+        if (accent && accent[0] == '#') tn->theme.accent = lv_color_hex((uint32_t)strtoul(accent + 1, NULL, 16));
+    }
+    const char *look = tn_str(scene, "look", "soft");
+    if (strcmp(look, "os7") == 0 && !tn->theme.ink && !tn_str(scene, "theme", NULL) &&
+        !cJSON_GetObjectItemCaseSensitive(scene, "palette")) {
+        /* Left to itself System 7 is black on white, on a lit glass too. */
+        tn->theme.text = lv_color_black();
+        tn->theme.card = lv_color_white();
+    }
+    tn_theme_look(&tn->theme, strcmp(look, "os7") == 0 ? TN_LOOK_OS7 : TN_LOOK_SOFT, w < h ? w : h);
+
+    /* The old tiles go once the page that used them is gone, below. */
+    uint8_t *old_checker = tn->checker_px, *old_stripes = tn->stripes_px;
+    tn->checker_px = tn->stripes_px = NULL;
+    if (tn->theme.look == TN_LOOK_OS7) {
+        const int period = 2 * tn->theme.unit, side = (TILE / period) * period;
+        tn->checker_px = pattern(tn, &tn->checker, side, side, checker_at);
+        tn->stripes_px = pattern(tn, &tn->stripes, TILE, period, stripe_at);
+    }
+
     tn->scale_pct = (int32_t)(tn_num(scene, "scale", 1.0) * 100.0 * (w < h ? w : h) / 480.0);
     if (tn->scale_pct < 25) tn->scale_pct = 25;
 
@@ -366,5 +486,7 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     int page = tn->page < cJSON_GetArraySize(list) ? tn->page : 0;
     tn->page = page;
     tn_show_page(tn, page, first);
+    free(old_checker);
+    free(old_stripes);
     return true;
 }

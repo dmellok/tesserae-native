@@ -11,7 +11,8 @@
 /* Muted text is the text colour, thinner, so it follows a card that inverts.
  * With black and white alone a thinner stroke would break up, so there muted
  * text is plain ink. */
-#define MUTED_OPA (tn->glass == TN_GLASS_INK2 ? LV_OPA_COVER : 150)
+#define MUTED_OPA ((tn->glass == TN_GLASS_INK2 || tn->theme.look == TN_LOOK_OS7) ? LV_OPA_COVER : 150)
+#define OS7 (tn->theme.look == TN_LOOK_OS7)
 
 /* ---- parts --------------------------------------------------------------- */
 
@@ -46,7 +47,7 @@ static lv_obj_t *text(tn_t *tn, lv_obj_t *parent, const char *s, tn_type_t type,
     lv_obj_remove_style_all(l);
     lv_obj_set_style_text_font(l, tn_font(tn, type), 0);
     if (muted) lv_obj_set_style_text_opa(l, MUTED_OPA, 0);
-    if (type == TN_TYPE_LABEL) {
+    if (type == TN_TYPE_LABEL && !OS7) {
         lv_obj_set_style_text_letter_space(l, tn_px(tn, 1), 0);
         char up[96];
         size_t i = 0;
@@ -109,6 +110,19 @@ static lv_obj_t *card(tn_t *tn, lv_obj_t *parent)
     lv_obj_set_style_bg_color(c, t->card, 0);
     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(c, t->text, 0);
+    if (OS7) {
+        /* A window: paper, a rule of ink, and a hard square shadow. */
+        lv_obj_set_style_pad_all(c, tn_px(tn, 14), 0);
+        lv_obj_set_style_pad_row(c, tn_px(tn, 6), 0);
+        lv_obj_set_style_border_width(c, t->unit, 0);
+        lv_obj_set_style_border_color(c, t->text, 0);
+        lv_obj_set_style_shadow_width(c, 1, 0); /* LVGL draws none at 0; 1 is as hard as it gets */
+        lv_obj_set_style_shadow_offset_x(c, 2 * t->unit, 0);
+        lv_obj_set_style_shadow_offset_y(c, 2 * t->unit, 0);
+        lv_obj_set_style_shadow_color(c, t->text, 0);
+        lv_obj_set_style_shadow_opa(c, LV_OPA_COVER, 0);
+        return c;
+    }
     lv_obj_set_style_radius(c, tn_px(tn, 22), 0);
     lv_obj_set_style_pad_all(c, tn_px(tn, 20), 0);
     lv_obj_set_style_pad_row(c, tn_px(tn, 6), 0);
@@ -126,11 +140,65 @@ static lv_obj_t *card(tn_t *tn, lv_obj_t *parent)
 }
 
 /* The line at the top of a card: an icon and what the card is. */
+/* os7: a window's title bar spans the window, whatever the window's padding. */
+static void titlebar_fit(lv_event_t *e)
+{
+    lv_obj_t *window = lv_event_get_target_obj(e), *bar = lv_event_get_user_data(e);
+    lv_obj_set_width(bar, lv_obj_get_width(window) - 2 * lv_obj_get_style_border_width(window, 0));
+}
+
+/* os7: pinstripes across the top (inset a few pixels, as System 7 drew them),
+ * the title on a plate of paper in their middle, and a close box at the left. */
+static lv_obj_t *titlebar(tn_t *tn, lv_obj_t *c, const char *title)
+{
+    const tn_theme_t *t = &tn->theme;
+    const int32_t u = t->unit, bar_h = 13 * u, pad = lv_obj_get_style_pad_left(c, 0), below = tn_px(tn, 10);
+    lv_obj_set_style_pad_top(c, bar_h + below, 0);
+
+    lv_obj_t *bar = box(c);
+    lv_obj_add_flag(bar, LV_OBJ_FLAG_FLOATING);
+    lv_obj_set_pos(bar, -pad, -(bar_h + below));
+    lv_obj_set_height(bar, bar_h);
+    lv_obj_set_style_bg_color(bar, t->card, 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(bar, u, 0);
+    lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_color(bar, t->text, 0);
+    lv_obj_set_style_pad_hor(bar, 3 * u, 0);
+    lv_obj_add_event_cb(c, titlebar_fit, LV_EVENT_SIZE_CHANGED, bar);
+
+    lv_obj_t *stripes = box(bar);
+    lv_obj_set_size(stripes, lv_pct(100), 5 * u); /* three lines of ink, two of paper between */
+    lv_obj_align(stripes, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_set_style_bg_image_src(stripes, &tn->stripes, 0);
+    lv_obj_set_style_bg_image_tiled(stripes, true, 0);
+
+    lv_obj_t *close = box(bar);
+    lv_obj_set_size(close, 7 * u, 7 * u);
+    lv_obj_align(close, LV_ALIGN_LEFT_MID, 4 * u, 0);
+    lv_obj_set_style_bg_color(close, t->card, 0);
+    lv_obj_set_style_bg_opa(close, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(close, u, 0);
+    lv_obj_set_style_border_color(close, t->text, 0);
+    lv_obj_set_style_outline_width(close, u, 0);
+    lv_obj_set_style_outline_color(close, t->card, 0);
+    lv_obj_set_style_outline_pad(close, 0, 0);
+
+    lv_obj_t *plate = text(tn, bar, title, TN_TYPE_LABEL, false);
+    lv_obj_set_style_bg_color(plate, t->card, 0);
+    lv_obj_set_style_bg_opa(plate, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_hor(plate, 5 * u, 0);
+    lv_obj_set_style_text_color(plate, t->text, 0);
+    lv_obj_align(plate, LV_ALIGN_CENTER, 0, 0);
+    return bar;
+}
+
 static lv_obj_t *header(tn_t *tn, lv_obj_t *c, const cJSON *node)
 {
     const char *label = tn_str(node, "label", NULL);
     const char *name = tn_str(node, "icon", NULL);
     if (!label && !name) return NULL;
+    if (OS7) return label ? titlebar(tn, c, label) : NULL;
     lv_obj_t *row = flex(c, true);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, tn_px(tn, 8), 0);
@@ -293,8 +361,8 @@ static lv_obj_t *history(tn_t *tn, lv_obj_t *parent, lv_obj_t *owner, const char
     else lv_obj_set_flex_grow(c, 1);
     lv_chart_set_type(c, LV_CHART_TYPE_LINE);
     lv_chart_set_div_line_count(c, 0, 0);
-    lv_obj_set_style_line_width(c, tn_px(tn, 3), LV_PART_ITEMS);
-    lv_obj_set_style_line_rounded(c, true, LV_PART_ITEMS);
+    lv_obj_set_style_line_width(c, OS7 ? 2 * tn->theme.unit : tn_px(tn, 3), LV_PART_ITEMS);
+    lv_obj_set_style_line_rounded(c, !OS7, LV_PART_ITEMS);
     lv_obj_set_style_width(c, 0, LV_PART_INDICATOR);
     lv_obj_set_style_height(c, 0, LV_PART_INDICATOR);
     lv_obj_set_style_pad_ver(c, tn_px(tn, 3), 0);
@@ -379,16 +447,16 @@ static lv_obj_t *build_gauge(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     int32_t width = tn_px(tn, 12);
     /* With black and white alone the track cannot be a grey: it is a thin
      * line of ink, and the value a thick one over it. */
-    const bool two = tn->glass == TN_GLASS_INK2;
+    const bool two = tn->glass == TN_GLASS_INK2 || OS7;
     lv_obj_set_style_arc_width(arc, two ? tn_px(tn, 2) : width, LV_PART_MAIN);
     if (two) lv_obj_set_style_pad_all(arc, (width - tn_px(tn, 2)) / 2, LV_PART_MAIN);
     lv_obj_set_style_arc_color(arc, t->line, LV_PART_MAIN);
     lv_obj_set_style_arc_opa(arc, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_arc_rounded(arc, true, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(arc, !OS7, LV_PART_MAIN);
     lv_obj_set_style_arc_width(arc, width, LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(arc, t->accent, LV_PART_INDICATOR);
     lv_obj_set_style_arc_opa(arc, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(arc, !OS7, LV_PART_INDICATOR);
 
     lv_obj_t *middle = box(area);
     lv_obj_set_size(middle, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
@@ -398,6 +466,7 @@ static lv_obj_t *build_gauge(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     number_t *n = calloc(1, sizeof *n);
     if (n) {
         n->label = text(tn, middle, "", TN_TYPE_TITLE, false);
+        if (OS7) lv_obj_set_style_text_font(n->label, tn_font_figure(tn, 30), 0);
         n->arc = arc;
         n->precision = (int)tn_num(node, "precision", -1);
         n->min = tn_num(node, "min", 0);
@@ -467,11 +536,15 @@ static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *c = card(tn, parent);
     g->card = c;
     lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(c, t->accent, LV_STATE_CHECKED);
-    lv_obj_set_style_text_color(c, t->on_accent, LV_STATE_CHECKED);
-    lv_obj_set_style_border_color(c, t->accent, LV_STATE_CHECKED);
-    if (!t->ink) lv_obj_set_style_bg_color(c, t->card_down, LV_STATE_PRESSED);
-    ease(tn, c);
+    if (!OS7) {
+        lv_obj_set_style_bg_color(c, t->accent, LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(c, t->on_accent, LV_STATE_CHECKED);
+        lv_obj_set_style_border_color(c, t->accent, LV_STATE_CHECKED);
+        if (!t->ink) lv_obj_set_style_bg_color(c, t->card_down, LV_STATE_PRESSED);
+        ease(tn, c);
+    } else {
+        header(tn, c, node);
+    }
 
     lv_obj_t *top = flex(c, true);
     lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -480,6 +553,28 @@ static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 
     /* The switch: a track and a knob that crosses it. On paper the track is a
      * line when off and solid when on, so it reads without a grey. */
+    if (OS7) {
+        /* A check box: a square of paper with a rule, crossed when on. */
+        const int32_t side = 12 * t->unit;
+        lv_obj_t *check = box(top);
+        g->track = check;
+        lv_obj_set_size(check, side, side);
+        lv_obj_set_style_bg_color(check, t->card, 0);
+        lv_obj_set_style_bg_opa(check, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(check, t->unit, 0);
+        lv_obj_set_style_border_color(check, t->text, 0);
+        lv_obj_t *cross = icon(tn, check, "x", 22);
+        g->knob = cross ? cross : box(check);
+        lv_obj_center(g->knob);
+        lv_obj_set_style_text_color(g->knob, t->text, 0);
+        lv_obj_set_style_opa(g->knob, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_opa(g->knob, LV_OPA_COVER, LV_STATE_CHECKED);
+        spacer(c);
+        g->state_label = text(tn, c, "", TN_TYPE_TITLE, false);
+        lv_obj_add_event_cb(c, toggle_tap, LV_EVENT_CLICKED, g);
+        tn_bind(tn, tn_str(node, "bind", ""), c, toggle_apply, g);
+        return c;
+    }
     int32_t tw = tn_px(tn, 50), th = tn_px(tn, 30), inset = tn_px(tn, 4), kn = th - 2 * inset;
     lv_obj_t *track = box(top);
     g->track = track;
@@ -609,7 +704,7 @@ static void list_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first
         const char *name = cJSON_IsObject(item) ? tn_str(item, "icon", NULL) : NULL;
         if (shown > 0) { /* a hairline between two rows */
             lv_obj_t *line = box(l->rows);
-            lv_obj_set_size(line, lv_pct(100), tn->theme.ink ? tn_px(tn, 1) : 1);
+            lv_obj_set_size(line, lv_pct(100), OS7 ? tn->theme.unit : tn->theme.ink ? tn_px(tn, 1) : 1);
             lv_obj_set_style_bg_color(line, tn->theme.line, 0);
             lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
         }
@@ -698,7 +793,17 @@ static lv_obj_t *build_button(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(c, tn_px(tn, 10), 0);
-    if (tn->theme.ink) {
+    if (OS7) {
+        /* The default button of a dialog: a rounded rectangle in a heavy ring. */
+        const int32_t u = tn->theme.unit;
+        lv_obj_set_style_radius(c, 9 * u, 0);
+        lv_obj_set_style_shadow_opa(c, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_outline_width(c, 2 * u, 0);
+        lv_obj_set_style_outline_pad(c, 2 * u, 0);
+        lv_obj_set_style_outline_color(c, tn->theme.text, 0);
+        lv_obj_set_style_margin_all(c, 4 * u, 0);
+    }
+    if (tn->theme.ink || OS7) {
         lv_obj_set_style_bg_color(c, tn->theme.text, LV_STATE_PRESSED);
         lv_obj_set_style_text_color(c, tn->theme.card, LV_STATE_PRESSED);
     } else {
@@ -734,11 +839,11 @@ static lv_obj_t *round_key(tn_t *tn, lv_obj_t *parent, const char *icon_name, in
     lv_obj_set_size(k, side, side);
     lv_obj_add_flag(k, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(k, tn_px(tn, 8));
-    lv_obj_set_style_radius(k, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(k, OS7 ? 4 * t->unit : LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(k, LV_OPA_COVER, 0);
-    if (t->ink) {
+    if (t->ink || OS7) {
         lv_obj_set_style_bg_color(k, t->card, 0);
-        lv_obj_set_style_border_width(k, tn_px(tn, 2), 0);
+        lv_obj_set_style_border_width(k, OS7 ? t->unit : tn_px(tn, 2), 0);
         lv_obj_set_style_border_color(k, t->text, 0);
         lv_obj_set_style_text_color(k, t->text, 0);
         lv_obj_set_style_bg_color(k, t->text, LV_STATE_PRESSED);
@@ -857,13 +962,19 @@ static lv_obj_t *build_slider(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_remove_flag(bar, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_ext_click_area(bar, tn_px(tn, 14));
     lv_bar_set_range(bar, 0, 1000);
-    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+    lv_obj_set_style_radius(bar, OS7 ? 0 : LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(bar, OS7 ? 0 : LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(bar, t->ink ? t->card : t->line, 0);
     lv_obj_set_style_bg_color(bar, t->accent, LV_PART_INDICATOR);
-    if (t->ink) {
+    if (OS7) { /* the grey of a scroll bar under the level, in a rule */
+        lv_obj_set_style_bg_color(bar, t->card, 0);
+        lv_obj_set_style_bg_image_src(bar, &tn->checker, 0);
+        lv_obj_set_style_bg_image_tiled(bar, true, 0);
+        lv_obj_set_style_border_width(bar, t->unit, 0);
+        lv_obj_set_style_border_color(bar, t->text, 0);
+    } else if (t->ink) {
         lv_obj_set_style_border_width(bar, tn_px(tn, 2), 0);
         lv_obj_set_style_border_color(bar, t->text, 0);
     }
@@ -948,6 +1059,7 @@ static lv_obj_t *build_climate(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_flex_align(middle, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     text(tn, middle, tn_str(node, "target_label", "Set to"), TN_TYPE_CAPTION, true);
     k->target_label = text(tn, middle, "", TN_TYPE_STRONG, false);
+    lv_obj_set_style_text_font(k->target_label, tn_font_figure(tn, 20), 0);
     lv_obj_t *more = round_key(tn, row, "plus", 36, NULL);
     lv_obj_add_event_cb(less, climate_less, LV_EVENT_CLICKED, k);
     lv_obj_add_event_cb(more, climate_more, LV_EVENT_CLICKED, k);
@@ -1047,17 +1159,26 @@ static void forecast_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool f
     const cJSON *day;
     cJSON_ArrayForEach(day, value) {
         if (shown == 4 || !cJSON_IsObject(day)) break;
+        char buf[48], high[12];
+        format_number(high, sizeof high, tn_num(day, "high", 0), 0);
         lv_obj_t *col = box(w->days);
         lv_obj_set_size(col, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-        lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_row(col, tn_px(tn, 4), 0);
-        text(tn, col, tn_str(day, "day", ""), TN_TYPE_LABEL, true);
-        icon(tn, col, weather_icon(tn_str(day, "condition", "")), 24);
-        char buf[32], high[12];
-        format_number(high, sizeof high, tn_num(day, "high", 0), 0);
-        snprintf(buf, sizeof buf, "%s\xC2\xB0", high);
-        text(tn, col, buf, TN_TYPE_CAPTION, false);
+        if (OS7) {
+            /* A window's title bar leaves less height: a day is one line. */
+            lv_obj_set_flex_flow(col, LV_FLEX_FLOW_ROW);
+            lv_obj_set_style_pad_column(col, tn_px(tn, 5), 0);
+            icon(tn, col, weather_icon(tn_str(day, "condition", "")), 20);
+            snprintf(buf, sizeof buf, "%s %s\xC2\xB0", tn_str(day, "day", ""), high);
+            text(tn, col, buf, TN_TYPE_CAPTION, false);
+        } else {
+            lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+            lv_obj_set_style_pad_row(col, tn_px(tn, 4), 0);
+            text(tn, col, tn_str(day, "day", ""), TN_TYPE_LABEL, true);
+            icon(tn, col, weather_icon(tn_str(day, "condition", "")), 24);
+            snprintf(buf, sizeof buf, "%s\xC2\xB0", high);
+            text(tn, col, buf, TN_TYPE_CAPTION, false);
+        }
         shown++;
     }
     if (shown == 0) lv_obj_add_flag(w->days, LV_OBJ_FLAG_HIDDEN);
@@ -1099,6 +1220,79 @@ static lv_obj_t *build_weather(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     }
     tn_bind(tn, tn_str(node, "condition", ""), c, weather_apply, w);
     return c;
+}
+
+/* ---- os7: the menu bar ------------------------------------------------------ */
+
+static void menu_tap(lv_event_t *e)
+{
+    button_t *b = lv_event_get_user_data(e);
+    if (b->go != tn_page(b->tn)) tn_show_page(b->tn, b->go, true);
+}
+
+extern const lv_font_t *tn_font_menu_clock(tn_t *tn);
+
+lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page)
+{
+    const tn_theme_t *t = &tn->theme;
+    const int32_t u = t->unit, bar_h = 13 * u;
+    lv_obj_t *bar = box(screen);
+    lv_obj_set_size(bar, lv_pct(100), bar_h);
+    lv_obj_set_style_bg_color(bar, t->card, 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(bar, u, 0);
+    lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_color(bar, t->text, 0);
+    lv_obj_set_style_text_color(bar, t->text, 0);
+    lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_hor(bar, 6 * u, 0);
+
+    /* Where the apple was: a small square of ink with one corner cut tighter. */
+    lv_obj_t *mark = box(bar);
+    lv_obj_set_size(mark, 6 * u, 6 * u);
+    lv_obj_set_style_radius(mark, 2 * u, 0);
+    lv_obj_set_style_bg_color(mark, t->text, 0);
+    lv_obj_set_style_bg_opa(mark, LV_OPA_COVER, 0);
+    lv_obj_set_style_margin_right(mark, 5 * u, 0);
+
+    /* The pages are the menus, and the one on the glass is the one pulled down. */
+    const cJSON *pages = cJSON_GetObjectItemCaseSensitive(tn->scene, "pages");
+    int index = 0;
+    const cJSON *p;
+    cJSON_ArrayForEach(p, pages) {
+        char fallback[16];
+        snprintf(fallback, sizeof fallback, "Page %d", index + 1);
+        lv_obj_t *item = box(bar);
+        lv_obj_set_size(item, LV_SIZE_CONTENT, lv_pct(100));
+        lv_obj_set_style_pad_hor(item, 5 * u, 0);
+        lv_obj_add_flag(item, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_bg_opa(item, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(item, index == page ? t->text : t->card, 0);
+        lv_obj_set_style_text_color(item, index == page ? t->card : t->text, 0);
+        lv_obj_t *title = text(tn, item, tn_str(p, "title", fallback), TN_TYPE_LABEL, false);
+        lv_obj_align(title, LV_ALIGN_LEFT_MID, 0, 0);
+        button_t *go = calloc(1, sizeof *go);
+        if (go) {
+            go->tn = tn;
+            go->go = index;
+            lv_obj_add_event_cb(item, menu_tap, LV_EVENT_CLICKED, go);
+            lv_obj_add_event_cb(item, button_gone, LV_EVENT_DELETE, go);
+        }
+        index++;
+    }
+    spacer(bar);
+
+    clock_face_t *k = calloc(1, sizeof *k);
+    if (k) {
+        k->minute = -1;
+        k->time = lv_label_create(bar);
+        lv_obj_remove_style_all(k->time);
+        lv_obj_set_style_text_font(k->time, tn_font_menu_clock(tn), 0);
+        lv_label_set_text(k->time, "");
+        tn_bind(tn, "", bar, clock_apply, k);
+    }
+    return bar;
 }
 
 /* ---- containers ----------------------------------------------------------- */

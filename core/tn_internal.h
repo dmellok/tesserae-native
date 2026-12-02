@@ -6,6 +6,11 @@
 
 /* ---- theme --------------------------------------------------------------- */
 
+/* How the parts are drawn. The soft look is rounded cards; os7 is the classic
+ * Macintosh System 7 of Mosaic's look of that name: windows with pinstriped
+ * title bars and hard shadows on the 50% desktop, under a menu bar. */
+typedef enum { TN_LOOK_SOFT = 0, TN_LOOK_OS7 } tn_look_t;
+
 typedef struct {
     lv_color_t page;      /* behind everything */
     lv_color_t card;      /* a card's ground */
@@ -19,11 +24,15 @@ typedef struct {
     lv_color_t border_color;
     int32_t shadow;       /* card shadow blur, 0 for none */
     lv_opa_t shadow_opa;
+    tn_look_t look;
+    int32_t unit;         /* os7: one pixel of the old Mac on this glass (short side / 240) */
     bool ink;             /* a paper glass */
     bool motion;          /* things may animate */
 } tn_theme_t;
 
 void tn_theme_pick(tn_theme_t *out, const char *name, tn_glass_t glass);
+/* After the palette: what a look changes about the colours. */
+void tn_theme_look(tn_theme_t *t, tn_look_t look, int32_t short_side);
 
 /* Type roles. Sizes are design pixels at scale 1 (a 480-pixel-high glass). */
 typedef enum {
@@ -57,7 +66,7 @@ typedef struct tn_binding {
     void *state;         /* component-owned, freed with the binding */
 } tn_binding_t;
 
-#define TN_FONT_SLOTS 24
+#define TN_FONT_SLOTS 32
 
 struct tn {
     lv_display_t *display;
@@ -79,12 +88,17 @@ struct tn {
     int font_count;
 
     lv_timer_t *clock_timer;
+
+    /* os7: the desktop's 50% pattern and a title bar's pinstripes, as tiles. */
+    lv_image_dsc_t checker, stripes;
+    uint8_t *checker_px, *stripes_px;
 };
 
 /* Design pixels to glass pixels. */
 int32_t tn_px(const tn_t *tn, int32_t design);
 const lv_font_t *tn_font(tn_t *tn, tn_type_t type);
 const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px);
+const lv_font_t *tn_font_figure(tn_t *tn, int32_t design_px);
 /* UTF-8 for a named icon into buf (at least 5 bytes); false if unknown. */
 bool tn_icon_utf8(const char *name, char *buf);
 
@@ -92,6 +106,8 @@ tn_binding_t *tn_bind(tn_t *tn, const char *key, lv_obj_t *obj, tn_apply_fn appl
 void tn_emit(tn_t *tn, const char *action, const char *value_json);
 
 /* tn_components.c */
+/* os7: the menu bar across the top of a page, with the pages as its titles. */
+lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page);
 lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node);
 void tn_clock_tick(tn_t *tn);
 

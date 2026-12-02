@@ -11,10 +11,12 @@ This is the spike's format. It will change; `"scene": 0` says so.
 |---|---|
 | `scene` | Format version. `0`. |
 | `theme` | `"dark"` (default) or `"light"`. A paper glass ignores it and uses its own look. |
-| `accent` | Optional `"#RRGGBB"` accent for a lit glass. |
+| `palette` | Optional colours for a lit glass, each `"#RRGGBB"`: `page`, `card`, `card_down`, `text`, `muted`, `line`, `accent`, `on_accent`, `border`. Paper keeps its inks. |
+| `accent` | Optional `"#RRGGBB"` accent for a lit glass; the short form of a palette with one colour. |
+| `look` | How the parts are drawn: `"soft"` (default, rounded cards) or `"os7"` (the classic Macintosh System 7, after Mosaic's look of that name: windows with title bars on the 50% desktop, and a menu bar whose titles are the pages). |
 | `scale` | Optional multiplier on every size. `1` suits a glass 480 pixels on its short side. |
 | `pad` | Space around a page, in design pixels. Default 16. |
-| `pages` | A list of pages. Each has an `id` and a `root` node. |
+| `pages` | A list of pages. Each has an `id`, a `root` node, and optionally a `title` (its name in the os7 menu bar). |
 | `data` | Values shown until the host sets a key. Also what the preview's value controls are made from. |
 
 Sizes are design pixels: one design pixel is one glass pixel when the glass is 480 pixels on its short side, and
