@@ -1,0 +1,867 @@
+{
+ "scene": 0,
+ "look": "os7",
+ "pages": [
+  {
+   "id": "bedroom",
+   "title": "Bedroom",
+   "root": {
+    "type": "grid",
+    "cols": 3,
+    "rows": 2,
+    "gap": 12,
+    "children": [
+     {
+      "type": "light",
+      "label": "Bedside",
+      "icon": "lightbulb",
+      "bind": "bedside",
+      "action": "bedside.tap",
+      "level": "bedside_level",
+      "action_level": "bedside.level"
+     },
+     {
+      "type": "light",
+      "label": "Headboard",
+      "icon": "lightbulb-filament",
+      "bind": "headboard",
+      "action": "headboard.tap",
+      "level": "headboard_level",
+      "action_level": "headboard.level"
+     },
+     {
+      "type": "card",
+      "label": "Bedroom blinds",
+      "icon": "garage",
+      "gap": 6,
+      "children": [
+       {
+        "type": "text",
+        "bind": "bed_blind",
+        "style": "title"
+       },
+       {
+        "type": "space"
+       },
+       {
+        "type": "row",
+        "align": "between",
+        "cross": "center",
+        "children": [
+         {
+          "type": "key",
+          "icon": "arrow-up",
+          "size": 50,
+          "action": "bed_blind.open_cover"
+         },
+         {
+          "type": "key",
+          "icon": "pause",
+          "size": 50,
+          "action": "bed_blind.stop_cover"
+         },
+         {
+          "type": "key",
+          "icon": "arrow-down",
+          "size": 50,
+          "action": "bed_blind.close_cover"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "button",
+      "label": "All lights off",
+      "icon": "power",
+      "action": "all_off"
+     },
+     {
+      "type": "weather",
+      "label": "Outside",
+      "icon": "sun-horizon",
+      "bind": "wx",
+      "unit": "°",
+      "condition": "wx_cond",
+      "forecast": "wx_fc",
+      "span": [
+       2,
+       1
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "living",
+   "title": "Living",
+   "root": {
+    "type": "grid",
+    "cols": 3,
+    "rows": 2,
+    "gap": 12,
+    "children": [
+     {
+      "type": "light",
+      "label": "Tall lamp",
+      "icon": "lightbulb-filament",
+      "bind": "tall",
+      "action": "tall.tap",
+      "level": "tall_level",
+      "action_level": "tall.level"
+     },
+     {
+      "type": "light",
+      "label": "Short lamp",
+      "icon": "lightbulb",
+      "bind": "short",
+      "action": "short.tap",
+      "level": "short_level",
+      "action_level": "short.level"
+     },
+     {
+      "type": "card",
+      "label": "Lounge blinds",
+      "icon": "garage",
+      "gap": 6,
+      "children": [
+       {
+        "type": "text",
+        "bind": "lounge_blind",
+        "style": "title"
+       },
+       {
+        "type": "space"
+       },
+       {
+        "type": "row",
+        "align": "between",
+        "cross": "center",
+        "children": [
+         {
+          "type": "key",
+          "icon": "arrow-up",
+          "size": 50,
+          "action": "lounge_blind.open_cover"
+         },
+         {
+          "type": "key",
+          "icon": "pause",
+          "size": 50,
+          "action": "lounge_blind.stop_cover"
+         },
+         {
+          "type": "key",
+          "icon": "arrow-down",
+          "size": 50,
+          "action": "lounge_blind.close_cover"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "card",
+      "label": "Air con",
+      "icon": "snowflake",
+      "gap": 6,
+      "children": [
+       {
+        "type": "text",
+        "text": "Set to",
+        "style": "title"
+       },
+       {
+        "type": "space"
+       },
+       {
+        "type": "row",
+        "align": "between",
+        "cross": "center",
+        "children": [
+         {
+          "type": "box",
+          "w": 38,
+          "h": 50,
+          "radius": 8,
+          "fill": "#ffffff",
+          "border": "#000000",
+          "border_width": 2,
+          "color": "#000000",
+          "bind": "ac_target",
+          "is": 18,
+          "action": "ac.18",
+          "on": {
+           "fill": "#000000",
+           "color": "#ffffff"
+          },
+          "down": {
+           "fill": "#000000",
+           "color": "#ffffff"
+          },
+          "children": [
+           {
+            "type": "text",
+            "text": "18°",
+            "anchor": "center",
+            "font": "outfit",
+            "font_size": 20
+           }
+          ]
+         },
+         {
+          "type": "box",
+          "w": 38,
+          "h": 50,
+          "radius": 8,
+          "fill": "#ffffff",
+          "border": "#000000",
+          "border_width": 2,
+          "color": "#000000",
+          "bind": "ac_target",
+          "is": 20,
+          "action": "ac.20",
+          "on": {
+           "fill": "#000000",
+           "color": "#ffffff"
+          },
+          "down": {
+           "fill": "#000000",
+           "color": "#ffffff"
+          },
+          "children": [
+           {
+            "type": "text",
+            "text": "20°",
+            "anchor": "center",
+            "font": "outfit",
+            "font_size": 20
+           }
+          ]
+         },
+         {
+          "type": "box",
+          "w": 38,
+          "h": 50,
+          "radius": 8,
+          "fill": "#ffffff",
+          "border": "#000000",
+          "border_width": 2,
+          "color": "#000000",
+          "bind": "ac_target",
+          "is": 22,
+          "action": "ac.22",
+          "on": {
+           "fill": "#000000",
+           "color": "#ffffff"
+          },
+          "down": {
+           "fill": "#000000",
+           "color": "#ffffff"
+          },
+          "children": [
+           {
+            "type": "text",
+            "text": "22°",
+            "anchor": "center",
+            "font": "outfit",
+            "font_size": 20
+           }
+          ]
+         },
+         {
+          "type": "box",
+          "w": 38,
+          "h": 50,
+          "radius": 8,
+          "fill": "#ffffff",
+          "border": "#000000",
+          "border_width": 2,
+          "color": "#000000",
+          "bind": "ac_target",
+          "is": 24,
+          "action": "ac.24",
+          "on": {
+           "fill": "#000000",
+           "color": "#ffffff"
+          },
+          "down": {
+           "fill": "#000000",
+           "color": "#ffffff"
+          },
+          "children": [
+           {
+            "type": "text",
+            "text": "24°",
+            "anchor": "center",
+            "font": "outfit",
+            "font_size": 20
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "card",
+      "label": "Spotify",
+      "icon": "music-notes",
+      "gap": 2,
+      "span": [
+       2,
+       1
+      ],
+      "children": [
+       {
+        "type": "text",
+        "bind": "play_title",
+        "style": "title"
+       },
+       {
+        "type": "text",
+        "bind": "play_artist"
+       },
+       {
+        "type": "space"
+       },
+       {
+        "type": "row",
+        "align": "center",
+        "cross": "center",
+        "gap": 28,
+        "children": [
+         {
+          "type": "key",
+          "icon": "skip-back",
+          "size": 50,
+          "action": "play.prev"
+         },
+         {
+          "type": "key",
+          "icon": "play",
+          "icon_on": "pause",
+          "bind": "play",
+          "size": 62,
+          "action": "play.tap"
+         },
+         {
+          "type": "key",
+          "icon": "skip-forward",
+          "size": 50,
+          "action": "play.next"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "office",
+   "title": "Office",
+   "root": {
+    "type": "grid",
+    "cols": 3,
+    "rows": 2,
+    "gap": 12,
+    "children": [
+     {
+      "type": "light",
+      "label": "Light bar left",
+      "icon": "lightbulb",
+      "bind": "bar_l",
+      "action": "bar_l.tap",
+      "level": "bar_l_level",
+      "action_level": "bar_l.level"
+     },
+     {
+      "type": "light",
+      "label": "Light bar right",
+      "icon": "lightbulb",
+      "bind": "bar_r",
+      "action": "bar_r.tap",
+      "level": "bar_r_level",
+      "action_level": "bar_r.level"
+     },
+     {
+      "type": "card",
+      "label": "Office blinds",
+      "icon": "garage",
+      "gap": 6,
+      "children": [
+       {
+        "type": "text",
+        "bind": "office_blind",
+        "style": "title"
+       },
+       {
+        "type": "space"
+       },
+       {
+        "type": "row",
+        "align": "between",
+        "cross": "center",
+        "children": [
+         {
+          "type": "key",
+          "icon": "arrow-up",
+          "size": 50,
+          "action": "office_blind.open_cover"
+         },
+         {
+          "type": "key",
+          "icon": "pause",
+          "size": 50,
+          "action": "office_blind.stop_cover"
+         },
+         {
+          "type": "key",
+          "icon": "arrow-down",
+          "size": 50,
+          "action": "office_blind.close_cover"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "light",
+      "label": "Shooting lights",
+      "icon": "camera",
+      "bind": "shoot",
+      "action": "shoot.tap",
+      "level": "shoot_level",
+      "action_level": "shoot.level"
+     },
+     {
+      "type": "light",
+      "label": "Light strip",
+      "icon": "lightning",
+      "bind": "strip",
+      "action": "strip.tap",
+      "level": "strip_level",
+      "action_level": "strip.level"
+     },
+     {
+      "type": "button",
+      "label": "Filming",
+      "icon": "camera",
+      "action": "filming"
+     }
+    ]
+   }
+  },
+  {
+   "id": "house",
+   "title": "House",
+   "root": {
+    "type": "grid",
+    "cols": 3,
+    "rows": 2,
+    "gap": 12,
+    "children": [
+     {
+      "type": "card",
+      "label": "All blinds",
+      "icon": "garage",
+      "gap": 6,
+      "children": [
+       {
+        "type": "text",
+        "bind": "all_blinds",
+        "style": "title"
+       },
+       {
+        "type": "space"
+       },
+       {
+        "type": "row",
+        "align": "between",
+        "cross": "center",
+        "children": [
+         {
+          "type": "key",
+          "icon": "arrow-up",
+          "size": 50,
+          "action": "all_blinds.open_cover"
+         },
+         {
+          "type": "key",
+          "icon": "pause",
+          "size": 50,
+          "action": "all_blinds.stop_cover"
+         },
+         {
+          "type": "key",
+          "icon": "arrow-down",
+          "size": 50,
+          "action": "all_blinds.close_cover"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "clock",
+      "label": "Now",
+      "icon": "clock",
+      "hours": "24",
+      "date": true,
+      "span": [
+       2,
+       1
+      ]
+     },
+     {
+      "type": "button",
+      "label": "All lights off",
+      "icon": "power",
+      "action": "all_off"
+     },
+     {
+      "type": "weather",
+      "label": "Outside",
+      "icon": "sun-horizon",
+      "bind": "wx",
+      "unit": "°",
+      "condition": "wx_cond",
+      "forecast": "wx_fc",
+      "span": [
+       2,
+       1
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "play": "idle",
+  "play_title": "Nothing playing",
+  "play_artist": "",
+  "ac_target": 18,
+  "wx": 12,
+  "wx_cond": "partlycloudy",
+  "wx_fc": [],
+  "bedside": false,
+  "bedside_level": 0,
+  "headboard": false,
+  "headboard_level": 0,
+  "bed_blind": "closed",
+  "tall": false,
+  "tall_level": 0,
+  "short": false,
+  "short_level": 0,
+  "lounge_blind": "closed",
+  "bar_l": false,
+  "bar_l_level": 0,
+  "bar_r": false,
+  "bar_r_level": 0,
+  "office_blind": "closed",
+  "shoot": false,
+  "shoot_level": 0,
+  "strip": false,
+  "strip_level": 0,
+  "all_blinds": "closed"
+ },
+ "sources": {
+  "play": {
+   "ha": "media_player.living_room_spotify"
+  },
+  "play_title": {
+   "ha": "media_player.living_room_spotify",
+   "attribute": "media_title"
+  },
+  "play_artist": {
+   "ha": "media_player.living_room_spotify",
+   "attribute": "media_artist"
+  },
+  "ac_target": {
+   "ha": "climate.living_room_ac",
+   "attribute": "temperature"
+  },
+  "wx": {
+   "ha": "weather.forecast_home",
+   "attribute": "temperature"
+  },
+  "wx_cond": {
+   "ha": "weather.forecast_home"
+  },
+  "wx_fc": {
+   "forecast": "weather.forecast_home"
+  },
+  "bedside": {
+   "ha": "light.bedroom_bedside"
+  },
+  "bedside_level": {
+   "ha": "light.bedroom_bedside",
+   "attribute": "brightness",
+   "percent_of": 255
+  },
+  "headboard": {
+   "ha": "light.bedroom_headboard"
+  },
+  "headboard_level": {
+   "ha": "light.bedroom_headboard",
+   "attribute": "brightness",
+   "percent_of": 255
+  },
+  "bed_blind": {
+   "ha": "cover.bedroom_blind"
+  },
+  "tall": {
+   "ha": "light.living_room_tall_lamp"
+  },
+  "tall_level": {
+   "ha": "light.living_room_tall_lamp",
+   "attribute": "brightness",
+   "percent_of": 255
+  },
+  "short": {
+   "ha": "light.living_room_short_lamp"
+  },
+  "short_level": {
+   "ha": "light.living_room_short_lamp",
+   "attribute": "brightness",
+   "percent_of": 255
+  },
+  "lounge_blind": {
+   "ha": "cover.lounge_blind"
+  },
+  "bar_l": {
+   "ha": "light.office_light_bar_left"
+  },
+  "bar_l_level": {
+   "ha": "light.office_light_bar_left",
+   "attribute": "brightness",
+   "percent_of": 255
+  },
+  "bar_r": {
+   "ha": "light.office_light_bar_right"
+  },
+  "bar_r_level": {
+   "ha": "light.office_light_bar_right",
+   "attribute": "brightness",
+   "percent_of": 255
+  },
+  "office_blind": {
+   "ha": "cover.office_blind"
+  },
+  "shoot": {
+   "ha": "light.shooting_lights"
+  },
+  "shoot_level": {
+   "ha": "light.shooting_lights",
+   "attribute": "brightness",
+   "percent_of": 255
+  },
+  "strip": {
+   "ha": "light.office_shooting_table"
+  },
+  "strip_level": {
+   "ha": "light.office_shooting_table",
+   "attribute": "brightness",
+   "percent_of": 255
+  },
+  "all_blinds": {
+   "ha": "cover.all_blinds"
+  }
+ },
+ "actions": {
+  "play.tap": {
+   "ha": "media_player.media_play_pause",
+   "entity_id": "media_player.living_room_spotify"
+  },
+  "play.next": {
+   "ha": "media_player.media_next_track",
+   "entity_id": "media_player.living_room_spotify"
+  },
+  "play.prev": {
+   "ha": "media_player.media_previous_track",
+   "entity_id": "media_player.living_room_spotify"
+  },
+  "ac.18": {
+   "ha": "climate.set_temperature",
+   "entity_id": "climate.living_room_ac",
+   "data": {
+    "temperature": 18
+   }
+  },
+  "ac.20": {
+   "ha": "climate.set_temperature",
+   "entity_id": "climate.living_room_ac",
+   "data": {
+    "temperature": 20
+   }
+  },
+  "ac.22": {
+   "ha": "climate.set_temperature",
+   "entity_id": "climate.living_room_ac",
+   "data": {
+    "temperature": 22
+   }
+  },
+  "ac.24": {
+   "ha": "climate.set_temperature",
+   "entity_id": "climate.living_room_ac",
+   "data": {
+    "temperature": 24
+   }
+  },
+  "filming": {
+   "ha": "scene.turn_on",
+   "entity_id": "scene.filming"
+  },
+  "all_off": {
+   "ha": "light.turn_off",
+   "entity_id": [
+    "light.bedroom_bedside",
+    "light.bedroom_headboard",
+    "light.living_room_tall_lamp",
+    "light.living_room_short_lamp",
+    "light.office_light_bar_left",
+    "light.office_light_bar_right",
+    "light.shooting_lights",
+    "light.office_shooting_table"
+   ]
+  },
+  "bedside.tap": {
+   "ha": "light.toggle",
+   "on": "light.turn_on",
+   "off": "light.turn_off",
+   "entity_id": "light.bedroom_bedside"
+  },
+  "bedside.level": {
+   "ha": "light.turn_on",
+   "entity_id": "light.bedroom_bedside",
+   "value_key": "brightness_pct"
+  },
+  "headboard.tap": {
+   "ha": "light.toggle",
+   "on": "light.turn_on",
+   "off": "light.turn_off",
+   "entity_id": "light.bedroom_headboard"
+  },
+  "headboard.level": {
+   "ha": "light.turn_on",
+   "entity_id": "light.bedroom_headboard",
+   "value_key": "brightness_pct"
+  },
+  "bed_blind.open_cover": {
+   "ha": "cover.open_cover",
+   "entity_id": "cover.bedroom_blind"
+  },
+  "bed_blind.stop_cover": {
+   "ha": "cover.stop_cover",
+   "entity_id": "cover.bedroom_blind"
+  },
+  "bed_blind.close_cover": {
+   "ha": "cover.close_cover",
+   "entity_id": "cover.bedroom_blind"
+  },
+  "tall.tap": {
+   "ha": "light.toggle",
+   "on": "light.turn_on",
+   "off": "light.turn_off",
+   "entity_id": "light.living_room_tall_lamp"
+  },
+  "tall.level": {
+   "ha": "light.turn_on",
+   "entity_id": "light.living_room_tall_lamp",
+   "value_key": "brightness_pct"
+  },
+  "short.tap": {
+   "ha": "light.toggle",
+   "on": "light.turn_on",
+   "off": "light.turn_off",
+   "entity_id": "light.living_room_short_lamp"
+  },
+  "short.level": {
+   "ha": "light.turn_on",
+   "entity_id": "light.living_room_short_lamp",
+   "value_key": "brightness_pct"
+  },
+  "lounge_blind.open_cover": {
+   "ha": "cover.open_cover",
+   "entity_id": "cover.lounge_blind"
+  },
+  "lounge_blind.stop_cover": {
+   "ha": "cover.stop_cover",
+   "entity_id": "cover.lounge_blind"
+  },
+  "lounge_blind.close_cover": {
+   "ha": "cover.close_cover",
+   "entity_id": "cover.lounge_blind"
+  },
+  "bar_l.tap": {
+   "ha": "light.toggle",
+   "on": "light.turn_on",
+   "off": "light.turn_off",
+   "entity_id": "light.office_light_bar_left"
+  },
+  "bar_l.level": {
+   "ha": "light.turn_on",
+   "entity_id": "light.office_light_bar_left",
+   "value_key": "brightness_pct"
+  },
+  "bar_r.tap": {
+   "ha": "light.toggle",
+   "on": "light.turn_on",
+   "off": "light.turn_off",
+   "entity_id": "light.office_light_bar_right"
+  },
+  "bar_r.level": {
+   "ha": "light.turn_on",
+   "entity_id": "light.office_light_bar_right",
+   "value_key": "brightness_pct"
+  },
+  "office_blind.open_cover": {
+   "ha": "cover.open_cover",
+   "entity_id": "cover.office_blind"
+  },
+  "office_blind.stop_cover": {
+   "ha": "cover.stop_cover",
+   "entity_id": "cover.office_blind"
+  },
+  "office_blind.close_cover": {
+   "ha": "cover.close_cover",
+   "entity_id": "cover.office_blind"
+  },
+  "shoot.tap": {
+   "ha": "light.toggle",
+   "on": "light.turn_on",
+   "off": "light.turn_off",
+   "entity_id": "light.shooting_lights"
+  },
+  "shoot.level": {
+   "ha": "light.turn_on",
+   "entity_id": "light.shooting_lights",
+   "value_key": "brightness_pct"
+  },
+  "strip.tap": {
+   "ha": "light.toggle",
+   "on": "light.turn_on",
+   "off": "light.turn_off",
+   "entity_id": "light.office_shooting_table"
+  },
+  "strip.level": {
+   "ha": "light.turn_on",
+   "entity_id": "light.office_shooting_table",
+   "value_key": "brightness_pct"
+  },
+  "all_blinds.open_cover": {
+   "ha": "cover.open_cover",
+   "entity_id": "cover.all_blinds"
+  },
+  "all_blinds.stop_cover": {
+   "ha": "cover.stop_cover",
+   "entity_id": "cover.all_blinds"
+  },
+  "all_blinds.close_cover": {
+   "ha": "cover.close_cover",
+   "entity_id": "cover.all_blinds"
+  }
+ }
+}
