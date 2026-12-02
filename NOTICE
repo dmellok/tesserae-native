@@ -1,0 +1,30 @@
+tesserae-native
+Copyright (c) 2026 Kayden D'Mello and contributors.
+
+tesserae-native is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License as published by the Free Software Foundation, version 3 of the License or (at your option) any later
+version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See LICENSE for the full text.
+
+It contains or builds with the work of others, each under its own licence:
+
+LVGL 9.4.0 (https://github.com/lvgl/lvgl), third_party/lvgl as a submodule
+  Copyright (c) 2021 LVGL Kft. MIT License.
+
+cJSON 1.7.18 (https://github.com/DaveGamble/cJSON), third_party/cJSON.c and cJSON.h
+  Copyright (c) 2009-2017 Dave Gamble and cJSON contributors. MIT License.
+
+stb_image_write (https://github.com/nothings/stb), third_party/stb_image_write.h, used by the host render only
+  Public domain (or MIT), by Sean Barrett and contributors.
+
+Fonts, embedded as static subsets in core/fonts (built by assets/fonts/build_fonts.sh), all under the SIL Open Font
+License 1.1; the licence texts are in assets/fonts/src:
+  Inter          Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+  Outfit         Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
+  Pixelify Sans  Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
+  DotGothic16    Copyright 2020 The DotGothic16 Project Authors (https://github.com/fontworks-fonts/DotGothic16)
+
+Icons, embedded as a subset in core/fonts/tn_icons.c (built by assets/fonts/build_icons.py)
+  Phosphor Icons 2.1.2 (https://github.com/phosphor-icons/core). MIT License (assets/fonts/src/LICENSE.phosphor).
+
+The os7 look follows the look of that name in Mosaic (https://github.com/dmellok/tesserae-mosaic), MIT.

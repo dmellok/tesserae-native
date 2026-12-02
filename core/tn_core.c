@@ -174,12 +174,33 @@ bool tn_set(tn_t *tn, const char *key, const char *value_json)
     cJSON *value = cJSON_Parse(value_json);
     if (!value || !key) { cJSON_Delete(value); return false; }
     if (!tn->data) tn->data = cJSON_CreateObject();
-    if (cJSON_GetObjectItemCaseSensitive(tn->data, key)) cJSON_ReplaceItemInObjectCaseSensitive(tn->data, key, value);
+    cJSON *held = cJSON_GetObjectItemCaseSensitive(tn->data, key);
+    if (held && cJSON_Compare(held, value, true)) { /* what the glass shows already */
+        cJSON_Delete(value);
+        return true;
+    }
+    if (held) cJSON_ReplaceItemInObjectCaseSensitive(tn->data, key, value);
     else cJSON_AddItemToObject(tn->data, key, value);
     for (int i = 0; i < tn->binding_count; i++) {
         tn_binding_t *b = &tn->bindings[i];
         if (b->apply && strcmp(b->key, key) == 0) b->apply(tn, b, value, false);
     }
+    return true;
+}
+
+char *tn_values_json(const tn_t *tn) { return tn->data ? cJSON_PrintUnformatted(tn->data) : NULL; }
+
+bool tn_set_values_json(tn_t *tn, const char *object_json)
+{
+    cJSON *doc = cJSON_Parse(object_json);
+    if (!cJSON_IsObject(doc)) { cJSON_Delete(doc); return false; }
+    const cJSON *item;
+    cJSON_ArrayForEach(item, doc) {
+        char *one = cJSON_PrintUnformatted(item);
+        if (one) tn_set(tn, item->string, one);
+        free(one);
+    }
+    cJSON_Delete(doc);
     return true;
 }
 

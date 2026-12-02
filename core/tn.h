@@ -46,6 +46,13 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len);
  * glass, animates). `value_json` is any JSON value. False if it did not parse. */
 bool tn_set(tn_t *tn, const char *key, const char *value_json);
 
+/* Every value set so far, as one JSON object, for a host that keeps them over
+ * a sleep; the caller frees it. And the way back: set every key of such an
+ * object. A value equal to the one held is not applied again, so setting what
+ * a glass already shows draws nothing. */
+char *tn_values_json(const tn_t *tn);
+bool tn_set_values_json(tn_t *tn, const char *object_json);
+
 /* Pages. */
 int tn_page_count(const tn_t *tn);
 int tn_page(const tn_t *tn);

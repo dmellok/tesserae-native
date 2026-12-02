@@ -41,8 +41,8 @@ Browser (needs Emscripten; `.tools/emsdk` is a local copy, not committed):
     python3 -m http.server 8765        # from the repository root
     open http://127.0.0.1:8765/targets/wasm/index.html
 
-Device: the firmware names this checkout in `TESSERAE_NATIVE_DIR` and builds its `seeed-reterminal-sticky-native` env
-(tesserae-device-firmware, branch `feat/native-ui`).
+Device: tesserae-device-firmware carries this repository as a submodule (`external/tesserae-native`) and builds its
+`seeed-reterminal-sticky-native` env with it. To build against another checkout, name it in `TESSERAE_NATIVE_DIR`.
 
 Fonts, only when the set of characters or icons changes (needs `uv`):
 
@@ -51,26 +51,28 @@ Fonts, only when the set of characters or icons changes (needs `uv`):
 
 ## State
 
-Works, and checked by rendering:
+Experimental. The scene format says `"scene": 0` and will change.
 
-- Scene format v0: pages; `grid`, `row`, `col`, `card`; `value`, `gauge`, `toggle`, `clock`, `list`, `chart`, `text`,
-  `button`; values bound by key; actions out.
-- Three looks from one scene: dark and light on a lit glass, and paper in four greys or black and white.
+Runs on a device: the Seeed reTerminal Sticky (both of its panel controllers), in the Tesserae device firmware's
+`seeed-reterminal-sticky-native` build, with its scene and values from a Tesserae server. Picture, touch, partial
+refresh, sleep and wake have been checked on units.
+
+- Scene format v0: pages; `grid`, `row`, `col`, `card`; `value`, `gauge`, `toggle`, `slider`, `climate`, `media`,
+  `weather`, `clock`, `list`, `chart`, `text`, `button`; values bound by key; actions out.
+- Two looks, `soft` and `os7`, on a lit glass (dark, light, or any palette) and on paper in four greys or black and
+  white.
 - On a lit glass: cards come up one after the other, a number counts to its new value, a toggle and a page slide.
   On paper nothing moves.
-- Text in Inter at any size, 80 Phosphor icons by name.
+- Text in Inter (and Outfit, Pixelify Sans and DotGothic16 for `os7`) at any size, 80 Phosphor icons by name.
 
 Not done, or not checked:
 
-- **Nothing has run on a device.** The firmware build compiles; picture, touch, refresh times and memory on a unit are
-  unknown.
-- No live connection. Values come from the scene or from the host calling `tn_set`.
-- No editor beyond the JSON text box.
-- No kerning (see `core/lv_conf.h` and `assets/fonts/build_fonts.sh` for why), Latin text only, no images, no slider.
-- No LCD panel driver in the firmware yet; the lit themes run in the browser and the host only.
+- No lit glass has run it on a device: there is no LCD panel driver in the firmware yet, so the lit themes have been
+  seen in the browser and the host render only.
+- No kerning (see `core/lv_conf.h` and `assets/fonts/build_fonts.sh` for why), Latin text only, no images.
+- No automated tests yet beyond comparing the WebAssembly render with the host's by hand (`tools/wasm_frame.mjs`).
 
-## Licences
+## Licence
 
-LVGL is MIT, cJSON is MIT, stb_image_write is public domain. Inter is under the SIL Open Font License 1.1
-(`assets/fonts/src/OFL.txt`). The icons are Phosphor 2.1.2, MIT (`assets/fonts/src/LICENSE.phosphor`). No licence has
-been chosen for this repository's own code yet.
+GNU Affero General Public License v3.0 or later (`LICENSE`). What it contains of others' work, and under which
+licences, is in `NOTICE`.
