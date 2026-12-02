@@ -52,6 +52,41 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 | `bar` | `bind`, `min`, `max`, `size`, and `action` with `step` | A bar filled to a value. With `action` it takes a finger and sends the new number. |
 | `space` | `grow` | Empty room that takes what is left. |
 
+### Free drawing
+
+For a page that should look like neither built-in look: a `box` has a look of its own and places what is in it by
+coordinates. `scenes/walkman.json` is a cassette player drawn this way, and `scenes/walkman-paper.json` the same in
+four greys.
+
+| Type | Keys | Is |
+|---|---|---|
+| `box` | `children`, `pad`, `clip`, `layout` (`free`, `row`, `col`), the look below, and `action` with `value`, `bind` with `is`, `down`, `on` | A rectangle, a circle (`radius: "full"`), a key, or nothing to see at all: with an `action` and no fill it is a place to tap over a picture. |
+| `line` | `points` (`[[x, y], ...]`), `width`, `color`, `rounded`, `spin` | A line through points. |
+| `arc` | `start`, `end` (degrees, 0 to the right, clockwise), `width`, `color`, `rounded`, `track`, `bind` with `min`, `max`, `spin` | Part of a ring. With `bind` it fills as far as the value, over `track`. |
+
+The look of a box: `fill`, `fill_to` with `grad` (`v` or `h`) for a gradient, `fill_opa` (percent), `border` with
+`border_width`, `radius`, `color` (of the text and icons in it), and `shadow` (a colour) with `shadow_x`, `shadow_y`,
+`shadow_blur`, `shadow_opa`. `down` is an object of the same keys for while a finger is on it, and `on` for while the
+value of `bind` is on (or equals `is`); both also take `move: [x, y]`, so a key can go down. A colour is `"#RRGGBB"` or
+a name from the theme: `page`, `card`, `text`, `muted`, `line`, `accent`, `on_accent`.
+
+In a free box (the default `layout`) each child takes `x`, `y`, `w`, `h`: a number is design pixels, `"40%"` a share
+of the box, `"content"` its own size. `anchor` says what `x` and `y` are measured from: `top-left` (default), `top`,
+`top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`.
+
+Any node, anywhere, also takes:
+
+| Key | Meaning |
+|---|---|
+| `font`, `font_size`, `letter_space`, `color` | The face (`regular`, `semibold`, `display`, `outfit`, `pixel`, `pixel-bold`, `dot`), its size in design pixels, and the colour of its text. The pixel faces are sharp at multiples of 16. |
+| `when`, `unless` | A key: the node is there only while its value is on (or equals the node's `is`), or only while it is not. |
+
+`spin` on a `line` or an `arc` turns it while a value is on: `{"bind": key, "period": ms, "origin": [x, y],
+"reverse": false}`. A line turns about `origin`, an arc about its centre. Nothing turns on paper.
+
+Paper prints four inks: `#000000`, `#555555`, `#AAAAAA`, `#FFFFFF` (two on some glasses). Any other colour becomes
+the nearest of them and a gradient becomes bands, so a page for paper is best drawn in those four.
+
 ### Components
 
 | Type | Keys | Shows |

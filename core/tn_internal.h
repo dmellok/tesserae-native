@@ -66,7 +66,7 @@ typedef struct tn_binding {
     void *state;         /* component-owned, freed with the binding */
 } tn_binding_t;
 
-#define TN_FONT_SLOTS 32
+#define TN_FONT_SLOTS 48
 #define TN_IMAGE_SLOTS 12
 
 typedef struct {
@@ -109,6 +109,7 @@ struct tn {
 int32_t tn_px(const tn_t *tn, int32_t design);
 const lv_font_t *tn_font(tn_t *tn, tn_type_t type);
 const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px);
+const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px);
 const lv_font_t *tn_font_figure(tn_t *tn, int32_t design_px);
 /* UTF-8 for a named icon into buf (at least 5 bytes); false if unknown. */
 bool tn_icon_utf8(const char *name, char *buf);

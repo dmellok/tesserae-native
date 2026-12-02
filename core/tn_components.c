@@ -1717,7 +1717,7 @@ lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page)
 
 static bool is_part(const char *type)
 {
-    static const char *PARTS[] = {"text", "icon", "key", "bar", "space"};
+    static const char *PARTS[] = {"text", "icon", "key", "bar", "space", "box", "line", "arc"};
     for (size_t i = 0; i < sizeof PARTS / sizeof *PARTS; i++)
         if (strcmp(type, PARTS[i]) == 0) return true;
     return false;
@@ -1794,6 +1794,374 @@ static lv_obj_t *build_bar(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     slider_paint(s);
     tn_bind(tn, tn_str(node, "bind", ""), bar, slider_apply, s);
     return bar;
+}
+
+/* ---- free drawing -----------------------------------------------------------
+ *
+ * A box is a place with a look of its own: a fill, a border, a radius, a
+ * shadow. What stands in it is put where the scene says, in design pixels or
+ * in shares of the box. With lines and arcs, and with the colour and the face
+ * of any text given by the scene, a page need not look like either of the
+ * built-in looks at all. */
+
+#define FREE_BOX LV_OBJ_FLAG_USER_1   /* its children are placed by x, y, w, h */
+
+static bool color_of(tn_t *tn, const cJSON *node, const char *key, lv_color_t *out)
+{
+    const char *s = tn_str(node, key, NULL);
+    if (!s) return false;
+    const tn_theme_t *t = &tn->theme;
+    if (s[0] == '#' && strlen(s) == 7) { *out = lv_color_hex((uint32_t)strtoul(s + 1, NULL, 16)); return true; }
+    static const char *NAMES[] = {"page", "card", "card_down", "text", "muted", "line", "accent", "on_accent"};
+    const lv_color_t named[] = {t->page, t->card, t->card_down, t->text, t->muted, t->line, t->accent, t->on_accent};
+    for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++)
+        if (strcmp(s, NAMES[i]) == 0) { *out = named[i]; return true; }
+    return false;
+}
+
+/* A length: a number is design pixels, "40%" a share of the box around it,
+ * "content" as much as what it holds. */
+static bool length_of(tn_t *tn, const cJSON *node, const char *key, int32_t *out)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(node, key);
+    if (cJSON_IsNumber(v)) { *out = tn_px(tn, (int32_t)v->valuedouble); return true; }
+    if (!cJSON_IsString(v)) return false;
+    if (strcmp(v->valuestring, "content") == 0) { *out = LV_SIZE_CONTENT; return true; }
+    if (strchr(v->valuestring, '%')) { *out = lv_pct(atoi(v->valuestring)); return true; }
+    return false;
+}
+
+/* The look a scene gives a node, for one of its states. */
+static void paint(tn_t *tn, lv_obj_t *o, const cJSON *style, lv_style_selector_t sel)
+{
+    lv_color_t c;
+    if (color_of(tn, style, "fill", &c)) {
+        lv_obj_set_style_bg_color(o, c, sel);
+        lv_obj_set_style_bg_opa(o, (lv_opa_t)(tn_num(style, "fill_opa", 100) * 255 / 100), sel);
+        lv_obj_set_style_bg_grad_dir(o, LV_GRAD_DIR_NONE, sel);
+    }
+    if (color_of(tn, style, "fill_to", &c)) {
+        lv_obj_set_style_bg_grad_color(o, c, sel);
+        lv_obj_set_style_bg_grad_dir(o, strcmp(tn_str(style, "grad", "v"), "h") == 0 ? LV_GRAD_DIR_HOR : LV_GRAD_DIR_VER, sel);
+    }
+    if (color_of(tn, style, "border", &c)) {
+        lv_obj_set_style_border_color(o, c, sel);
+        lv_obj_set_style_border_width(o, tn_px(tn, (int32_t)tn_num(style, "border_width", 2)), sel);
+    }
+    const cJSON *radius = cJSON_GetObjectItemCaseSensitive(style, "radius");
+    if (cJSON_IsNumber(radius)) lv_obj_set_style_radius(o, tn_px(tn, (int32_t)radius->valuedouble), sel);
+    else if (cJSON_IsString(radius)) lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, sel);
+    if (color_of(tn, style, "color", &c)) lv_obj_set_style_text_color(o, c, sel);
+    if (color_of(tn, style, "shadow", &c)) {
+        /* A shadow thrown by x and y, hard unless it is given a blur. */
+        lv_obj_set_style_shadow_color(o, c, sel);
+        lv_obj_set_style_shadow_opa(o, (lv_opa_t)(tn_num(style, "shadow_opa", 100) * 255 / 100), sel);
+        lv_obj_set_style_shadow_width(o, tn_px(tn, (int32_t)tn_num(style, "shadow_blur", 0)), sel);
+        lv_obj_set_style_shadow_offset_x(o, tn_px(tn, (int32_t)tn_num(style, "shadow_x", 0)), sel);
+        lv_obj_set_style_shadow_offset_y(o, tn_px(tn, (int32_t)tn_num(style, "shadow_y", 4)), sel);
+    }
+    const cJSON *move = cJSON_GetObjectItemCaseSensitive(style, "move");   /* a key that goes down when pressed */
+    if (cJSON_IsArray(move) && cJSON_GetArraySize(move) == 2) {
+        lv_obj_set_style_translate_x(o, tn_px(tn, (int32_t)cJSON_GetArrayItem(move, 0)->valuedouble), sel);
+        lv_obj_set_style_translate_y(o, tn_px(tn, (int32_t)cJSON_GetArrayItem(move, 1)->valuedouble), sel);
+    }
+}
+
+/* The face, size and colour a scene gives the text of a node. */
+static void typeset(tn_t *tn, lv_obj_t *o, const cJSON *node)
+{
+    const char *face = tn_str(node, "font", NULL);
+    const cJSON *size = cJSON_GetObjectItemCaseSensitive(node, "font_size");
+    if (face || cJSON_IsNumber(size))
+        lv_obj_set_style_text_font(o, tn_font_named(tn, face ? face : "regular", cJSON_IsNumber(size) ? (int32_t)size->valuedouble : 19), 0);
+    const cJSON *space = cJSON_GetObjectItemCaseSensitive(node, "letter_space");
+    if (cJSON_IsNumber(space)) lv_obj_set_style_text_letter_space(o, tn_px(tn, (int32_t)space->valuedouble), 0);
+    lv_color_t c;
+    if (color_of(tn, node, "color", &c)) lv_obj_set_style_text_color(o, c, 0);
+}
+
+/* Where a node stands in a free box. */
+static void place(tn_t *tn, lv_obj_t *o, const cJSON *node)
+{
+    static const struct { const char *word; lv_align_t how; } ANCHORS[] = {
+        {"top-left", LV_ALIGN_TOP_LEFT}, {"top", LV_ALIGN_TOP_MID}, {"top-right", LV_ALIGN_TOP_RIGHT},
+        {"left", LV_ALIGN_LEFT_MID}, {"center", LV_ALIGN_CENTER}, {"right", LV_ALIGN_RIGHT_MID},
+        {"bottom-left", LV_ALIGN_BOTTOM_LEFT}, {"bottom", LV_ALIGN_BOTTOM_MID}, {"bottom-right", LV_ALIGN_BOTTOM_RIGHT},
+    };
+    const char *type = tn_str(node, "type", "");
+    int32_t v;
+    if (length_of(tn, node, "w", &v)) lv_obj_set_width(o, v);
+    else if (strcmp(type, "text") == 0) lv_obj_set_width(o, LV_SIZE_CONTENT);
+    if (length_of(tn, node, "h", &v)) lv_obj_set_height(o, v);
+    int32_t x = 0, y = 0;
+    length_of(tn, node, "x", &x);
+    length_of(tn, node, "y", &y);
+    lv_align_t how = LV_ALIGN_TOP_LEFT;
+    const char *anchor = tn_str(node, "anchor", NULL);
+    for (size_t i = 0; anchor && i < sizeof ANCHORS / sizeof *ANCHORS; i++)
+        if (strcmp(anchor, ANCHORS[i].word) == 0) how = ANCHORS[i].how;
+    lv_obj_align(o, how, x, y);
+}
+
+/* Is a value "on", or the one a node names with "is"? */
+static bool value_is(const cJSON *node, const cJSON *value)
+{
+    const cJSON *is = cJSON_GetObjectItemCaseSensitive(node, "is");
+    if (!is) return truthy(value) || (cJSON_IsString(value) && strcmp(value->valuestring, "playing") == 0);
+    return cJSON_Compare(is, value, true);
+}
+
+typedef struct { const cJSON *node; bool invert; } when_t;
+
+static void when_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    const when_t *w = b->state;
+    if (value_is(w->node, value) != w->invert) lv_obj_remove_flag(b->obj, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(b->obj, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* "when": a key, and the node is there only while its value is on (or is the
+ * node's "is"); "unless" is the other way round. */
+static void shown_when(tn_t *tn, lv_obj_t *o, const cJSON *node)
+{
+    const char *key = tn_str(node, "when", NULL), *not_key = tn_str(node, "unless", NULL);
+    if (!key && !not_key) return;
+    when_t *w = calloc(1, sizeof *w);
+    if (!w) return;
+    w->node = node;
+    w->invert = !key;
+    tn_bind(tn, key ? key : not_key, o, when_apply, w);
+}
+
+typedef struct { tn_t *tn; char action[48]; char *value; } free_tap_t;
+
+static void free_tap_send(lv_event_t *e)
+{
+    free_tap_t *t = lv_event_get_user_data(e);
+    tn_emit(t->tn, t->action, t->value ? t->value : "null");
+}
+
+static void free_tap_gone(lv_event_t *e)
+{
+    free_tap_t *t = lv_event_get_user_data(e);
+    free(t->value);
+    free(t);
+}
+
+static void box_on_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    if (value_is(b->state ? ((when_t *)b->state)->node : NULL, value)) lv_obj_add_state(b->obj, LV_STATE_CHECKED);
+    else lv_obj_remove_state(b->obj, LV_STATE_CHECKED);
+}
+
+static lv_obj_t *build_box(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *o = box(parent);
+    const char *layout = tn_str(node, "layout", "free");
+    if (strcmp(layout, "row") == 0 || strcmp(layout, "col") == 0) {
+        lv_obj_set_flex_flow(o, layout[0] == 'r' ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+        const int32_t gap = tn_px(tn, (int32_t)tn_num(node, "gap", 8));
+        lv_obj_set_style_pad_row(o, gap, 0);
+        lv_obj_set_style_pad_column(o, gap, 0);
+        aligned(o, node);
+    } else {
+        lv_obj_add_flag(o, FREE_BOX);
+    }
+    int32_t v;
+    lv_obj_set_width(o, length_of(tn, node, "w", &v) ? v : lv_pct(100));
+    lv_obj_set_height(o, length_of(tn, node, "h", &v) ? v : lv_pct(100));
+    lv_obj_set_style_pad_all(o, tn_px(tn, (int32_t)tn_num(node, "pad", 0)), 0);
+    if (tn_flag(node, "clip", false)) lv_obj_set_style_clip_corner(o, true, 0);
+    paint(tn, o, node, 0);
+    const cJSON *down = cJSON_GetObjectItemCaseSensitive(node, "down"), *on = cJSON_GetObjectItemCaseSensitive(node, "on");
+    if (cJSON_IsObject(down)) paint(tn, o, down, LV_STATE_PRESSED);
+    if (cJSON_IsObject(on)) {
+        paint(tn, o, on, LV_STATE_CHECKED);
+        if (cJSON_IsObject(down)) paint(tn, o, down, LV_STATE_CHECKED | LV_STATE_PRESSED);
+    }
+    const char *action = tn_str(node, "action", NULL);
+    if (action) {
+        free_tap_t *t = calloc(1, sizeof *t);
+        if (t) {
+            t->tn = tn;
+            snprintf(t->action, sizeof t->action, "%s", action);
+            const cJSON *value = cJSON_GetObjectItemCaseSensitive(node, "value");
+            if (value) t->value = cJSON_PrintUnformatted(value);
+            lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_event_cb(o, free_tap_send, LV_EVENT_CLICKED, t);
+            lv_obj_add_event_cb(o, free_tap_gone, LV_EVENT_DELETE, t);
+        }
+    }
+    const char *key = tn_str(node, "bind", NULL);
+    if (key && cJSON_IsObject(on)) {
+        when_t *w = calloc(1, sizeof *w);
+        if (w) { w->node = node; tn_bind(tn, key, o, box_on_apply, w); }
+    }
+    const cJSON *child;
+    cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) tn_build_node(tn, o, child);
+    return o;
+}
+
+/* Something that turns while a value is on: a reel, a fan, a spinner. It
+ * stands still on paper. */
+typedef struct {
+    tn_t *tn;
+    const cJSON *node;
+    lv_obj_t *obj;
+    lv_point_precise_t *base, *turned;   /* a line's points, as given and as turned */
+    int count;
+    float cx, cy;
+    int32_t angle;                       /* tenths of a degree */
+    bool running;
+} spin_t;
+
+static void spin_set(void *var, int32_t angle)
+{
+    spin_t *s = var;
+    s->angle = angle;
+    if (!s->base) { lv_arc_set_rotation(s->obj, (int32_t)(angle / 10)); return; }
+    const float a = (float)angle * 3.14159265f / 1800.0f, sn = sinf(a), cs = cosf(a);
+    for (int i = 0; i < s->count; i++) {
+        const float dx = (float)s->base[i].x - s->cx, dy = (float)s->base[i].y - s->cy;
+        s->turned[i].x = (lv_value_precise_t)(s->cx + dx * cs - dy * sn);
+        s->turned[i].y = (lv_value_precise_t)(s->cy + dx * sn + dy * cs);
+    }
+    lv_line_set_points(s->obj, s->turned, (uint32_t)s->count);
+}
+
+static void spin_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)first;
+    spin_t *s = b->state;
+    const cJSON *spin = cJSON_GetObjectItemCaseSensitive(s->node, "spin");
+    const bool run = tn->theme.motion && value_is(spin, value);
+    if (run == s->running) return;
+    s->running = run;
+    if (!run) { lv_anim_delete(s, spin_set); return; }
+    const int32_t from = s->angle % 3600;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s);
+    lv_anim_set_exec_cb(&a, spin_set);
+    lv_anim_set_values(&a, from, from + (tn_flag(spin, "reverse", false) ? -3600 : 3600));
+    lv_anim_set_duration(&a, (uint32_t)tn_num(spin, "period", 3000));
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_start(&a);
+}
+
+static void spin_gone(lv_event_t *e)
+{
+    spin_t *s = lv_event_get_user_data(e);
+    lv_anim_delete(s, spin_set);
+    free(s->base);
+    free(s->turned);
+    /* the binding frees s itself */
+}
+
+static void spins(tn_t *tn, lv_obj_t *o, const cJSON *node, lv_point_precise_t *points, int count)
+{
+    const cJSON *spin = cJSON_GetObjectItemCaseSensitive(node, "spin");
+    const char *key = tn_str(spin, "bind", NULL);
+    spin_t *s = key ? calloc(1, sizeof *s) : NULL;
+    if (!s) { free(points); return; }
+    s->tn = tn;
+    s->node = node;
+    s->obj = o;
+    s->base = points;
+    s->count = count;
+    if (points) {
+        s->turned = malloc(sizeof *points * (size_t)count);
+        const cJSON *origin = cJSON_GetObjectItemCaseSensitive(spin, "origin");
+        if (cJSON_IsArray(origin) && cJSON_GetArraySize(origin) == 2) {
+            s->cx = (float)tn_px(tn, (int32_t)cJSON_GetArrayItem(origin, 0)->valuedouble);
+            s->cy = (float)tn_px(tn, (int32_t)cJSON_GetArrayItem(origin, 1)->valuedouble);
+        }
+        if (!s->turned) { free(points); free(s); return; }
+        memcpy(s->turned, points, sizeof *points * (size_t)count);
+        lv_line_set_points(o, s->turned, (uint32_t)count);
+    }
+    lv_obj_add_event_cb(o, spin_gone, LV_EVENT_DELETE, s);
+    tn_bind(tn, key, o, spin_apply, s);
+}
+
+static void points_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+/* A line through points, in design pixels from its own corner. */
+static lv_obj_t *build_line(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const cJSON *list = cJSON_GetObjectItemCaseSensitive(node, "points");
+    const int count = cJSON_GetArraySize(list);
+    if (count < 2) return NULL;
+    lv_point_precise_t *points = calloc((size_t)count, sizeof *points);
+    if (!points) return NULL;
+    for (int i = 0; i < count; i++) {
+        const cJSON *p = cJSON_GetArrayItem(list, i);
+        if (cJSON_GetArraySize(p) != 2) continue;
+        points[i].x = (lv_value_precise_t)tn_px(tn, (int32_t)cJSON_GetArrayItem(p, 0)->valuedouble);
+        points[i].y = (lv_value_precise_t)tn_px(tn, (int32_t)cJSON_GetArrayItem(p, 1)->valuedouble);
+    }
+    lv_obj_t *l = lv_line_create(parent);
+    lv_obj_remove_style_all(l);
+    lv_color_t c = tn->theme.text;
+    color_of(tn, node, "color", &c);
+    lv_obj_set_style_line_color(l, c, 0);
+    lv_obj_set_style_line_width(l, tn_px(tn, (int32_t)tn_num(node, "width", 2)), 0);
+    lv_obj_set_style_line_rounded(l, tn_flag(node, "rounded", true), 0);
+    if (cJSON_GetObjectItemCaseSensitive(node, "spin")) {
+        spins(tn, l, node, points, count);   /* takes the points */
+    } else {
+        lv_line_set_points(l, points, (uint32_t)count);
+        lv_obj_add_event_cb(l, points_gone, LV_EVENT_DELETE, points);
+    }
+    return l;
+}
+
+typedef struct { double min, max; } ring_t;
+
+static void ring_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    const ring_t *r = b->state;
+    double v = cJSON_IsNumber(value) ? value->valuedouble : r->min;
+    if (v < r->min) v = r->min;
+    if (v > r->max) v = r->max;
+    lv_arc_set_value(b->obj, (int32_t)((v - r->min) * 1000 / (r->max > r->min ? r->max - r->min : 1)));
+}
+
+/* Part of a ring, from one angle to another (0 is to the right, clockwise).
+ * With a value it fills that far; "track" is the colour of the rest. */
+static lv_obj_t *build_arc(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *a = lv_arc_create(parent);
+    lv_obj_remove_style_all(a);
+    lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
+    int32_t side;
+    lv_obj_set_size(a, length_of(tn, node, "w", &side) ? side : tn_px(tn, 80), length_of(tn, node, "h", &side) ? side : tn_px(tn, 80));
+    const int32_t width = tn_px(tn, (int32_t)tn_num(node, "width", 4));
+    lv_color_t c = tn->theme.text, track;
+    color_of(tn, node, "color", &c);
+    const char *key = tn_str(node, "bind", NULL);
+    lv_arc_set_bg_angles(a, (uint32_t)tn_num(node, "start", 0), (uint32_t)tn_num(node, "end", 360));
+    lv_arc_set_range(a, 0, 1000);
+    lv_arc_set_value(a, 0);
+    const bool has_track = color_of(tn, node, "track", &track);
+    /* Without a value the arc itself is the main part; with one, the main part is the track. */
+    lv_obj_set_style_arc_width(a, width, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(a, tn_flag(node, "rounded", false), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(a, key ? track : c, LV_PART_MAIN);
+    lv_obj_set_style_arc_opa(a, key && !has_track ? LV_OPA_TRANSP : LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(a, width, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(a, tn_flag(node, "rounded", false), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(a, c, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_opa(a, key ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_INDICATOR);
+    if (key) {
+        ring_t *r = calloc(1, sizeof *r);
+        if (r) { r->min = tn_num(node, "min", 0); r->max = tn_num(node, "max", 100); tn_bind(tn, key, a, ring_apply, r); }
+    }
+    if (cJSON_GetObjectItemCaseSensitive(node, "spin")) spins(tn, a, node, NULL, 0);
+    return a;
 }
 
 /* ---- containers ----------------------------------------------------------- */
@@ -1945,6 +2313,9 @@ static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(type, "key") == 0) return build_key(tn, parent, node);
     if (strcmp(type, "bar") == 0) return build_bar(tn, parent, node);
     if (strcmp(type, "space") == 0) return spacer(parent);
+    if (strcmp(type, "box") == 0) return build_box(tn, parent, node);
+    if (strcmp(type, "line") == 0) return build_line(tn, parent, node);
+    if (strcmp(type, "arc") == 0) return build_arc(tn, parent, node);
     /* A type this build does not know is left out, so an older device still
      * draws the rest of a newer scene. */
     return NULL;
@@ -1953,6 +2324,17 @@ static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     lv_obj_t *made = build_one(tn, parent, node);
+    if (!made) return NULL;
     opens(tn, made, node);
+    /* What a scene may say of any node: its text's face and colour, when it is
+     * there at all, and, in a free box, where it stands. */
+    const char *type = tn_str(node, "type", "");
+    if (strcmp(type, "box") != 0 && strcmp(type, "line") != 0 && strcmp(type, "arc") != 0) typeset(tn, made, node);
+    else if (strcmp(type, "box") == 0) {
+        const char *face = tn_str(node, "font", NULL);
+        if (face || cJSON_GetObjectItemCaseSensitive(node, "font_size")) typeset(tn, made, node);
+    }
+    if (lv_obj_has_flag(parent, FREE_BOX)) place(tn, made, node);
+    shown_when(tn, made, node);
     return made;
 }

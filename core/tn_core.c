@@ -104,6 +104,19 @@ const lv_font_t *tn_font_figure(tn_t *tn, int32_t design_px)
 /* The menu bar's clock is set a touch lighter than its titles. */
 const lv_font_t *tn_font_menu_clock(tn_t *tn) { return font_get(tn, FACE_PIXEL, 16 * (tn_px(tn, 16) >= 24 ? (tn_px(tn, 16) + 8) / 16 : 1)); }
 
+/* A face by the name a scene gives it, at any size. */
+const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px)
+{
+    static const struct { const char *name; int face; } FACES[] = {
+        {"regular", FACE_REGULAR}, {"semibold", FACE_SEMIBOLD}, {"display", FACE_DISPLAY}, {"outfit", FACE_OUTFIT},
+        {"pixel", FACE_PIXEL}, {"pixel-bold", FACE_PIXEL_BOLD}, {"dot", FACE_DOT},
+    };
+    int face = FACE_REGULAR;
+    for (size_t i = 0; i < sizeof FACES / sizeof *FACES; i++)
+        if (name && strcmp(name, FACES[i].name) == 0) face = FACES[i].face;
+    return font_get(tn, face, tn_px(tn, design_px));
+}
+
 const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px) { return font_get(tn, FACE_ICONS, tn_px(tn, design_px)); }
 
 bool tn_icon_utf8(const char *name, char *buf)
