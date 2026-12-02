@@ -1,0 +1,483 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "dark",
+ "palette": {
+  "accent": "#FF7A59",
+  "text": "#F4F6FB",
+  "muted": "#8C93AD",
+  "line": "#232A47",
+  "page": "#0C0F1D",
+  "card": "#151A2E",
+  "card_down": "#1C2238",
+  "on_accent": "#0B1220"
+ },
+ "pages": [
+  {
+   "id": "reading",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#0C0F1D",
+    "clip": true,
+    "children": [
+     {
+      "type": "box",
+      "x": -180,
+      "y": -220,
+      "w": 520,
+      "h": 520,
+      "radius": "full",
+      "fill": "#FF7A59",
+      "fill_opa": 9
+     },
+     {
+      "type": "box",
+      "x": 520,
+      "y": 260,
+      "w": 520,
+      "h": 520,
+      "radius": "full",
+      "fill": "#FF7A59",
+      "fill_opa": 6
+     },
+     {
+      "type": "text",
+      "text": "FROM THE FRONT PAGE",
+      "x": 24,
+      "y": 18,
+      "font": "semibold",
+      "font_size": 11,
+      "color": "#8C93AD",
+      "letter_space": 3
+     },
+     {
+      "type": "text",
+      "text": "Reading",
+      "x": 24,
+      "y": 34,
+      "font": "outfit",
+      "font_size": 30,
+      "color": "#F4F6FB"
+     },
+     {
+      "type": "text",
+      "bind": "now",
+      "x": -24,
+      "y": 12,
+      "font": "outfit",
+      "font_size": 46,
+      "color": "#F4F6FB",
+      "anchor": "top-right"
+     },
+     {
+      "type": "box",
+      "x": 20,
+      "y": 84,
+      "w": 500,
+      "h": 240,
+      "radius": 30,
+      "fill": "#1C1A33",
+      "border": "#2E2A52",
+      "border_width": 1,
+      "clip": true,
+      "children": [
+       {
+        "type": "text",
+        "text": "01",
+        "x": -14,
+        "y": 30,
+        "font": "outfit",
+        "font_size": 150,
+        "color": "#24213F",
+        "anchor": "bottom-right"
+       },
+       {
+        "type": "box",
+        "x": 24,
+        "y": 24,
+        "w": 112,
+        "h": 24,
+        "radius": 12,
+        "fill": "#FF7A59",
+        "children": [
+         {
+          "type": "text",
+          "text": "HACKER NEWS",
+          "x": 0,
+          "y": 0,
+          "font": "semibold",
+          "font_size": 10,
+          "color": "#1B0E0A",
+          "anchor": "center",
+          "letter_space": 2
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "bind": "hn_top",
+        "x": 24,
+        "y": 64,
+        "font": "outfit",
+        "font_size": 34,
+        "color": "#F4F6FB",
+        "w": 430
+       },
+       {
+        "type": "box",
+        "x": 24,
+        "y": -22,
+        "w": 116,
+        "h": 34,
+        "anchor": "bottom-left",
+        "radius": 17,
+        "fill": "#FF7A59",
+        "fill_opa": 16,
+        "children": [
+         {
+          "type": "icon",
+          "icon": "star",
+          "size": 18,
+          "anchor": "left",
+          "x": 12,
+          "color": "#FF7A59"
+         },
+         {
+          "type": "text",
+          "bind": "hn_score",
+          "x": 38,
+          "y": 0,
+          "font": "semibold",
+          "font_size": 15,
+          "color": "#FF7A59",
+          "anchor": "left",
+          "unit": " points"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 150,
+        "y": -22,
+        "w": 136,
+        "h": 34,
+        "anchor": "bottom-left",
+        "radius": 17,
+        "fill": "#2A2850",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "chat-circle",
+          "size": 18,
+          "anchor": "left",
+          "x": 12,
+          "color": "#8C93AD"
+         },
+         {
+          "type": "text",
+          "bind": "hn_c",
+          "x": 38,
+          "y": 0,
+          "font": "semibold",
+          "font_size": 15,
+          "color": "#F4F6FB",
+          "anchor": "left",
+          "unit": " comments"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 536,
+      "y": 84,
+      "w": 244,
+      "h": 376,
+      "radius": 26,
+      "fill": "#151A2E",
+      "border": "#232A47",
+      "border_width": 1,
+      "children": [
+       {
+        "type": "text",
+        "text": "ALSO",
+        "x": 18,
+        "y": 18,
+        "font": "semibold",
+        "font_size": 11,
+        "color": "#8C93AD",
+        "letter_space": 3
+       },
+       {
+        "type": "box",
+        "x": 18,
+        "y": 46,
+        "w": 208,
+        "h": 96,
+        "children": [
+         {
+          "type": "text",
+          "text": "02",
+          "x": 0,
+          "y": 0,
+          "font": "outfit",
+          "font_size": 30,
+          "color": "#FF7A59"
+         },
+         {
+          "type": "text",
+          "bind": "hn_t1",
+          "x": 46,
+          "y": 2,
+          "font": "semibold",
+          "font_size": 15,
+          "color": "#F4F6FB",
+          "w": 162
+         },
+         {
+          "type": "text",
+          "bind": "hn_s1",
+          "x": 46,
+          "y": 66,
+          "font": "regular",
+          "font_size": 12,
+          "color": "#8C93AD",
+          "unit": " points"
+         },
+         {
+          "type": "box",
+          "x": 0,
+          "y": 96,
+          "w": 208,
+          "h": 1,
+          "fill": "#232A47"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 18,
+        "y": 152,
+        "w": 208,
+        "h": 96,
+        "children": [
+         {
+          "type": "text",
+          "text": "03",
+          "x": 0,
+          "y": 0,
+          "font": "outfit",
+          "font_size": 30,
+          "color": "#FF7A59"
+         },
+         {
+          "type": "text",
+          "bind": "hn_t2",
+          "x": 46,
+          "y": 2,
+          "font": "semibold",
+          "font_size": 15,
+          "color": "#F4F6FB",
+          "w": 162
+         },
+         {
+          "type": "text",
+          "bind": "hn_s2",
+          "x": 46,
+          "y": 66,
+          "font": "regular",
+          "font_size": 12,
+          "color": "#8C93AD",
+          "unit": " points"
+         },
+         {
+          "type": "box",
+          "x": 0,
+          "y": 96,
+          "w": 208,
+          "h": 1,
+          "fill": "#232A47"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 18,
+        "y": 258,
+        "w": 208,
+        "h": 96,
+        "children": [
+         {
+          "type": "text",
+          "text": "04",
+          "x": 0,
+          "y": 0,
+          "font": "outfit",
+          "font_size": 30,
+          "color": "#FF7A59"
+         },
+         {
+          "type": "text",
+          "bind": "hn_t3",
+          "x": 46,
+          "y": 2,
+          "font": "semibold",
+          "font_size": 15,
+          "color": "#F4F6FB",
+          "w": 162
+         },
+         {
+          "type": "text",
+          "bind": "hn_s3",
+          "x": 46,
+          "y": 66,
+          "font": "regular",
+          "font_size": 12,
+          "color": "#8C93AD",
+          "unit": " points"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 20,
+      "y": 340,
+      "w": 500,
+      "h": 120,
+      "radius": 26,
+      "fill": "#151A2E",
+      "border": "#232A47",
+      "border_width": 1,
+      "children": [
+       {
+        "type": "box",
+        "x": 0,
+        "y": 0,
+        "w": 150,
+        "h": "100%",
+        "radius": 26,
+        "fill": "#A990FF",
+        "fill_opa": 12
+       },
+       {
+        "type": "text",
+        "bind": "otd_year",
+        "x": 22,
+        "y": 24,
+        "font": "outfit",
+        "font_size": 50,
+        "color": "#A990FF"
+       },
+       {
+        "type": "text",
+        "text": "ON THIS DAY",
+        "x": 24,
+        "y": 86,
+        "font": "semibold",
+        "font_size": 11,
+        "color": "#A990FF",
+        "letter_space": 3
+       },
+       {
+        "type": "text",
+        "bind": "otd_date",
+        "x": 172,
+        "y": 18,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#8C93AD"
+       },
+       {
+        "type": "text",
+        "bind": "otd_text",
+        "x": 172,
+        "y": 42,
+        "font": "semibold",
+        "font_size": 18,
+        "color": "#F4F6FB",
+        "w": 306
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "now": "07:42",
+  "hn_top": "Show HN: a wall panel that draws its own page",
+  "hn_score": 304,
+  "hn_c": 70,
+  "hn_t1": "TinyGo 0.45.0 is out, with a smaller runtime",
+  "hn_s1": 231,
+  "hn_t2": "Don't trust people who talk like this",
+  "hn_s2": 111,
+  "hn_t3": "An open-weights model that is fast and cheap",
+  "hn_s3": 1599,
+  "otd_year": 1916,
+  "otd_date": "15 September",
+  "otd_text": "Tanks are used in battle for the first time, at the Somme."
+ },
+ "sources": {
+  "now": {
+   "widget": "clock_word",
+   "field": "time"
+  },
+  "hn_top": {
+   "widget": "news_hacker_news",
+   "field": "stories[0].title"
+  },
+  "hn_score": {
+   "widget": "news_hacker_news",
+   "field": "stories[0].score"
+  },
+  "hn_c": {
+   "widget": "news_hacker_news",
+   "field": "stories[0].comments"
+  },
+  "hn_t1": {
+   "widget": "news_hacker_news",
+   "field": "stories[1].title"
+  },
+  "hn_s1": {
+   "widget": "news_hacker_news",
+   "field": "stories[1].score"
+  },
+  "hn_t2": {
+   "widget": "news_hacker_news",
+   "field": "stories[2].title"
+  },
+  "hn_s2": {
+   "widget": "news_hacker_news",
+   "field": "stories[2].score"
+  },
+  "hn_t3": {
+   "widget": "news_hacker_news",
+   "field": "stories[3].title"
+  },
+  "hn_s3": {
+   "widget": "news_hacker_news",
+   "field": "stories[3].score"
+  },
+  "otd_year": {
+   "widget": "news_wikipedia_otd",
+   "field": "items[0].year"
+  },
+  "otd_date": {
+   "widget": "news_wikipedia_otd",
+   "field": "date"
+  },
+  "otd_text": {
+   "widget": "news_wikipedia_otd",
+   "field": "items[0].text"
+  }
+ },
+ "actions": {}
+}
