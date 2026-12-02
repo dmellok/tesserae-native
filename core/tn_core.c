@@ -483,7 +483,9 @@ void tn_show_page(tn_t *tn, int index, bool animate)
 
     int regular = 0;
     for (int i = 0; i < count; i++) regular += !is_detail(tn, i);
-    if (regular > 1 && !os7 && !detail) { /* one dot a page; os7 has them in its menu bar */
+    /* One dot a page; os7 has them in its menu bar, and a scene with tabs of
+     * its own drawing says "dots": false. */
+    if (regular > 1 && !os7 && !detail && tn_flag(tn->scene, "dots", true)) {
         lv_obj_t *dots = lv_obj_create(screen);
         lv_obj_remove_style_all(dots);
         lv_obj_set_size(dots, lv_pct(100), tn_px(tn, 8));
