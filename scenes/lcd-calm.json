@@ -1,0 +1,542 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "light",
+ "palette": {
+  "accent": "#FF7A6B",
+  "text": "#2D3142",
+  "muted": "#8B90A8",
+  "line": "#ECE8F4",
+  "page": "#F7E9E4",
+  "card": "#FFFFFF",
+  "card_down": "#F1EEF8"
+ },
+ "pages": [
+  {
+   "id": "calm",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#F4EAEC",
+    "clip": true,
+    "children": [
+     {
+      "type": "box",
+      "x": -120,
+      "y": -160,
+      "w": 420,
+      "h": 420,
+      "radius": "full",
+      "fill": "#FFD0C2",
+      "fill_opa": 55
+     },
+     {
+      "type": "box",
+      "x": 520,
+      "y": 240,
+      "w": 460,
+      "h": 460,
+      "radius": "full",
+      "fill": "#CFC8FF",
+      "fill_opa": 50
+     },
+     {
+      "type": "text",
+      "text": "Good evening",
+      "x": 40,
+      "y": 34,
+      "font": "regular",
+      "font_size": 34,
+      "color": "#2D3142"
+     },
+     {
+      "type": "text",
+      "text": "Wednesday, 2 December · 12° outside",
+      "x": 42,
+      "y": 80,
+      "font": "regular",
+      "font_size": 16,
+      "color": "#8B90A8"
+     },
+     {
+      "type": "box",
+      "x": 40,
+      "y": 128,
+      "w": 288,
+      "h": 312,
+      "radius": 32,
+      "fill": "#FFFFFF",
+      "fill_opa": 78,
+      "shadow": "#B9A6C9",
+      "shadow_blur": 36,
+      "shadow_y": 12,
+      "shadow_opa": 40,
+      "children": [
+       {
+        "type": "arc",
+        "anchor": "top",
+        "y": 26,
+        "w": 196,
+        "h": 196,
+        "start": 135,
+        "end": 45,
+        "width": 14,
+        "color": "#FF7A6B",
+        "track": "#F0E4E6",
+        "bind": "target",
+        "min": 16,
+        "max": 28,
+        "rounded": true
+       },
+       {
+        "type": "text",
+        "bind": "target",
+        "precision": 1,
+        "unit": "°",
+        "anchor": "top",
+        "y": 86,
+        "font": "outfit",
+        "font_size": 54,
+        "color": "#2D3142"
+       },
+       {
+        "type": "text",
+        "text": "heating to",
+        "x": 0,
+        "y": 152,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#8B90A8",
+        "anchor": "top"
+       },
+       {
+        "type": "stepper",
+        "anchor": "bottom",
+        "y": -18,
+        "w": 232,
+        "bind": "target",
+        "action": "target",
+        "min": 16,
+        "max": 28,
+        "step": 0.5,
+        "unit": "°",
+        "size": 50,
+        "style": "strong"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 352,
+      "y": 128,
+      "w": 288,
+      "h": 312,
+      "radius": 32,
+      "fill": "#FFFFFF",
+      "fill_opa": 78,
+      "shadow": "#B9A6C9",
+      "shadow_blur": 36,
+      "shadow_y": 12,
+      "shadow_opa": 40,
+      "children": [
+       {
+        "type": "box",
+        "x": 20,
+        "y": 20,
+        "w": 248,
+        "h": 54,
+        "radius": 20,
+        "color": "#2D3142",
+        "bind": "living",
+        "toggle": true,
+        "action": "living",
+        "on": {
+         "fill": "#FF7A6B",
+         "color": "#FFFFFF"
+        },
+        "children": [
+         {
+          "type": "icon",
+          "icon": "lightbulb-filament",
+          "size": 26,
+          "anchor": "left",
+          "x": 16
+         },
+         {
+          "type": "text",
+          "text": "Living room",
+          "x": 54,
+          "y": 0,
+          "font": "regular",
+          "font_size": 18,
+          "anchor": "left"
+         },
+         {
+          "type": "box",
+          "x": -18,
+          "y": 0,
+          "w": 10,
+          "h": 10,
+          "anchor": "right",
+          "radius": "full",
+          "fill": "#FFFFFF",
+          "when": "living"
+         },
+         {
+          "type": "box",
+          "x": -18,
+          "y": 0,
+          "w": 10,
+          "h": 10,
+          "anchor": "right",
+          "radius": "full",
+          "fill": "#D6D8E4",
+          "unless": "living"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 20,
+        "y": 84,
+        "w": 248,
+        "h": 54,
+        "radius": 20,
+        "color": "#2D3142",
+        "bind": "kitchen",
+        "toggle": true,
+        "action": "kitchen",
+        "on": {
+         "fill": "#FF7A6B",
+         "color": "#FFFFFF"
+        },
+        "children": [
+         {
+          "type": "icon",
+          "icon": "lightbulb",
+          "size": 26,
+          "anchor": "left",
+          "x": 16
+         },
+         {
+          "type": "text",
+          "text": "Kitchen",
+          "x": 54,
+          "y": 0,
+          "font": "regular",
+          "font_size": 18,
+          "anchor": "left"
+         },
+         {
+          "type": "box",
+          "x": -18,
+          "y": 0,
+          "w": 10,
+          "h": 10,
+          "anchor": "right",
+          "radius": "full",
+          "fill": "#FFFFFF",
+          "when": "kitchen"
+         },
+         {
+          "type": "box",
+          "x": -18,
+          "y": 0,
+          "w": 10,
+          "h": 10,
+          "anchor": "right",
+          "radius": "full",
+          "fill": "#D6D8E4",
+          "unless": "kitchen"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 20,
+        "y": 148,
+        "w": 248,
+        "h": 54,
+        "radius": 20,
+        "color": "#2D3142",
+        "bind": "bedroom",
+        "toggle": true,
+        "action": "bedroom",
+        "on": {
+         "fill": "#FF7A6B",
+         "color": "#FFFFFF"
+        },
+        "children": [
+         {
+          "type": "icon",
+          "icon": "moon",
+          "size": 26,
+          "anchor": "left",
+          "x": 16
+         },
+         {
+          "type": "text",
+          "text": "Bedroom",
+          "x": 54,
+          "y": 0,
+          "font": "regular",
+          "font_size": 18,
+          "anchor": "left"
+         },
+         {
+          "type": "box",
+          "x": -18,
+          "y": 0,
+          "w": 10,
+          "h": 10,
+          "anchor": "right",
+          "radius": "full",
+          "fill": "#FFFFFF",
+          "when": "bedroom"
+         },
+         {
+          "type": "box",
+          "x": -18,
+          "y": 0,
+          "w": 10,
+          "h": 10,
+          "anchor": "right",
+          "radius": "full",
+          "fill": "#D6D8E4",
+          "unless": "bedroom"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 20,
+        "y": 212,
+        "w": 248,
+        "h": 54,
+        "radius": 20,
+        "color": "#2D3142",
+        "bind": "porch",
+        "toggle": true,
+        "action": "porch",
+        "on": {
+         "fill": "#FF7A6B",
+         "color": "#FFFFFF"
+        },
+        "children": [
+         {
+          "type": "icon",
+          "icon": "door",
+          "size": 26,
+          "anchor": "left",
+          "x": 16
+         },
+         {
+          "type": "text",
+          "text": "Porch",
+          "x": 54,
+          "y": 0,
+          "font": "regular",
+          "font_size": 18,
+          "anchor": "left"
+         },
+         {
+          "type": "box",
+          "x": -18,
+          "y": 0,
+          "w": 10,
+          "h": 10,
+          "anchor": "right",
+          "radius": "full",
+          "fill": "#FFFFFF",
+          "when": "porch"
+         },
+         {
+          "type": "box",
+          "x": -18,
+          "y": 0,
+          "w": 10,
+          "h": 10,
+          "anchor": "right",
+          "radius": "full",
+          "fill": "#D6D8E4",
+          "unless": "porch"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "46% humidity · 412 W",
+        "x": 0,
+        "y": -20,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#8B90A8",
+        "anchor": "bottom"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 664,
+      "y": 128,
+      "w": 96,
+      "h": 312,
+      "radius": 32,
+      "fill": "#FFFFFF",
+      "fill_opa": 78,
+      "shadow": "#B9A6C9",
+      "shadow_blur": 36,
+      "shadow_y": 12,
+      "shadow_opa": 40,
+      "children": [
+       {
+        "type": "box",
+        "x": 0,
+        "y": 20,
+        "w": 60,
+        "h": 60,
+        "anchor": "top",
+        "radius": "full",
+        "fill": "#FF7A6B",
+        "color": "#FFFFFF",
+        "bind": "playing",
+        "toggle": true,
+        "action": "play",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "pause",
+          "size": 28,
+          "anchor": "center",
+          "when": "playing"
+         },
+         {
+          "type": "icon",
+          "icon": "play",
+          "size": 28,
+          "anchor": "center",
+          "unless": "playing"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 96,
+        "w": 48,
+        "h": 48,
+        "anchor": "top",
+        "radius": "full",
+        "fill": "#F1EEF8",
+        "color": "#2D3142",
+        "action": "skip",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "skip-forward",
+          "size": 22,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 0,
+        "y": 156,
+        "w": 48,
+        "h": 48,
+        "anchor": "top",
+        "radius": "full",
+        "fill": "#F1EEF8",
+        "color": "#2D3142",
+        "action": "skip",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "skip-back",
+          "size": 22,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "icon",
+        "icon": "music-notes",
+        "size": 26,
+        "anchor": "bottom",
+        "y": -24,
+        "color": "#8B90A8"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "playing": true,
+  "track": "Weightless",
+  "artist": "Marconi Union",
+  "inside": 21.4,
+  "humidity": 46,
+  "power": 412,
+  "target": 21.5,
+  "outside": 12,
+  "temp_h": [
+   19,
+   19.4,
+   20,
+   20.6,
+   21,
+   21.3,
+   21.6,
+   21.4,
+   21.1,
+   21.4
+  ],
+  "power_h": [
+   220,
+   180,
+   160,
+   240,
+   520,
+   430,
+   380,
+   610,
+   412,
+   390,
+   440,
+   412
+  ],
+  "living": true,
+  "kitchen": false,
+  "bedroom": false,
+  "porch": true
+ },
+ "actions": {
+  "play": {
+   "set": "playing"
+  },
+  "skip": {
+   "set": "skip"
+  },
+  "target": {
+   "set": "target"
+  },
+  "living": {
+   "set": "living"
+  },
+  "kitchen": {
+   "set": "kitchen"
+  },
+  "bedroom": {
+   "set": "bedroom"
+  },
+  "porch": {
+   "set": "porch"
+  }
+ }
+}
