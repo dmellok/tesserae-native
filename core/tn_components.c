@@ -807,6 +807,9 @@ static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *l = text(tn, parent, tn_str(node, "text", ""), type_named(tn_str(node, "style", NULL)),
                        tn_flag(node, "muted", false));
     lv_obj_set_width(l, lv_pct(100));
+    const char *align = tn_str(node, "align", "left");
+    lv_obj_set_style_text_align(l, strcmp(align, "center") == 0 ? LV_TEXT_ALIGN_CENTER
+                                       : strcmp(align, "right") == 0 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
     const char *key = tn_str(node, "bind", NULL);
     if (key) bind_text(tn, l, l, key);
     return l;
@@ -1705,6 +1708,94 @@ lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page)
     return bar;
 }
 
+/* ---- parts: what a card can be put together from ---------------------------------
+ *
+ * The components above are whole cards with their layout fixed. These are the
+ * pieces a scene can lay out itself in a row, a column or a card: an icon, a
+ * key, a bar, a line of text, and space. A layout this build has no component
+ * for is then a matter of the scene, not of new firmware. */
+
+static bool is_part(const char *type)
+{
+    static const char *PARTS[] = {"text", "icon", "key", "bar", "space"};
+    for (size_t i = 0; i < sizeof PARTS / sizeof *PARTS; i++)
+        if (strcmp(type, PARTS[i]) == 0) return true;
+    return false;
+}
+
+/* "align" along a container's flow and "cross" across it. */
+static void aligned(lv_obj_t *o, const cJSON *node)
+{
+    static const struct { const char *word; lv_flex_align_t how; } WORDS[] = {
+        {"start", LV_FLEX_ALIGN_START}, {"center", LV_FLEX_ALIGN_CENTER}, {"end", LV_FLEX_ALIGN_END},
+        {"between", LV_FLEX_ALIGN_SPACE_BETWEEN}, {"around", LV_FLEX_ALIGN_SPACE_AROUND},
+        {"evenly", LV_FLEX_ALIGN_SPACE_EVENLY},
+    };
+    const char *main_word = tn_str(node, "align", NULL), *cross_word = tn_str(node, "cross", NULL);
+    if (!main_word && !cross_word) return;
+    lv_flex_align_t main_how = LV_FLEX_ALIGN_START, cross_how = LV_FLEX_ALIGN_START;
+    for (size_t i = 0; i < sizeof WORDS / sizeof *WORDS; i++) {
+        if (main_word && strcmp(main_word, WORDS[i].word) == 0) main_how = WORDS[i].how;
+        if (cross_word && strcmp(cross_word, WORDS[i].word) == 0) cross_how = WORDS[i].how;
+    }
+    lv_obj_set_flex_align(o, main_how, cross_how, cross_how);
+}
+
+static lv_obj_t *build_icon(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *i = icon(tn, parent, tn_str(node, "icon", "info"), (int32_t)tn_num(node, "size", 24));
+    if (i && tn_flag(node, "muted", false)) lv_obj_set_style_text_opa(i, MUTED_OPA, 0);
+    return i;
+}
+
+typedef struct { lv_obj_t *glyph; char off[32], on[32]; } key_face_t;
+
+/* A key whose icon follows a value: play while paused, pause while playing. */
+static void key_face_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    key_face_t *k = b->state;
+    const bool on = truthy(value) || (cJSON_IsString(value) && strcmp(value->valuestring, "playing") == 0);
+    char utf8[5];
+    if (k->glyph && tn_icon_utf8(on ? k->on : k->off, utf8)) lv_label_set_text(k->glyph, utf8);
+}
+
+static lv_obj_t *build_key(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const char *face = tn_str(node, "icon", "power");
+    lv_obj_t *key = round_key(tn, parent, face, (int32_t)tn_num(node, "size", 44), tn_str(node, "action", ""));
+    const char *key_bind = tn_str(node, "bind", NULL), *on = tn_str(node, "icon_on", NULL);
+    if (key && key_bind && on) {
+        key_face_t *k = calloc(1, sizeof *k);
+        if (k) {
+            k->glyph = lv_obj_get_child(key, 0);
+            snprintf(k->off, sizeof k->off, "%s", face);
+            snprintf(k->on, sizeof k->on, "%s", on);
+            tn_bind(tn, key_bind, key, key_face_apply, k);
+        }
+    }
+    return key;
+}
+
+/* A bar that shows a value, and takes a finger when it has an action. */
+static lv_obj_t *build_bar(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    slider_t *s = calloc(1, sizeof *s);
+    if (!s) return NULL;
+    s->tn = tn;
+    s->min = tn_num(node, "min", 0);
+    s->max = tn_num(node, "max", 100);
+    s->step = tn_num(node, "step", 1);
+    s->value = s->min;
+    snprintf(s->action, sizeof s->action, "%s", tn_str(node, "action", ""));
+    lv_obj_t *bar = level_bar(tn, parent, s);
+    lv_obj_set_height(bar, tn_px(tn, (int32_t)tn_num(node, "size", s->action[0] ? 16 : 8)));
+    if (!s->action[0]) lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);   /* it shows, it is not dragged */
+    slider_paint(s);
+    tn_bind(tn, tn_str(node, "bind", ""), bar, slider_apply, s);
+    return bar;
+}
+
 /* ---- containers ----------------------------------------------------------- */
 
 static void grid_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
@@ -1786,6 +1877,7 @@ static lv_obj_t *build_stack(tn_t *tn, lv_obj_t *parent, const cJSON *node, bool
     int32_t gap = tn_px(tn, (int32_t)tn_num(node, "gap", 14));
     lv_obj_set_style_pad_row(s, gap, 0);
     lv_obj_set_style_pad_column(s, gap, 0);
+    aligned(s, node);
     int index = 0;
     const cJSON *child;
     cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) {
@@ -1793,9 +1885,14 @@ static lv_obj_t *build_stack(tn_t *tn, lv_obj_t *parent, const cJSON *node, bool
         lv_obj_t *made = tn_build_node(tn, s, child);
         if (!made) continue;
         lv_obj_set_user_data(made, (void *)(intptr_t)index);
-        int grow = (int)tn_num(child, "grow", row ? 1 : 0);
-        if (row) lv_obj_set_height(made, lv_pct(100));
-        else lv_obj_set_width(made, lv_pct(100));
+        const char *kind = tn_str(child, "type", "");
+        const bool part = is_part(kind), stretchy = strcmp(kind, "bar") == 0 || strcmp(kind, "space") == 0;
+        int grow = (int)tn_num(child, "grow", row ? (part ? stretchy : 1) : (strcmp(kind, "space") == 0));
+        /* A whole card fills the stack across; a part keeps its own size, but
+         * for text and a bar in a column, which take its width. */
+        if (row && !part) lv_obj_set_height(made, lv_pct(100));
+        if (row && strcmp(kind, "text") == 0 && grow <= 0) lv_obj_set_width(made, LV_SIZE_CONTENT);
+        if (!row && (!part || strcmp(kind, "text") == 0 || strcmp(kind, "bar") == 0)) lv_obj_set_width(made, lv_pct(100));
         if (grow > 0) lv_obj_set_flex_grow(made, (uint8_t)grow);
     }
     return s;
@@ -1805,10 +1902,17 @@ static lv_obj_t *build_card(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     lv_obj_t *c = card(tn, parent);
     header(tn, c, node);
+    aligned(c, node);
+    if (cJSON_GetObjectItemCaseSensitive(node, "gap")) lv_obj_set_style_pad_row(c, tn_px(tn, (int32_t)tn_num(node, "gap", 6)), 0);
     const cJSON *child;
     cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) {
         lv_obj_t *made = tn_build_node(tn, c, child);
-        if (made && tn_num(child, "grow", 0) > 0) lv_obj_set_flex_grow(made, (uint8_t)tn_num(child, "grow", 0));
+        if (!made) continue;
+        const char *kind = tn_str(child, "type", "");
+        /* A row or a column in a card is as high as what it holds, unless it is told to grow. */
+        if (strcmp(kind, "row") == 0 || strcmp(kind, "col") == 0) lv_obj_set_height(made, LV_SIZE_CONTENT);
+        const int grow = (int)tn_num(child, "grow", strcmp(kind, "space") == 0);
+        if (grow > 0) lv_obj_set_flex_grow(made, (uint8_t)grow);
     }
     return c;
 }
@@ -1837,6 +1941,10 @@ static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(type, "light") == 0) return build_light(tn, parent, node);
     if (strcmp(type, "actions") == 0) return build_actions(tn, parent, node);
     if (strcmp(type, "chips") == 0) return build_chips(tn, parent, node);
+    if (strcmp(type, "icon") == 0) return build_icon(tn, parent, node);
+    if (strcmp(type, "key") == 0) return build_key(tn, parent, node);
+    if (strcmp(type, "bar") == 0) return build_bar(tn, parent, node);
+    if (strcmp(type, "space") == 0) return spacer(parent);
     /* A type this build does not know is left out, so an older device still
      * draws the rest of a newer scene. */
     return NULL;

@@ -32,8 +32,25 @@ Every node has a `type`. A type the renderer does not know is left out, so an ol
 | Type | Keys | Meaning |
 |---|---|---|
 | `grid` | `cols`, `rows`, `gap`, `children` | Equal cells. A child may carry `span: [cols, rows]`, and `at: [col, row]` to name its cells; without `at` it takes the first free cells it fits. |
-| `row`, `col` | `gap`, `children` | Children side by side, or stacked. A child may carry `grow`. |
-| `card` | `label`, `icon`, `children` | A plain card around other nodes. |
+| `row`, `col` | `gap`, `align`, `cross`, `children` | Children side by side, or stacked. A child may carry `grow`. |
+| `card` | `label`, `icon`, `gap`, `align`, `cross`, `children` | A plain card around other nodes. |
+
+`align` places the children along the container's flow and `cross` across it: `start`, `center`, `end`, and for
+`align` also `between`, `around` and `evenly`.
+
+### Parts
+
+The components below are whole cards with their layout fixed. A card can also be put together from parts, laid out
+with `row`, `col`, `align` and `cross`, so a layout the renderer has no component for is a matter of the scene and not
+of new firmware. `scenes/composed.json` builds a music card this way.
+
+| Type | Keys | Shows |
+|---|---|---|
+| `text` | `text` or `bind`, `style`, `muted`, `align` (`left`, `center`, `right`) | A line of text. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. |
+| `icon` | `icon`, `size`, `muted` | An icon. |
+| `key` | `icon`, `size`, `action`, and `bind` with `icon_on` | A round key that sends `action`. With `bind`, it shows `icon_on` while the value is on or `"playing"`. |
+| `bar` | `bind`, `min`, `max`, `size`, and `action` with `step` | A bar filled to a value. With `action` it takes a finger and sends the new number. |
+| `space` | `grow` | Empty room that takes what is left. |
 
 ### Components
 
@@ -45,7 +62,6 @@ Every node has a `type`. A type the renderer does not know is left out, so an ol
 | `clock` | `label`, `icon`, `hours` (`"24"` or `"12"`), `date`, `caption_bind` | The time, and the date under it. |
 | `list` | `label`, `icon`, `bind`, `max`, `action` | Rows from a list. An item is a string or `{text, detail, icon}`. With `action`, each row has a box to tick (`{text, id, done}`) and a tap sends `{"id", "done"}`. |
 | `chart` | `label`, `icon`, `bind`, `unit`, `history` | A line of history filling the card, with the latest value. |
-| `text` | `text` or `bind`, `style`, `muted` | A line of text. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. |
 | `button` | `label`, `icon`, `action` or `page` | Sends `action`, or shows page number `page`. |
 | `slider` | `label`, `icon`, `bind`, `unit`, `min`, `max`, `step`, `action` | A level and a bar to drag. Sends `action` with the new number where the finger lifts. |
 | `climate` | `label`, `icon`, `bind`, `target`, `unit`, `step`, `min`, `max`, `action` | The temperature now, and a setpoint with a key either side. Sends `action` with the new setpoint. |
