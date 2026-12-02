@@ -1,0 +1,113 @@
+{
+ "scene": 0,
+ "pages": [
+  {
+   "id": "p",
+   "root": {
+    "type": "grid",
+    "cols": 2,
+    "rows": 1,
+    "children": [
+     {
+      "type": "card",
+      "label": "Kitchen",
+      "icon": "music-notes",
+      "cross": "center",
+      "gap": 8,
+      "children": [
+       {
+        "type": "space"
+       },
+       {
+        "type": "text",
+        "bind": "track",
+        "style": "title",
+        "align": "center"
+       },
+       {
+        "type": "text",
+        "bind": "artist",
+        "muted": true,
+        "align": "center"
+       },
+       {
+        "type": "space"
+       },
+       {
+        "type": "bar",
+        "bind": "progress"
+       },
+       {
+        "type": "row",
+        "align": "between",
+        "children": [
+         {
+          "type": "text",
+          "bind": "at",
+          "style": "caption",
+          "muted": true
+         },
+         {
+          "type": "space"
+         },
+         {
+          "type": "text",
+          "bind": "left",
+          "style": "caption",
+          "muted": true,
+          "align": "right"
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "align": "center",
+        "cross": "center",
+        "gap": 16,
+        "children": [
+         {
+          "type": "key",
+          "icon": "skip-back",
+          "size": 44,
+          "action": "m.prev"
+         },
+         {
+          "type": "key",
+          "icon": "play",
+          "icon_on": "pause",
+          "bind": "playing",
+          "size": 60,
+          "action": "m.toggle"
+         },
+         {
+          "type": "key",
+          "icon": "skip-forward",
+          "size": 44,
+          "action": "m.next"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "media",
+      "label": "Kitchen (the built-in card)",
+      "icon": "music-notes",
+      "bind": "playing",
+      "title": "track",
+      "artist": "artist",
+      "action": "m.toggle"
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "track": "Weightless",
+  "artist": "Marconi Union",
+  "progress": 38,
+  "at": "3:05",
+  "left": "−5:03",
+  "playing": "playing"
+ }
+}

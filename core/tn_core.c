@@ -104,6 +104,19 @@ const lv_font_t *tn_font_figure(tn_t *tn, int32_t design_px)
 /* The menu bar's clock is set a touch lighter than its titles. */
 const lv_font_t *tn_font_menu_clock(tn_t *tn) { return font_get(tn, FACE_PIXEL, 16 * (tn_px(tn, 16) >= 24 ? (tn_px(tn, 16) + 8) / 16 : 1)); }
 
+/* A face by the name a scene gives it, at any size. */
+const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px)
+{
+    static const struct { const char *name; int face; } FACES[] = {
+        {"regular", FACE_REGULAR}, {"semibold", FACE_SEMIBOLD}, {"display", FACE_DISPLAY}, {"outfit", FACE_OUTFIT},
+        {"pixel", FACE_PIXEL}, {"pixel-bold", FACE_PIXEL_BOLD}, {"dot", FACE_DOT},
+    };
+    int face = FACE_REGULAR;
+    for (size_t i = 0; i < sizeof FACES / sizeof *FACES; i++)
+        if (name && strcmp(name, FACES[i].name) == 0) face = FACES[i].face;
+    return font_get(tn, face, tn_px(tn, design_px));
+}
+
 const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px) { return font_get(tn, FACE_ICONS, tn_px(tn, design_px)); }
 
 bool tn_icon_utf8(const char *name, char *buf)
@@ -188,6 +201,51 @@ bool tn_set(tn_t *tn, const char *key, const char *value_json)
     return true;
 }
 
+/* ---- pictures ------------------------------------------------------------- */
+
+int tn_image_bytes_per_pixel(const tn_t *tn)
+{
+    return lv_display_get_color_format(tn->display) == LV_COLOR_FORMAT_L8 ? 1 : 2;
+}
+
+const lv_image_dsc_t *tn_image(const tn_t *tn, const char *key)
+{
+    for (int i = 0; i < tn->image_count; i++)
+        if (strcmp(tn->images[i].key, key) == 0) return tn->images[i].px ? &tn->images[i].dsc : NULL;
+    return NULL;
+}
+
+bool tn_set_image(tn_t *tn, const char *key, int32_t w, int32_t h, const uint8_t *pixels)
+{
+    if (!key || w <= 0 || h <= 0 || !pixels) return false;
+    tn_image_t *slot = NULL;
+    for (int i = 0; i < tn->image_count; i++)
+        if (strcmp(tn->images[i].key, key) == 0) slot = &tn->images[i];
+    if (!slot) {
+        if (tn->image_count == TN_IMAGE_SLOTS) return false;
+        slot = &tn->images[tn->image_count++];
+        memset(slot, 0, sizeof *slot);
+        snprintf(slot->key, sizeof slot->key, "%s", key);
+    }
+    const int bytes = tn_image_bytes_per_pixel(tn);
+    uint8_t *px = malloc((size_t)w * h * bytes);
+    if (!px) return false;
+    memcpy(px, pixels, (size_t)w * h * bytes);
+    uint8_t *old = slot->px;
+    slot->px = px;
+    memset(&slot->dsc, 0, sizeof slot->dsc);
+    slot->dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    slot->dsc.header.cf = bytes == 1 ? LV_COLOR_FORMAT_L8 : LV_COLOR_FORMAT_RGB565;
+    slot->dsc.header.w = (uint32_t)w;
+    slot->dsc.header.h = (uint32_t)h;
+    slot->dsc.header.stride = (uint32_t)(w * bytes);
+    slot->dsc.data = px;
+    slot->dsc.data_size = (uint32_t)(w * h * bytes);
+    tn_images_changed(tn, key);   /* every place that shows it takes the new one */
+    free(old);
+    return true;
+}
+
 char *tn_values_json(const tn_t *tn) { return tn->data ? cJSON_PrintUnformatted(tn->data) : NULL; }
 
 bool tn_set_values_json(tn_t *tn, const char *object_json)
@@ -211,13 +269,31 @@ static const cJSON *pages(const tn_t *tn) { return cJSON_GetObjectItemCaseSensit
 int tn_page_count(const tn_t *tn) { return tn->scene ? cJSON_GetArraySize(pages(tn)) : 0; }
 int tn_page(const tn_t *tn) { return tn->page; }
 
+/* A detail page is reached from a card ("opens") and left by its way back: it
+ * has no dot, no menu title, and a swipe does not land on it. */
+static bool is_detail(const tn_t *tn, int index)
+{
+    return tn_flag(cJSON_GetArrayItem(pages(tn), index), "detail", false);
+}
+
+/* The next page a swipe lands on in a direction, or -1. */
+static int neighbour(const tn_t *tn, int from, int step)
+{
+    for (int i = from + step; i >= 0 && i < tn_page_count(tn); i += step)
+        if (!is_detail(tn, i)) return i;
+    return -1;
+}
+
 static void on_gesture(lv_event_t *e)
 {
     tn_t *tn = lv_event_get_user_data(e);
     lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
-    int count = tn_page_count(tn);
-    if (dir == LV_DIR_LEFT && tn->page + 1 < count) tn_show_page(tn, tn->page + 1, true);
-    if (dir == LV_DIR_RIGHT && tn->page > 0) tn_show_page(tn, tn->page - 1, true);
+    if (is_detail(tn, tn->page)) {
+        if (dir == LV_DIR_RIGHT) tn_show_page(tn, tn->back_page, true);
+        return;
+    }
+    const int to = dir == LV_DIR_LEFT ? neighbour(tn, tn->page, 1) : dir == LV_DIR_RIGHT ? neighbour(tn, tn->page, -1) : -1;
+    if (to >= 0) tn_show_page(tn, to, true);
 }
 
 static void rise_y(void *obj, int32_t v) { lv_obj_set_style_translate_y(obj, v, 0); }
@@ -253,6 +329,10 @@ void tn_show_page(tn_t *tn, int index, bool animate)
     if (index >= count) index = count - 1;
     const cJSON *page = cJSON_GetArrayItem(pages(tn), index);
     bool forward = index >= tn->page;
+    const bool detail = is_detail(tn, index);
+    if (detail && !is_detail(tn, tn->page)) tn->back_page = tn->page;
+    if (detail) forward = true;
+    else if (is_detail(tn, tn->page)) forward = false;   /* the way back */
     tn->page = index;
 
     lv_obj_t *screen = lv_obj_create(NULL);
@@ -288,6 +368,22 @@ void tn_show_page(tn_t *tn, int index, bool animate)
         lv_obj_set_style_pad_row(screen, tn_px(tn, 10), 0);
     }
 
+    /* A page may stand on a picture (a dashboard its server rendered, say):
+     * it fills the glass behind everything and takes no part in the layout. */
+    const char *background = tn_str(page, "background", tn_str(tn->scene, "background", NULL));
+    if (background) {
+        lv_obj_t *picture = tn_build_picture(tn, screen, background);
+        if (picture) {
+            lv_obj_add_flag(picture, LV_OBJ_FLAG_FLOATING);
+            lv_obj_set_size(picture, lv_display_get_horizontal_resolution(tn->display),
+                            lv_display_get_vertical_resolution(tn->display));
+            lv_obj_set_pos(picture, -lv_obj_get_style_pad_left(screen, 0), -lv_obj_get_style_pad_top(screen, 0));
+            lv_obj_move_to_index(picture, 0);
+        }
+    }
+
+    if (detail) tn_build_back_header(tn, holder, tn_str(page, "title", tn_str(page, "id", "")));
+
     lv_obj_t *root = NULL;
     const cJSON *node = cJSON_GetObjectItemCaseSensitive(page, "root");
     if (node) root = tn_build_node(tn, holder, node);
@@ -297,7 +393,9 @@ void tn_show_page(tn_t *tn, int index, bool animate)
     }
     tn->root = root;
 
-    if (count > 1 && !os7) { /* one dot a page; os7 has them in its menu bar */
+    int regular = 0;
+    for (int i = 0; i < count; i++) regular += !is_detail(tn, i);
+    if (regular > 1 && !os7 && !detail) { /* one dot a page; os7 has them in its menu bar */
         lv_obj_t *dots = lv_obj_create(screen);
         lv_obj_remove_style_all(dots);
         lv_obj_set_size(dots, lv_pct(100), tn_px(tn, 8));
@@ -305,6 +403,7 @@ void tn_show_page(tn_t *tn, int index, bool animate)
         lv_obj_set_flex_align(dots, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(dots, tn_px(tn, 8), 0);
         for (int i = 0; i < count; i++) {
+            if (is_detail(tn, i)) continue;
             lv_obj_t *dot = lv_obj_create(dots);
             lv_obj_remove_style_all(dot);
             lv_obj_set_size(dot, tn_px(tn, i == index ? 20 : 8), tn_px(tn, 8));
@@ -433,6 +532,7 @@ void tn_destroy(tn_t *tn)
     free(tn->bindings);
     free(tn->checker_px);
     free(tn->stripes_px);
+    for (int i = 0; i < tn->image_count; i++) free(tn->images[i].px);
     free(tn);
 }
 

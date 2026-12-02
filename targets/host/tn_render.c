@@ -51,6 +51,30 @@ static bool local_time(struct tm *out, void *ctx)
     return true;
 }
 
+/* The host render has no server to ask: a picture is a ramp with a border, so
+ * its place and size can be seen. */
+static tn_t *the_tn;
+static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
+{
+    (void)ctx;
+    const int bytes = tn_image_bytes_per_pixel(the_tn);
+    uint8_t *px = malloc((size_t)w * h * bytes);
+    if (!px) return;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const bool edge = x < 2 || y < 2 || x >= w - 2 || y >= h - 2;
+            const uint8_t luma = edge ? 0 : (uint8_t)(60 + 180 * (x + y) / (w + h));
+            if (bytes == 1) px[y * w + x] = luma;
+            else {
+                const uint16_t c = (uint16_t)(((luma >> 3) << 11) | ((luma >> 2) << 5) | (luma >> 3));
+                memcpy(px + (size_t)(y * w + x) * 2, &c, 2);
+            }
+        }
+    }
+    tn_set_image(the_tn, key, w, h, px);
+    free(px);
+}
+
 static void action(const char *id, const char *value, void *ctx)
 {
     (void)ctx;
@@ -134,8 +158,9 @@ int main(int argc, char **argv)
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, pointer);
 
-    tn_host_t host = {.action = action, .local_time = fixed_hour >= 0 ? local_time : NULL};
+    tn_host_t host = {.action = action, .local_time = fixed_hour >= 0 ? local_time : NULL, .image_wanted = image_wanted};
     tn_t *tn = tn_create(display, glass, &host);
+    the_tn = tn;
     char err[128];
     if (!tn_load(tn, json, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
 

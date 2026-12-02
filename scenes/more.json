@@ -68,18 +68,18 @@
       "artist": "artist",
       "action": "media.toggle",
       "action_next": "media.next",
-      "action_previous": "media.prev"
+      "action_previous": "media.prev",
+      "art": "cover"
      },
      {
-      "type": "value",
+      "type": "image",
       "at": [
        2,
        1
       ],
-      "label": "Power",
-      "icon": "lightning",
-      "bind": "power",
-      "unit": "W"
+      "label": "Porch",
+      "icon": "camera",
+      "bind": "porch"
      },
      {
       "type": "button",
@@ -126,6 +126,8 @@
   "playing": "playing",
   "track": "Weightless",
   "artist": "Marconi Union",
-  "power": 412
+  "power": 412,
+  "cover": "a",
+  "porch": "a"
  }
 }

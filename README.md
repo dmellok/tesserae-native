@@ -59,6 +59,8 @@ refresh, sleep and wake have been checked on units.
 
 - Scene format v0: pages; `grid`, `row`, `col`, `card`; `value`, `gauge`, `toggle`, `slider`, `climate`, `media`,
   `weather`, `clock`, `list`, `chart`, `text`, `button`; values bound by key; actions out.
+- Parts and free drawing: a card composed from `text`, `icon`, `key`, `bar`; or a page drawn from `box`, `line` and
+  `arc` with its own colours, faces and placement (`scenes/walkman.json`).
 - Two looks, `soft` and `os7`, on a lit glass (dark, light, or any palette) and on paper in four greys or black and
   white.
 - On a lit glass: cards come up one after the other, a number counts to its new value, a toggle and a page slide.
