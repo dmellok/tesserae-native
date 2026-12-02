@@ -24,7 +24,8 @@ def rail(current):
     keys = [B(8, 10 + i * 78, 56, 68, [I(icon, 26, anchor="top", y=10), T(name, 10, font="semibold", anchor="bottom", y=-8, w="content")], radius=10, color=W if pid == current else K,
               fill=K if pid == current else W, **({} if pid == current else {"opens": pid, "down": {"fill": K, "color": W}}))
             for i, (pid, icon, name) in enumerate(TABS)]
-    return [*keys, B(71, 0, 2, "100%", fill=K), {**T("", 13, anchor="bottom-left", x=12, y=-12), "time": "24"}]
+    # No clock in the rail: with the one on the home page it made each minute's change the height of the glass.
+    return [*keys, B(71, 0, 2, "100%", fill=K)]
 def page(pid, kids): return {"id": pid, "root": B(0, 0, "100%", "100%", [*rail(pid), *kids], fill=W)}
 X, CW = 86, 540   # the content: from x 86, 540 wide
 

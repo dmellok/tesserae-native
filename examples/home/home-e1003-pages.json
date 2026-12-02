@@ -154,16 +154,6 @@
       "type": "text",
       "text": "",
       "font": "outfit",
-      "font_size": 13,
-      "anchor": "bottom-left",
-      "x": 12,
-      "y": -12,
-      "time": "24"
-     },
-     {
-      "type": "text",
-      "text": "",
-      "font": "outfit",
       "font_size": 96,
       "x": 84,
       "y": 2,
@@ -1338,16 +1328,6 @@
      },
      {
       "type": "text",
-      "text": "",
-      "font": "outfit",
-      "font_size": 13,
-      "anchor": "bottom-left",
-      "x": 12,
-      "y": -12,
-      "time": "24"
-     },
-     {
-      "type": "text",
       "bind": "name",
       "font": "outfit",
       "font_size": 28,
@@ -1863,16 +1843,6 @@
      },
      {
       "type": "text",
-      "text": "",
-      "font": "outfit",
-      "font_size": 13,
-      "anchor": "bottom-left",
-      "x": 12,
-      "y": -12,
-      "time": "24"
-     },
-     {
-      "type": "text",
       "text": "Hacker News",
       "font": "outfit",
       "font_size": 28,
@@ -2151,16 +2121,6 @@
       "h": "100%",
       "children": [],
       "fill": "#000000"
-     },
-     {
-      "type": "text",
-      "text": "",
-      "font": "outfit",
-      "font_size": 13,
-      "anchor": "bottom-left",
-      "x": 12,
-      "y": -12,
-      "time": "24"
      },
      {
       "type": "text",
