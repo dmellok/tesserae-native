@@ -1,0 +1,182 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "dark",
+ "pages": [
+  {
+   "id": "m",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "@cover.page",
+    "clip": true,
+    "children": [
+     {
+      "type": "box",
+      "x": 380,
+      "y": -220,
+      "w": 560,
+      "h": 560,
+      "radius": "full",
+      "fill": "@cover.glow",
+      "fill_opa": 13
+     },
+     {
+      "type": "text",
+      "text": "Living room speakers",
+      "x": 0,
+      "y": 22,
+      "font": "semibold",
+      "font_size": 17,
+      "color": "@cover.text",
+      "anchor": "top"
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 70,
+      "w": 768,
+      "h": 280,
+      "radius": 30,
+      "fill": "@cover.card",
+      "children": [
+       {
+        "type": "box",
+        "x": 22,
+        "y": 22,
+        "w": 236,
+        "h": 236,
+        "radius": 28,
+        "fill": "@cover.line"
+       },
+       {
+        "type": "text",
+        "text": "NOW PLAYING",
+        "x": 286,
+        "y": 34,
+        "font": "semibold",
+        "font_size": 12,
+        "color": "@cover.accent",
+        "letter_space": 3
+       },
+       {
+        "type": "text",
+        "bind": "track",
+        "x": 284,
+        "y": 54,
+        "font": "outfit",
+        "font_size": 40,
+        "color": "@cover.text"
+       },
+       {
+        "type": "text",
+        "bind": "artist",
+        "x": 286,
+        "y": 108,
+        "font": "regular",
+        "font_size": 19,
+        "color": "@cover.muted"
+       },
+       {
+        "type": "bar",
+        "x": 286,
+        "y": 150,
+        "w": 456,
+        "bind": "progress",
+        "size": 8,
+        "color": "@cover.accent",
+        "track": "@cover.line"
+       },
+       {
+        "type": "box",
+        "x": 466,
+        "y": 180,
+        "w": 76,
+        "h": 76,
+        "radius": 38,
+        "fill": "@cover.accent",
+        "fill_to": "@cover.accent2",
+        "color": "@cover.on_accent",
+        "shadow": "@cover.accent2",
+        "shadow_blur": 30,
+        "shadow_y": 8,
+        "shadow_opa": 45,
+        "children": [
+         {
+          "type": "icon",
+          "icon": "pause",
+          "size": 36,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "arc",
+        "x": 600,
+        "y": 176,
+        "w": 84,
+        "h": 84,
+        "start": 135,
+        "end": 45,
+        "width": 8,
+        "color": "@cover.accent",
+        "track": "@cover.line",
+        "bind": "volume",
+        "rounded": true
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 366,
+      "w": 768,
+      "h": 82,
+      "radius": 26,
+      "fill": "@cover.card",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "speaker-high",
+        "size": 26,
+        "anchor": "left",
+        "x": 22,
+        "color": "@cover.accent"
+       },
+       {
+        "type": "bar",
+        "anchor": "left",
+        "x": 66,
+        "w": 560,
+        "bind": "volume",
+        "size": 18,
+        "color": "@cover.accent",
+        "track": "@cover.line"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "cover": {
+   "page": "#131019",
+   "card": "#231E2C",
+   "accent": "#DEA95E",
+   "accent2": "#D08A48",
+   "on_accent": "#141018",
+   "text": "#FAF6F0",
+   "muted": "#B5AEBA",
+   "line": "#3A3246",
+   "glow": "#C08A40"
+  },
+  "track": "Let It Happen",
+  "artist": "Tame Impala · Currents",
+  "progress": 30,
+  "volume": 32
+ }
+}

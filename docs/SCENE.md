@@ -94,6 +94,12 @@ Any node, anywhere, also takes:
 `spin` on a `line` or an `arc` turns it while a value is on: `{"bind": key, "period": ms, "origin": [x, y],
 "reverse": false}`. A line turns about `origin`, an arc about its centre. Nothing turns on paper.
 
+A colour may also be a value: `"@cover.accent"` is the `accent` of the value held under `cover`, and `"@key"` a value
+that is itself a colour. It is followed as the value changes, with a short fade on a lit glass, so a page can take the
+colours of an album's cover as each record starts (`scenes/lcd-cover.json`). A `bar` takes `color` and `track` for
+this. `"palette_bind": "<key>"` on the document puts such a value's colours into the theme as well, for the parts that
+are built from it; the page is built again once the fade is over.
+
 Paper prints four inks: `#000000`, `#555555`, `#AAAAAA`, `#FFFFFF` (two on some glasses). Any other colour becomes
 the nearest of them and a gradient becomes bands, so a page for paper is best drawn in those four.
 

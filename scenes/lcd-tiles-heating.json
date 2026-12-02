@@ -1,0 +1,561 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "light",
+ "palette": {
+  "accent": "#FF6A2B",
+  "text": "#1C1D22",
+  "muted": "#7B7F8C",
+  "line": "#E6E3DC",
+  "page": "#F2F0EB",
+  "card": "#FFFFFF",
+  "card_down": "#F2F0EB",
+  "on_accent": "#FFFFFF"
+ },
+ "pages": [
+  {
+   "id": "heating",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#F2F0EB",
+    "children": [
+     {
+      "type": "box",
+      "x": 16,
+      "y": 12,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "color": "#1C1D22",
+      "action": "back",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "arrow-left",
+        "size": 22,
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "Living room",
+      "x": 0,
+      "y": 16,
+      "font": "outfit",
+      "font_size": 26,
+      "color": "#1C1D22",
+      "anchor": "top"
+     },
+     {
+      "type": "text",
+      "text": "Heating to 21.5°",
+      "x": 0,
+      "y": 46,
+      "font": "regular",
+      "font_size": 13,
+      "color": "#7B7F8C",
+      "anchor": "top"
+     },
+     {
+      "type": "box",
+      "x": -16,
+      "y": 12,
+      "w": 44,
+      "h": 44,
+      "anchor": "top-right",
+      "radius": 22,
+      "fill": "#FFE2D2",
+      "color": "#FF6A2B",
+      "action": "power",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "power",
+        "size": 22,
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 76,
+      "w": 446,
+      "h": 158,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "arc",
+        "anchor": "left",
+        "x": 22,
+        "w": 118,
+        "h": 118,
+        "start": 135,
+        "end": 45,
+        "width": 12,
+        "color": "#FF6A2B",
+        "track": "#FFE2D2",
+        "bind": "target",
+        "min": 16,
+        "max": 28,
+        "rounded": true
+       },
+       {
+        "type": "text",
+        "bind": "now",
+        "unit": "°",
+        "precision": 1,
+        "x": 50,
+        "y": -6,
+        "anchor": "left",
+        "font": "outfit",
+        "font_size": 26,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "text",
+        "text": "now",
+        "x": 68,
+        "y": 20,
+        "font": "regular",
+        "font_size": 12,
+        "color": "#7B7F8C",
+        "anchor": "left"
+       },
+       {
+        "type": "text",
+        "text": "Set to",
+        "x": 172,
+        "y": 22,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "stepper",
+        "x": 166,
+        "y": 54,
+        "w": 262,
+        "bind": "target",
+        "action": "target",
+        "min": 16,
+        "max": 28,
+        "step": 0.5,
+        "unit": "°",
+        "size": 64,
+        "style": "number"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 250,
+      "w": 138,
+      "h": 72,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "color": "#1C1D22",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "bind": "mode",
+      "is": "heat",
+      "action": "mode.heat",
+      "on": {
+       "fill": "#FF6A2B",
+       "color": "#FFFFFF",
+       "shadow": "#FF6A2B",
+       "shadow_opa": 40
+      },
+      "down": {
+       "move": [
+        0,
+        2
+       ]
+      },
+      "children": [
+       {
+        "type": "icon",
+        "icon": "fire",
+        "size": 26,
+        "anchor": "left",
+        "x": 18
+       },
+       {
+        "type": "text",
+        "text": "Heat",
+        "x": 54,
+        "y": 0,
+        "font": "semibold",
+        "font_size": 16,
+        "anchor": "left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 170,
+      "y": 250,
+      "w": 138,
+      "h": 72,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "color": "#1C1D22",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "bind": "mode",
+      "is": "cool",
+      "action": "mode.cool",
+      "on": {
+       "fill": "#FF6A2B",
+       "color": "#FFFFFF",
+       "shadow": "#FF6A2B",
+       "shadow_opa": 40
+      },
+      "down": {
+       "move": [
+        0,
+        2
+       ]
+      },
+      "children": [
+       {
+        "type": "icon",
+        "icon": "snowflake",
+        "size": 26,
+        "anchor": "left",
+        "x": 18
+       },
+       {
+        "type": "text",
+        "text": "Cool",
+        "x": 54,
+        "y": 0,
+        "font": "semibold",
+        "font_size": 16,
+        "anchor": "left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 324,
+      "y": 250,
+      "w": 138,
+      "h": 72,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "color": "#1C1D22",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "bind": "mode",
+      "is": "auto",
+      "action": "mode.auto",
+      "on": {
+       "fill": "#FF6A2B",
+       "color": "#FFFFFF",
+       "shadow": "#FF6A2B",
+       "shadow_opa": 40
+      },
+      "down": {
+       "move": [
+        0,
+        2
+       ]
+      },
+      "children": [
+       {
+        "type": "icon",
+        "icon": "wind",
+        "size": 26,
+        "anchor": "left",
+        "x": 18
+       },
+       {
+        "type": "text",
+        "text": "Auto",
+        "x": 54,
+        "y": 0,
+        "font": "semibold",
+        "font_size": 16,
+        "anchor": "left"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 338,
+      "w": 446,
+      "h": 110,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "text",
+        "text": "Fan",
+        "x": 20,
+        "y": 14,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "icon",
+        "icon": "fan",
+        "size": 20,
+        "x": 396,
+        "y": 12,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "segments",
+        "x": 16,
+        "y": 42,
+        "w": 414,
+        "bind": "fan",
+        "action": "fan",
+        "size": 52,
+        "options": [
+         "Auto",
+         "Low",
+         "Medium",
+         "High"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 478,
+      "y": 76,
+      "w": 306,
+      "h": 246,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "text",
+        "text": "Last 24 hours",
+        "x": 20,
+        "y": 16,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "bind": "now",
+        "unit": "°",
+        "precision": 1,
+        "x": 20,
+        "y": 36,
+        "font": "outfit",
+        "font_size": 34,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "graph",
+        "x": 20,
+        "y": 92,
+        "w": 266,
+        "h": 134,
+        "history": "temp_h",
+        "history2": "target_h",
+        "range": true,
+        "unit": "°"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 478,
+      "y": 338,
+      "w": 145,
+      "h": 110,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 14,
+        "w": 36,
+        "h": 36,
+        "radius": 12,
+        "fill": "#DCE9FF",
+        "color": "#2F7CF6",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "drop",
+          "size": 20,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Humidity",
+        "x": 14,
+        "y": 58,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "text": "46%",
+        "x": 14,
+        "y": 74,
+        "font": "outfit",
+        "font_size": 22,
+        "color": "#1C1D22"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 639,
+      "y": 338,
+      "w": 145,
+      "h": 110,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 14,
+        "w": 36,
+        "h": 36,
+        "radius": 12,
+        "fill": "#D8F2E4",
+        "color": "#1FAE6B",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "sun-horizon",
+          "size": 20,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Outside",
+        "x": 14,
+        "y": 58,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "text": "12°",
+        "x": 14,
+        "y": 74,
+        "font": "outfit",
+        "font_size": 22,
+        "color": "#1C1D22"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "target": 21.5,
+  "now": 20.5,
+  "mode": "heat",
+  "fan": "Auto",
+  "temp_h": [
+   19,
+   18.6,
+   18.4,
+   18.9,
+   19.6,
+   20.2,
+   20.8,
+   21.2,
+   21.4,
+   21.1,
+   20.7,
+   20.5
+  ],
+  "target_h": [
+   18,
+   18,
+   18,
+   18,
+   21.5,
+   21.5,
+   21.5,
+   21.5,
+   21.5,
+   21.5,
+   21.5,
+   21.5
+  ]
+ },
+ "actions": {
+  "target": {
+   "set": "target"
+  },
+  "fan": {
+   "set": "fan"
+  },
+  "back": {
+   "set": "x"
+  },
+  "power": {
+   "set": "x"
+  },
+  "mode.heat": {
+   "set": "mode",
+   "to": "heat"
+  },
+  "mode.cool": {
+   "set": "mode",
+   "to": "cool"
+  },
+  "mode.auto": {
+   "set": "mode",
+   "to": "auto"
+  }
+ }
+}

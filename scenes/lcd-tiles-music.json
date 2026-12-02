@@ -1,0 +1,449 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "dark",
+ "palette": {
+  "accent": "#FFB86B",
+  "text": "#FBF4EC",
+  "muted": "#B3A3B8",
+  "line": "#3A2C45",
+  "page": "#1B1420",
+  "card": "#2A1E33",
+  "card_down": "#F2F0EB",
+  "on_accent": "#2B1B3D"
+ },
+ "pages": [
+  {
+   "id": "music",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#1B1420",
+    "clip": true,
+    "children": [
+     {
+      "type": "box",
+      "x": 380,
+      "y": -220,
+      "w": 560,
+      "h": 560,
+      "radius": "full",
+      "fill": "#E0674F",
+      "fill_opa": 14
+     },
+     {
+      "type": "box",
+      "x": -180,
+      "y": 240,
+      "w": 460,
+      "h": 460,
+      "radius": "full",
+      "fill": "#6B4BD6",
+      "fill_opa": 14
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 12,
+      "w": 44,
+      "h": 44,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "fill_opa": 10,
+      "color": "#FBF4EC",
+      "action": "back",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "arrow-left",
+        "size": 22,
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "Living room speakers",
+      "x": 0,
+      "y": 22,
+      "font": "semibold",
+      "font_size": 17,
+      "color": "#FBF4EC",
+      "anchor": "top"
+     },
+     {
+      "type": "box",
+      "x": -16,
+      "y": 12,
+      "w": 44,
+      "h": 44,
+      "anchor": "top-right",
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "fill_opa": 10,
+      "color": "#FBF4EC",
+      "action": "back",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "speaker-high",
+        "size": 22,
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 70,
+      "w": 768,
+      "h": 280,
+      "radius": 30,
+      "fill": "#2A1E33",
+      "fill_opa": 80,
+      "children": [
+       {
+        "type": "box",
+        "x": 22,
+        "y": 22,
+        "w": 236,
+        "h": 236,
+        "radius": 28,
+        "fill": "#3A2A5C",
+        "fill_to": "#E0674F",
+        "clip": true,
+        "shadow": "#000000",
+        "shadow_blur": 36,
+        "shadow_y": 14,
+        "shadow_opa": 45,
+        "children": [
+         {
+          "type": "box",
+          "x": 0,
+          "y": 18,
+          "w": 120,
+          "h": 120,
+          "anchor": "center",
+          "radius": "full",
+          "fill": "#FFD27A",
+          "fill_to": "#FF9A5A"
+         },
+         {
+          "type": "box",
+          "x": 0,
+          "y": 0,
+          "w": "100%",
+          "h": 74,
+          "anchor": "bottom",
+          "fill": "#2B1B3D",
+          "fill_opa": 92
+         },
+         {
+          "type": "box",
+          "x": -20,
+          "y": -44,
+          "w": 150,
+          "h": 60,
+          "anchor": "bottom-left",
+          "radius": 60,
+          "fill": "#3B2550"
+         },
+         {
+          "type": "box",
+          "x": 30,
+          "y": -34,
+          "w": 180,
+          "h": 70,
+          "anchor": "bottom-right",
+          "radius": 70,
+          "fill": "#34204A"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "NOW PLAYING",
+        "x": 286,
+        "y": 34,
+        "font": "semibold",
+        "font_size": 12,
+        "color": "#FFB86B",
+        "letter_space": 3
+       },
+       {
+        "type": "text",
+        "bind": "track",
+        "x": 284,
+        "y": 54,
+        "font": "outfit",
+        "font_size": 44,
+        "color": "#FBF4EC"
+       },
+       {
+        "type": "text",
+        "bind": "artist",
+        "x": 286,
+        "y": 108,
+        "font": "regular",
+        "font_size": 19,
+        "color": "#B3A3B8"
+       },
+       {
+        "type": "bar",
+        "x": 286,
+        "y": 150,
+        "w": 456,
+        "bind": "progress",
+        "size": 8
+       },
+       {
+        "type": "text",
+        "text": "1:21",
+        "x": 286,
+        "y": 166,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#B3A3B8"
+       },
+       {
+        "type": "text",
+        "text": "4:34",
+        "x": -26,
+        "y": 166,
+        "font": "regular",
+        "font_size": 13,
+        "color": "#B3A3B8",
+        "anchor": "top-right"
+       },
+       {
+        "type": "box",
+        "x": 390,
+        "y": 190,
+        "w": 56,
+        "h": 56,
+        "radius": 28,
+        "fill": "#FFFFFF",
+        "fill_opa": 10,
+        "color": "#FBF4EC",
+        "action": "skip",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "skip-back",
+          "size": 26,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 466,
+        "y": 180,
+        "w": 76,
+        "h": 76,
+        "radius": 38,
+        "fill": "#FFB86B",
+        "fill_to": "#FF8A5B",
+        "color": "#2B1B3D",
+        "shadow": "#FF8A5B",
+        "shadow_blur": 30,
+        "shadow_y": 8,
+        "shadow_opa": 45,
+        "bind": "playing",
+        "toggle": true,
+        "action": "play",
+        "down": {
+         "move": [
+          0,
+          2
+         ]
+        },
+        "children": [
+         {
+          "type": "icon",
+          "icon": "pause",
+          "size": 36,
+          "anchor": "center",
+          "when": "playing"
+         },
+         {
+          "type": "icon",
+          "icon": "play",
+          "size": 36,
+          "anchor": "center",
+          "unless": "playing"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 562,
+        "y": 190,
+        "w": 56,
+        "h": 56,
+        "radius": 28,
+        "fill": "#FFFFFF",
+        "fill_opa": 10,
+        "color": "#FBF4EC",
+        "action": "skip",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "skip-forward",
+          "size": 26,
+          "anchor": "center"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 366,
+      "w": 500,
+      "h": 82,
+      "radius": 26,
+      "fill": "#2A1E33",
+      "fill_opa": 80,
+      "children": [
+       {
+        "type": "icon",
+        "icon": "speaker-high",
+        "size": 26,
+        "anchor": "left",
+        "x": 22,
+        "color": "#FFB86B"
+       },
+       {
+        "type": "bar",
+        "anchor": "left",
+        "x": 66,
+        "w": 350,
+        "bind": "volume",
+        "action": "volume",
+        "size": 18
+       },
+       {
+        "type": "text",
+        "bind": "volume",
+        "unit": "%",
+        "anchor": "right",
+        "x": -22,
+        "font": "outfit",
+        "font_size": 22,
+        "color": "#FBF4EC"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 532,
+      "y": 366,
+      "w": 118,
+      "h": 82,
+      "radius": 26,
+      "fill": "#2A1E33",
+      "fill_opa": 80,
+      "color": "#B3A3B8",
+      "bind": "room_k",
+      "toggle": true,
+      "action": "room_k",
+      "on": {
+       "fill": "#FFB86B",
+       "color": "#2B1B3D",
+       "fill_opa": 100
+      },
+      "children": [
+       {
+        "type": "icon",
+        "icon": "television",
+        "size": 26,
+        "anchor": "top",
+        "y": 14
+       },
+       {
+        "type": "text",
+        "text": "Lounge",
+        "x": 0,
+        "y": -12,
+        "font": "semibold",
+        "font_size": 13,
+        "anchor": "bottom"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 658,
+      "y": 366,
+      "w": 118,
+      "h": 82,
+      "radius": 26,
+      "fill": "#2A1E33",
+      "fill_opa": 80,
+      "color": "#B3A3B8",
+      "bind": "room_b",
+      "toggle": true,
+      "action": "room_b",
+      "on": {
+       "fill": "#FFB86B",
+       "color": "#2B1B3D",
+       "fill_opa": 100
+      },
+      "children": [
+       {
+        "type": "icon",
+        "icon": "moon",
+        "size": 26,
+        "anchor": "top",
+        "y": 14
+       },
+       {
+        "type": "text",
+        "text": "Bedroom",
+        "x": 0,
+        "y": -12,
+        "font": "semibold",
+        "font_size": 13,
+        "anchor": "bottom"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "playing": true,
+  "track": "Evening Drive",
+  "artist": "Nova Coast · Low Sun",
+  "progress": 30,
+  "volume": 32,
+  "room_k": true,
+  "room_b": false
+ },
+ "actions": {
+  "play": {
+   "set": "playing"
+  },
+  "skip": {
+   "set": "x"
+  },
+  "back": {
+   "set": "x"
+  },
+  "volume": {
+   "set": "volume"
+  },
+  "room_k": {
+   "set": "room_k"
+  },
+  "room_b": {
+   "set": "room_b"
+  }
+ }
+}

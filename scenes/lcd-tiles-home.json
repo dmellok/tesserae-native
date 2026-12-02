@@ -1,0 +1,1086 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "light",
+ "palette": {
+  "accent": "#2F7CF6",
+  "text": "#1C1D22",
+  "muted": "#7B7F8C",
+  "line": "#E6E3DC",
+  "page": "#F2F0EB",
+  "card": "#FFFFFF",
+  "card_down": "#F2F0EB",
+  "on_accent": "#FFFFFF"
+ },
+ "pages": [
+  {
+   "id": "home",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#F2F0EB",
+    "children": [
+     {
+      "type": "box",
+      "x": 16,
+      "y": 12,
+      "w": 40,
+      "h": 40,
+      "radius": 13,
+      "fill": "#1C1D22",
+      "color": "#FFFFFF",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "house",
+        "size": 22,
+        "anchor": "center"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "Kitchen",
+      "x": 68,
+      "y": 14,
+      "font": "outfit",
+      "font_size": 28,
+      "color": "#1C1D22"
+     },
+     {
+      "type": "box",
+      "x": -16,
+      "y": 14,
+      "w": 250,
+      "h": 36,
+      "anchor": "top-right",
+      "radius": 18,
+      "fill": "#FFFFFF",
+      "children": [
+       {
+        "type": "icon",
+        "icon": "thermometer-simple",
+        "size": 18,
+        "anchor": "left",
+        "x": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "text": "16.8°",
+        "x": 36,
+        "y": 0,
+        "font": "semibold",
+        "font_size": 15,
+        "color": "#1C1D22",
+        "anchor": "left"
+       },
+       {
+        "type": "icon",
+        "icon": "house",
+        "size": 18,
+        "anchor": "left",
+        "x": 96,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "text": "2 home",
+        "x": 118,
+        "y": 0,
+        "font": "semibold",
+        "font_size": 15,
+        "color": "#1C1D22",
+        "anchor": "left"
+       },
+       {
+        "type": "text",
+        "text": "10:08",
+        "x": -16,
+        "y": 0,
+        "font": "outfit",
+        "font_size": 16,
+        "color": "#1C1D22",
+        "anchor": "right"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 66,
+      "w": 480,
+      "h": 108,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "box",
+        "x": 16,
+        "y": 0,
+        "w": 60,
+        "h": 60,
+        "anchor": "left",
+        "radius": 20,
+        "fill": "#DCE9FF",
+        "color": "#2F7CF6",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "cloud-sun",
+          "size": 34,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "18°",
+        "x": 90,
+        "y": 20,
+        "font": "outfit",
+        "font_size": 44,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "text",
+        "text": "Partly cloudy",
+        "x": 92,
+        "y": 70,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "box",
+        "x": 196,
+        "y": 14,
+        "w": 60,
+        "h": 80,
+        "radius": 16,
+        "fill": "#FFF0C2",
+        "children": [
+         {
+          "type": "text",
+          "text": "Tu",
+          "x": 0,
+          "y": 8,
+          "font": "semibold",
+          "font_size": 12,
+          "color": "#7B7F8C",
+          "anchor": "top"
+         },
+         {
+          "type": "icon",
+          "icon": "cloud-sun",
+          "size": 22,
+          "anchor": "center",
+          "y": -2,
+          "color": "#5E8BD8"
+         },
+         {
+          "type": "text",
+          "text": "19°",
+          "x": -12,
+          "y": -8,
+          "font": "semibold",
+          "font_size": 13,
+          "color": "#1C1D22",
+          "anchor": "bottom"
+         },
+         {
+          "type": "text",
+          "text": "11°",
+          "x": 14,
+          "y": -8,
+          "font": "regular",
+          "font_size": 13,
+          "color": "#7B7F8C",
+          "anchor": "bottom"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 264,
+        "y": 14,
+        "w": 60,
+        "h": 80,
+        "radius": 16,
+        "fill": "#F6F4EF",
+        "children": [
+         {
+          "type": "text",
+          "text": "We",
+          "x": 0,
+          "y": 8,
+          "font": "semibold",
+          "font_size": 12,
+          "color": "#7B7F8C",
+          "anchor": "top"
+         },
+         {
+          "type": "icon",
+          "icon": "sun",
+          "size": 22,
+          "anchor": "center",
+          "y": -2,
+          "color": "#F2A900"
+         },
+         {
+          "type": "text",
+          "text": "22°",
+          "x": -12,
+          "y": -8,
+          "font": "semibold",
+          "font_size": 13,
+          "color": "#1C1D22",
+          "anchor": "bottom"
+         },
+         {
+          "type": "text",
+          "text": "12°",
+          "x": 14,
+          "y": -8,
+          "font": "regular",
+          "font_size": 13,
+          "color": "#7B7F8C",
+          "anchor": "bottom"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 332,
+        "y": 14,
+        "w": 60,
+        "h": 80,
+        "radius": 16,
+        "fill": "#F6F4EF",
+        "children": [
+         {
+          "type": "text",
+          "text": "Th",
+          "x": 0,
+          "y": 8,
+          "font": "semibold",
+          "font_size": 12,
+          "color": "#7B7F8C",
+          "anchor": "top"
+         },
+         {
+          "type": "icon",
+          "icon": "cloud-rain",
+          "size": 22,
+          "anchor": "center",
+          "y": -2,
+          "color": "#5E8BD8"
+         },
+         {
+          "type": "text",
+          "text": "16°",
+          "x": -12,
+          "y": -8,
+          "font": "semibold",
+          "font_size": 13,
+          "color": "#1C1D22",
+          "anchor": "bottom"
+         },
+         {
+          "type": "text",
+          "text": "10°",
+          "x": 14,
+          "y": -8,
+          "font": "regular",
+          "font_size": 13,
+          "color": "#7B7F8C",
+          "anchor": "bottom"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 400,
+        "y": 14,
+        "w": 60,
+        "h": 80,
+        "radius": 16,
+        "fill": "#F6F4EF",
+        "children": [
+         {
+          "type": "text",
+          "text": "Fr",
+          "x": 0,
+          "y": 8,
+          "font": "semibold",
+          "font_size": 12,
+          "color": "#7B7F8C",
+          "anchor": "top"
+         },
+         {
+          "type": "icon",
+          "icon": "cloud",
+          "size": 22,
+          "anchor": "center",
+          "y": -2,
+          "color": "#5E8BD8"
+         },
+         {
+          "type": "text",
+          "text": "17°",
+          "x": -12,
+          "y": -8,
+          "font": "semibold",
+          "font_size": 13,
+          "color": "#1C1D22",
+          "anchor": "bottom"
+         },
+         {
+          "type": "text",
+          "text": "9°",
+          "x": 14,
+          "y": -8,
+          "font": "regular",
+          "font_size": 13,
+          "color": "#7B7F8C",
+          "anchor": "bottom"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 512,
+      "y": 66,
+      "w": 272,
+      "h": 108,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "text",
+        "text": "10:08",
+        "x": 20,
+        "y": 12,
+        "font": "outfit",
+        "font_size": 52,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "text",
+        "text": "Tuesday 15 September",
+        "x": 22,
+        "y": 74,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "arc",
+        "anchor": "right",
+        "x": -18,
+        "w": 62,
+        "h": 62,
+        "start": 270,
+        "end": 269,
+        "width": 6,
+        "color": "#2F7CF6",
+        "track": "#E6E3DC",
+        "bind": "day",
+        "min": 0,
+        "max": 100,
+        "rounded": true
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 190,
+      "w": 246,
+      "h": 86,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "bind": "lamp",
+      "toggle": true,
+      "action": "lamp",
+      "on": {
+       "fill": "#FFF0C2",
+       "border": "#F2A900",
+       "border_width": 2
+      },
+      "down": {
+       "move": [
+        0,
+        2
+       ]
+      },
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 0,
+        "w": 46,
+        "h": 46,
+        "anchor": "left",
+        "radius": 15,
+        "fill": "#F2A900",
+        "color": "#FFFFFF",
+        "when": "lamp",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "lightbulb-filament",
+          "size": 24,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 14,
+        "y": 0,
+        "w": 46,
+        "h": 46,
+        "anchor": "left",
+        "radius": 15,
+        "fill": "#FFF0C2",
+        "color": "#F2A900",
+        "unless": "lamp",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "lightbulb-filament",
+          "size": 24,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Kitchen lamp",
+        "x": 74,
+        "y": 20,
+        "font": "semibold",
+        "font_size": 17,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "text",
+        "text": "On · 90%",
+        "x": 74,
+        "y": 45,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C",
+        "when": "lamp"
+       },
+       {
+        "type": "text",
+        "text": "Off",
+        "x": 74,
+        "y": 45,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C",
+        "unless": "lamp"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 277,
+      "y": 190,
+      "w": 246,
+      "h": 86,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "bind": "coffee",
+      "toggle": true,
+      "action": "coffee",
+      "on": {
+       "fill": "#FFE2D2",
+       "border": "#FF6A2B",
+       "border_width": 2
+      },
+      "down": {
+       "move": [
+        0,
+        2
+       ]
+      },
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 0,
+        "w": 46,
+        "h": 46,
+        "anchor": "left",
+        "radius": 15,
+        "fill": "#FF6A2B",
+        "color": "#FFFFFF",
+        "when": "coffee",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "fire",
+          "size": 24,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": 14,
+        "y": 0,
+        "w": 46,
+        "h": 46,
+        "anchor": "left",
+        "radius": 15,
+        "fill": "#FFE2D2",
+        "color": "#FF6A2B",
+        "unless": "coffee",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "fire",
+          "size": 24,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Coffee machine",
+        "x": 74,
+        "y": 20,
+        "font": "semibold",
+        "font_size": 17,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "text",
+        "text": "Brewing",
+        "x": 74,
+        "y": 45,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C",
+        "when": "coffee"
+       },
+       {
+        "type": "text",
+        "text": "Off",
+        "x": 74,
+        "y": 45,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C",
+        "unless": "coffee"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 538,
+      "y": 190,
+      "w": 246,
+      "h": 86,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 0,
+        "w": 46,
+        "h": 46,
+        "anchor": "left",
+        "radius": 15,
+        "fill": "#E0E5FF",
+        "color": "#3D5AFE",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "lightning",
+          "size": 24,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Power",
+        "x": 74,
+        "y": 14,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "text",
+        "bind": "power",
+        "x": 74,
+        "y": 32,
+        "font": "outfit",
+        "font_size": 28,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "text",
+        "text": "W",
+        "x": 146,
+        "y": 42,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "graph",
+        "x": 172,
+        "y": 22,
+        "w": 60,
+        "h": 42,
+        "history": "power_h"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 290,
+      "w": 380,
+      "h": 86,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 0,
+        "w": 46,
+        "h": 46,
+        "anchor": "left",
+        "radius": 15,
+        "fill": "#FF6A2B",
+        "color": "#FFFFFF",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "thermometer-hot",
+          "size": 24,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Heating",
+        "x": 74,
+        "y": 20,
+        "font": "semibold",
+        "font_size": 17,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "text",
+        "text": "Now 20.5° · to 21.5°",
+        "x": 74,
+        "y": 45,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "box",
+        "x": -70,
+        "y": 0,
+        "w": 46,
+        "h": 46,
+        "anchor": "right",
+        "radius": 23,
+        "fill": "#FF6A2B",
+        "color": "#FFFFFF",
+        "action": "heat",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "fire",
+          "size": 24,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": -14,
+        "y": 0,
+        "w": 46,
+        "h": 46,
+        "anchor": "right",
+        "radius": 23,
+        "fill": "#F2F0EB",
+        "color": "#1C1D22",
+        "action": "heat",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "snowflake",
+          "size": 24,
+          "anchor": "center"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 412,
+      "y": 290,
+      "w": 372,
+      "h": 86,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "box",
+        "x": 14,
+        "y": 0,
+        "w": 46,
+        "h": 46,
+        "anchor": "left",
+        "radius": 15,
+        "fill": "#10B3AC",
+        "color": "#FFFFFF",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "fan",
+          "size": 24,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Ceiling fan",
+        "x": 74,
+        "y": 20,
+        "font": "semibold",
+        "font_size": 17,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "text",
+        "text": "On · 60%",
+        "x": 74,
+        "y": 45,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C"
+       },
+       {
+        "type": "box",
+        "x": 196,
+        "y": 28,
+        "w": 160,
+        "h": 30,
+        "radius": 15,
+        "fill": "#D3F2F0",
+        "clip": true,
+        "children": [
+         {
+          "type": "box",
+          "x": 0,
+          "y": 0,
+          "w": 96,
+          "h": 30,
+          "radius": 15,
+          "fill": "#10B3AC",
+          "children": [
+           {
+            "type": "box",
+            "x": -9,
+            "y": 0,
+            "w": 4,
+            "h": 16,
+            "anchor": "right",
+            "radius": 2,
+            "fill": "#FFFFFF"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 390,
+      "w": 768,
+      "h": 58,
+      "radius": 22,
+      "fill": "#FFFFFF",
+      "shadow": "#8C8572",
+      "shadow_blur": 22,
+      "shadow_y": 6,
+      "shadow_opa": 14,
+      "children": [
+       {
+        "type": "box",
+        "x": 8,
+        "y": 0,
+        "w": 42,
+        "h": 42,
+        "anchor": "left",
+        "radius": 14,
+        "fill": "#DCE9FF",
+        "color": "#2F7CF6",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "music-notes",
+          "size": 22,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "bind": "track",
+        "x": 64,
+        "y": 0,
+        "anchor": "left",
+        "font": "semibold",
+        "font_size": 17,
+        "color": "#1C1D22"
+       },
+       {
+        "type": "text",
+        "text": "So What · Miles Davis",
+        "x": 200,
+        "y": 0,
+        "font": "regular",
+        "font_size": 14,
+        "color": "#7B7F8C",
+        "anchor": "left"
+       },
+       {
+        "type": "box",
+        "x": 420,
+        "y": 14,
+        "w": 170,
+        "h": 30,
+        "radius": 15,
+        "fill": "#DCE9FF",
+        "clip": true,
+        "children": [
+         {
+          "type": "box",
+          "x": 0,
+          "y": 0,
+          "w": 54,
+          "h": 30,
+          "radius": 15,
+          "fill": "#2F7CF6",
+          "children": [
+           {
+            "type": "box",
+            "x": -9,
+            "y": 0,
+            "w": 4,
+            "h": 16,
+            "anchor": "right",
+            "radius": 2,
+            "fill": "#FFFFFF"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": -8,
+        "y": 0,
+        "w": 42,
+        "h": 42,
+        "anchor": "right",
+        "radius": 21,
+        "fill": "#F2F0EB",
+        "color": "#1C1D22",
+        "action": "play",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "skip-forward",
+          "size": 20,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": -58,
+        "y": 0,
+        "w": 42,
+        "h": 42,
+        "anchor": "right",
+        "radius": 21,
+        "fill": "#1C1D22",
+        "color": "#FFFFFF",
+        "action": "play",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "pause",
+          "size": 20,
+          "anchor": "center"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": -108,
+        "y": 0,
+        "w": 42,
+        "h": 42,
+        "anchor": "right",
+        "radius": 21,
+        "fill": "#F2F0EB",
+        "color": "#1C1D22",
+        "action": "play",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "skip-back",
+          "size": 20,
+          "anchor": "center"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 0,
+      "y": -12,
+      "w": 90,
+      "h": 10,
+      "anchor": "bottom",
+      "children": [
+       {
+        "type": "box",
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 8,
+        "radius": 4,
+        "fill": "#C9C5BB"
+       },
+       {
+        "type": "box",
+        "x": 16,
+        "y": 0,
+        "w": 22,
+        "h": 8,
+        "radius": 4,
+        "fill": "#1C1D22"
+       },
+       {
+        "type": "box",
+        "x": 46,
+        "y": 0,
+        "w": 8,
+        "h": 8,
+        "radius": 4,
+        "fill": "#C9C5BB"
+       },
+       {
+        "type": "box",
+        "x": 62,
+        "y": 0,
+        "w": 8,
+        "h": 8,
+        "radius": 4,
+        "fill": "#C9C5BB"
+       },
+       {
+        "type": "box",
+        "x": 78,
+        "y": 0,
+        "w": 8,
+        "h": 8,
+        "radius": 4,
+        "fill": "#C9C5BB"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "lamp": true,
+  "coffee": true,
+  "power": 1249,
+  "power_h": [
+   600,
+   640,
+   580,
+   900,
+   1400,
+   1180,
+   1249
+  ],
+  "track": "Radio",
+  "day": 42
+ },
+ "actions": {
+  "lamp": {
+   "set": "lamp"
+  },
+  "coffee": {
+   "set": "coffee"
+  },
+  "heat": {
+   "set": "mode"
+  },
+  "play": {
+   "set": "playing"
+  }
+ }
+}

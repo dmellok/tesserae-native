@@ -1,0 +1,514 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "theme": "light",
+ "palette": {
+  "accent": "#111111",
+  "text": "#111111",
+  "muted": "#6B675C",
+  "line": "#D8D4C6",
+  "page": "#F1EEE4",
+  "card": "#F1EEE4"
+ },
+ "pages": [
+  {
+   "id": "print",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#F1EEE4",
+    "children": [
+     {
+      "type": "box",
+      "x": 32,
+      "y": 28,
+      "w": 736,
+      "h": 6,
+      "fill": "#111111"
+     },
+     {
+      "type": "text",
+      "text": "HOME",
+      "x": 32,
+      "y": 44,
+      "font": "semibold",
+      "font_size": 15,
+      "color": "#111111",
+      "letter_space": 5
+     },
+     {
+      "type": "text",
+      "text": "WED 02.12",
+      "x": -32,
+      "y": 44,
+      "font": "semibold",
+      "font_size": 15,
+      "color": "#111111",
+      "anchor": "top-right",
+      "letter_space": 3
+     },
+     {
+      "type": "text",
+      "text": "Inside",
+      "x": 34,
+      "y": 84,
+      "font": "semibold",
+      "font_size": 22,
+      "color": "#E3002B"
+     },
+     {
+      "type": "text",
+      "bind": "inside",
+      "precision": 1,
+      "x": 24,
+      "y": 96,
+      "font": "display",
+      "font_size": 176,
+      "color": "#111111"
+     },
+     {
+      "type": "text",
+      "text": "°C",
+      "x": 356,
+      "y": 128,
+      "font": "display",
+      "font_size": 34,
+      "color": "#111111"
+     },
+     {
+      "type": "graph",
+      "x": 34,
+      "y": 296,
+      "w": 366,
+      "h": 70,
+      "history": "temp_h",
+      "range": true,
+      "unit": "°"
+     },
+     {
+      "type": "box",
+      "x": 440,
+      "y": 96,
+      "w": 328,
+      "h": 64,
+      "bind": "living",
+      "toggle": true,
+      "action": "living",
+      "color": "#111111",
+      "down": {
+       "fill": "#E4E0D2"
+      },
+      "children": [
+       {
+        "type": "box",
+        "x": 0,
+        "y": 0,
+        "w": 328,
+        "h": 2,
+        "fill": "#111111"
+       },
+       {
+        "type": "text",
+        "text": "01",
+        "x": 0,
+        "y": 20,
+        "font": "semibold",
+        "font_size": 13,
+        "color": "#E3002B",
+        "letter_space": 2
+       },
+       {
+        "type": "text",
+        "text": "Living room",
+        "x": 44,
+        "y": 13,
+        "font": "semibold",
+        "font_size": 26
+       },
+       {
+        "type": "box",
+        "x": -2,
+        "y": 0,
+        "w": 30,
+        "h": 30,
+        "anchor": "right",
+        "radius": "full",
+        "fill": "#E3002B",
+        "when": "living"
+       },
+       {
+        "type": "box",
+        "x": -2,
+        "y": 0,
+        "w": 30,
+        "h": 30,
+        "anchor": "right",
+        "radius": "full",
+        "border": "#111111",
+        "border_width": 3,
+        "unless": "living"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 440,
+      "y": 160,
+      "w": 328,
+      "h": 64,
+      "bind": "kitchen",
+      "toggle": true,
+      "action": "kitchen",
+      "color": "#111111",
+      "down": {
+       "fill": "#E4E0D2"
+      },
+      "children": [
+       {
+        "type": "box",
+        "x": 0,
+        "y": 0,
+        "w": 328,
+        "h": 2,
+        "fill": "#111111"
+       },
+       {
+        "type": "text",
+        "text": "02",
+        "x": 0,
+        "y": 20,
+        "font": "semibold",
+        "font_size": 13,
+        "color": "#E3002B",
+        "letter_space": 2
+       },
+       {
+        "type": "text",
+        "text": "Kitchen",
+        "x": 44,
+        "y": 13,
+        "font": "semibold",
+        "font_size": 26
+       },
+       {
+        "type": "box",
+        "x": -2,
+        "y": 0,
+        "w": 30,
+        "h": 30,
+        "anchor": "right",
+        "radius": "full",
+        "fill": "#E3002B",
+        "when": "kitchen"
+       },
+       {
+        "type": "box",
+        "x": -2,
+        "y": 0,
+        "w": 30,
+        "h": 30,
+        "anchor": "right",
+        "radius": "full",
+        "border": "#111111",
+        "border_width": 3,
+        "unless": "kitchen"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 440,
+      "y": 224,
+      "w": 328,
+      "h": 64,
+      "bind": "bedroom",
+      "toggle": true,
+      "action": "bedroom",
+      "color": "#111111",
+      "down": {
+       "fill": "#E4E0D2"
+      },
+      "children": [
+       {
+        "type": "box",
+        "x": 0,
+        "y": 0,
+        "w": 328,
+        "h": 2,
+        "fill": "#111111"
+       },
+       {
+        "type": "text",
+        "text": "03",
+        "x": 0,
+        "y": 20,
+        "font": "semibold",
+        "font_size": 13,
+        "color": "#E3002B",
+        "letter_space": 2
+       },
+       {
+        "type": "text",
+        "text": "Bedroom",
+        "x": 44,
+        "y": 13,
+        "font": "semibold",
+        "font_size": 26
+       },
+       {
+        "type": "box",
+        "x": -2,
+        "y": 0,
+        "w": 30,
+        "h": 30,
+        "anchor": "right",
+        "radius": "full",
+        "fill": "#E3002B",
+        "when": "bedroom"
+       },
+       {
+        "type": "box",
+        "x": -2,
+        "y": 0,
+        "w": 30,
+        "h": 30,
+        "anchor": "right",
+        "radius": "full",
+        "border": "#111111",
+        "border_width": 3,
+        "unless": "bedroom"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 440,
+      "y": 288,
+      "w": 328,
+      "h": 64,
+      "bind": "porch",
+      "toggle": true,
+      "action": "porch",
+      "color": "#111111",
+      "down": {
+       "fill": "#E4E0D2"
+      },
+      "children": [
+       {
+        "type": "box",
+        "x": 0,
+        "y": 0,
+        "w": 328,
+        "h": 2,
+        "fill": "#111111"
+       },
+       {
+        "type": "text",
+        "text": "04",
+        "x": 0,
+        "y": 20,
+        "font": "semibold",
+        "font_size": 13,
+        "color": "#E3002B",
+        "letter_space": 2
+       },
+       {
+        "type": "text",
+        "text": "Porch",
+        "x": 44,
+        "y": 13,
+        "font": "semibold",
+        "font_size": 26
+       },
+       {
+        "type": "box",
+        "x": -2,
+        "y": 0,
+        "w": 30,
+        "h": 30,
+        "anchor": "right",
+        "radius": "full",
+        "fill": "#E3002B",
+        "when": "porch"
+       },
+       {
+        "type": "box",
+        "x": -2,
+        "y": 0,
+        "w": 30,
+        "h": 30,
+        "anchor": "right",
+        "radius": "full",
+        "border": "#111111",
+        "border_width": 3,
+        "unless": "porch"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 440,
+      "y": 352,
+      "w": 328,
+      "h": 2,
+      "fill": "#111111"
+     },
+     {
+      "type": "box",
+      "x": 0,
+      "y": 384,
+      "w": "100%",
+      "h": 96,
+      "fill": "#111111",
+      "color": "#F1EEE4",
+      "children": [
+       {
+        "type": "text",
+        "text": "NOW PLAYING",
+        "x": 34,
+        "y": 18,
+        "font": "semibold",
+        "font_size": 12,
+        "color": "#E3002B",
+        "letter_space": 3
+       },
+       {
+        "type": "text",
+        "bind": "track",
+        "x": 34,
+        "y": 38,
+        "font": "semibold",
+        "font_size": 30
+       },
+       {
+        "type": "text",
+        "bind": "artist",
+        "x": 240,
+        "y": 50,
+        "font": "regular",
+        "font_size": 17,
+        "color": "#B8B4A6"
+       },
+       {
+        "type": "box",
+        "x": -34,
+        "y": 0,
+        "w": 60,
+        "h": 60,
+        "anchor": "right",
+        "radius": "full",
+        "fill": "#E3002B",
+        "color": "#FFFFFF",
+        "bind": "playing",
+        "toggle": true,
+        "action": "play",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "pause",
+          "size": 30,
+          "anchor": "center",
+          "when": "playing"
+         },
+         {
+          "type": "icon",
+          "icon": "play",
+          "size": 30,
+          "anchor": "center",
+          "unless": "playing"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": -108,
+        "y": 0,
+        "w": 48,
+        "h": 48,
+        "anchor": "right",
+        "radius": "full",
+        "border": "#F1EEE4",
+        "border_width": 2,
+        "action": "skip",
+        "children": [
+         {
+          "type": "icon",
+          "icon": "skip-forward",
+          "size": 24,
+          "anchor": "center"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "playing": true,
+  "track": "Weightless",
+  "artist": "Marconi Union",
+  "inside": 21.4,
+  "humidity": 46,
+  "power": 412,
+  "target": 21.5,
+  "outside": 12,
+  "temp_h": [
+   19,
+   19.4,
+   20,
+   20.6,
+   21,
+   21.3,
+   21.6,
+   21.4,
+   21.1,
+   21.4
+  ],
+  "power_h": [
+   220,
+   180,
+   160,
+   240,
+   520,
+   430,
+   380,
+   610,
+   412,
+   390,
+   440,
+   412
+  ],
+  "living": true,
+  "kitchen": false,
+  "bedroom": false,
+  "porch": true
+ },
+ "actions": {
+  "play": {
+   "set": "playing"
+  },
+  "skip": {
+   "set": "skip"
+  },
+  "target": {
+   "set": "target"
+  },
+  "living": {
+   "set": "living"
+  },
+  "kitchen": {
+   "set": "kitchen"
+  },
+  "bedroom": {
+   "set": "bedroom"
+  },
+  "porch": {
+   "set": "porch"
+  }
+ }
+}
