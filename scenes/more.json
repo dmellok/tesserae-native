@@ -1,0 +1,131 @@
+{
+ "scene": 0,
+ "theme": "dark",
+ "pages": [
+  {
+   "id": "more",
+   "root": {
+    "type": "grid",
+    "cols": 4,
+    "rows": 2,
+    "children": [
+     {
+      "type": "weather",
+      "at": [
+       0,
+       0
+      ],
+      "span": [
+       2,
+       1
+      ],
+      "label": "Outside",
+      "icon": "sun-horizon",
+      "bind": "out_temp",
+      "unit": "°C",
+      "condition": "out_cond",
+      "forecast": "out_days"
+     },
+     {
+      "type": "climate",
+      "at": [
+       2,
+       0
+      ],
+      "label": "Heating",
+      "icon": "fire",
+      "bind": "room_temp",
+      "unit": "°C",
+      "target": "setpoint",
+      "action": "heat.set"
+     },
+     {
+      "type": "slider",
+      "at": [
+       3,
+       0
+      ],
+      "label": "Lamp",
+      "icon": "lightbulb",
+      "bind": "brightness",
+      "unit": "%",
+      "action": "lamp.level"
+     },
+     {
+      "type": "media",
+      "at": [
+       0,
+       1
+      ],
+      "span": [
+       2,
+       1
+      ],
+      "label": "Kitchen",
+      "icon": "music-notes",
+      "bind": "playing",
+      "title": "track",
+      "artist": "artist",
+      "action": "media.toggle",
+      "action_next": "media.next",
+      "action_previous": "media.prev"
+     },
+     {
+      "type": "value",
+      "at": [
+       2,
+       1
+      ],
+      "label": "Power",
+      "icon": "lightning",
+      "bind": "power",
+      "unit": "W"
+     },
+     {
+      "type": "button",
+      "at": [
+       3,
+       1
+      ],
+      "label": "Goodnight",
+      "icon": "moon",
+      "action": "scene.night"
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "out_temp": 7.5,
+  "out_cond": "partlycloudy",
+  "out_days": [
+   {
+    "day": "Thu",
+    "condition": "rainy",
+    "high": 8
+   },
+   {
+    "day": "Fri",
+    "condition": "cloudy",
+    "high": 9
+   },
+   {
+    "day": "Sat",
+    "condition": "sunny",
+    "high": 11
+   },
+   {
+    "day": "Sun",
+    "condition": "snowy",
+    "high": 2
+   }
+  ],
+  "room_temp": 20.6,
+  "setpoint": 21.5,
+  "brightness": 65,
+  "playing": "playing",
+  "track": "Weightless",
+  "artist": "Marconi Union",
+  "power": 412
+ }
+}

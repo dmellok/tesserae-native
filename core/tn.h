@@ -51,6 +51,18 @@ int tn_page_count(const tn_t *tn);
 int tn_page(const tn_t *tn);
 void tn_show_page(tn_t *tn, int index, bool animate);
 
+/* ---- for an editor ---------------------------------------------------------
+ * Where the nodes of the page on the glass are, in glass pixels, so an editor
+ * can draw its handles over the renderer's own picture. */
+
+/* The page's root node: out = {x, y, width, height}. False without a page. */
+bool tn_root_rect(tn_t *tn, int32_t out[4]);
+/* Child `index` (from 0) of the root node's "children". False if it is not on
+ * the glass (a type this build does not know, or a grid with no room for it). */
+bool tn_child_rect(tn_t *tn, int index, int32_t out[4]);
+/* Design pixels to glass pixels, in percent. */
+int32_t tn_scale_pct(const tn_t *tn);
+
 /* ---- ink (tn_ink.c; free of LVGL) ---------------------------------------
  * A paper glass renders in 8-bit luma and prints in inks. Level 0 is black,
  * the highest level white. */

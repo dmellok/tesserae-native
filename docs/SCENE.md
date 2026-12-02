@@ -28,7 +28,7 @@ Every node has a `type`. A type the renderer does not know is left out, so an ol
 
 | Type | Keys | Meaning |
 |---|---|---|
-| `grid` | `cols`, `rows`, `gap`, `children` | Equal cells. A child may carry `span: [cols, rows]` and takes the first free cells it fits. |
+| `grid` | `cols`, `rows`, `gap`, `children` | Equal cells. A child may carry `span: [cols, rows]`, and `at: [col, row]` to name its cells; without `at` it takes the first free cells it fits. |
 | `row`, `col` | `gap`, `children` | Children side by side, or stacked. A child may carry `grow`. |
 | `card` | `label`, `icon`, `children` | A plain card around other nodes. |
 
@@ -44,6 +44,10 @@ Every node has a `type`. A type the renderer does not know is left out, so an ol
 | `chart` | `label`, `icon`, `bind`, `unit`, `history` | A line of history filling the card, with the latest value. |
 | `text` | `text` or `bind`, `style`, `muted` | A line of text. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. |
 | `button` | `label`, `icon`, `action` or `page` | Sends `action`, or shows page number `page`. |
+| `slider` | `label`, `icon`, `bind`, `unit`, `min`, `max`, `step`, `action` | A level and a bar to drag. Sends `action` with the new number where the finger lifts. |
+| `climate` | `label`, `icon`, `bind`, `target`, `unit`, `step`, `min`, `max`, `action` | The temperature now, and a setpoint with a key either side. Sends `action` with the new setpoint. |
+| `media` | `label`, `icon`, `bind`, `title`, `artist`, `action`, `action_next`, `action_previous` | What is playing, and three keys. `bind` is the state (`"playing"` or true). |
+| `weather` | `label`, `icon`, `bind`, `unit`, `condition`, `forecast` | Temperature, the condition as Home Assistant words it, and up to four days of `{day, condition, high}`. |
 
 `icon` is a Phosphor icon name from the embedded set (`assets/fonts/build_icons.py`).
 

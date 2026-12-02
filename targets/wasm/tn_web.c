@@ -151,6 +151,19 @@ int tnw_step(int ms)
 
 const uint8_t *tnw_pixels(void) { return rgba; }
 
+/* For the editor: {x, y, width, height} of the page's root node (index -1) or
+ * of one of its children, or NULL when it is not on the glass. */
+const int32_t *tnw_rect(int index)
+{
+    static int32_t out[4];
+    if (!tn) return NULL;
+    bool ok = index < 0 ? tn_root_rect(tn, out) : tn_child_rect(tn, index, out);
+    return ok ? out : NULL;
+}
+
+int tnw_scale_pct(void) { return tn ? tn_scale_pct(tn) : 100; }
+int tnw_glass(void) { return (int)glass; }
+
 /* The oldest action not yet taken, as "id\nvalue", or NULL. */
 const char *tnw_take_action(void)
 {

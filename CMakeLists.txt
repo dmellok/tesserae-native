@@ -24,8 +24,8 @@ if(EMSCRIPTEN)
   set_target_properties(tn_web PROPERTIES OUTPUT_NAME tn)
   target_link_options(tn_web PRIVATE
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createTn -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web,worker,node
-    "-sEXPORTED_FUNCTIONS=['_malloc','_free','_tnw_create','_tnw_load','_tnw_set','_tnw_step','_tnw_pixels','_tnw_pointer','_tnw_error','_tnw_page','_tnw_page_count','_tnw_show_page','_tnw_take_action','_tnw_set_time']"
-    "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','HEAPU8','UTF8ToString','stringToNewUTF8']")
+    "-sEXPORTED_FUNCTIONS=['_malloc','_free','_tnw_create','_tnw_load','_tnw_set','_tnw_step','_tnw_pixels','_tnw_pointer','_tnw_error','_tnw_page','_tnw_page_count','_tnw_show_page','_tnw_take_action','_tnw_set_time','_tnw_rect','_tnw_scale_pct','_tnw_glass']"
+    "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','HEAPU8','HEAP32','UTF8ToString','stringToNewUTF8']")
 else()
   add_executable(tn-render targets/host/tn_render.c)
   target_link_libraries(tn-render PRIVATE tn)

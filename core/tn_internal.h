@@ -70,6 +70,7 @@ struct tn {
     cJSON *data;         /* key -> current value */
     int page;
     bool shown;          /* a page has been put on the glass */
+    lv_obj_t *root;      /* the page's root node, or NULL */
 
     tn_binding_t *bindings;
     int binding_count, binding_cap;

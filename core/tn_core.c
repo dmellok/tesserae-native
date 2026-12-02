@@ -223,6 +223,7 @@ void tn_show_page(tn_t *tn, int index, bool animate)
         lv_obj_set_width(root, lv_pct(100));
         lv_obj_set_flex_grow(root, 1);
     }
+    tn->root = root;
 
     if (count > 1) { /* one dot a page */
         lv_obj_t *dots = lv_obj_create(screen);
@@ -255,6 +256,43 @@ void tn_show_page(tn_t *tn, int index, bool animate)
     tn_clock_tick(tn);
 }
 
+/* ---- for an editor ------------------------------------------------------- */
+
+static void rect_of(lv_obj_t *obj, int32_t out[4])
+{
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    out[0] = a.x1;
+    out[1] = a.y1;
+    out[2] = a.x2 - a.x1 + 1;
+    out[3] = a.y2 - a.y1 + 1;
+}
+
+bool tn_root_rect(tn_t *tn, int32_t out[4])
+{
+    if (!tn->root) return false;
+    lv_obj_update_layout(tn->root);
+    rect_of(tn->root, out);
+    return true;
+}
+
+bool tn_child_rect(tn_t *tn, int index, int32_t out[4])
+{
+    if (!tn->root) return false;
+    lv_obj_update_layout(tn->root);
+    uint32_t n = lv_obj_get_child_count(tn->root);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *child = lv_obj_get_child(tn->root, (int32_t)i);
+        if ((intptr_t)lv_obj_get_user_data(child) == index + 1) {
+            rect_of(child, out);
+            return true;
+        }
+    }
+    return false;
+}
+
+int32_t tn_scale_pct(const tn_t *tn) { return tn->scale_pct; }
+
 /* ---- scene --------------------------------------------------------------- */
 
 static void clock_timer(lv_timer_t *t) { tn_clock_tick(lv_timer_get_user_data(t)); }
@@ -277,6 +315,7 @@ void tn_destroy(tn_t *tn)
 {
     if (!tn) return;
     lv_timer_delete(tn->clock_timer);
+    tn->root = NULL;
     lv_obj_t *blank = lv_obj_create(NULL);
     lv_obj_t *old = lv_display_get_screen_active(tn->display);
     lv_screen_load(blank);

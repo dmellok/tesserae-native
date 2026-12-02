@@ -712,6 +712,395 @@ static lv_obj_t *build_button(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     return c;
 }
 
+/* ---- a round key ---------------------------------------------------------- */
+
+typedef struct { tn_t *tn; char action[48]; } tap_t;
+
+static void tap_send(lv_event_t *e)
+{
+    tap_t *t = lv_event_get_user_data(e);
+    tn_emit(t->tn, t->action, "null");
+}
+
+static void tap_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+/* A round key with an icon. With an action it sends it; without, the caller
+ * hangs its own handler on it. */
+static lv_obj_t *round_key(tn_t *tn, lv_obj_t *parent, const char *icon_name, int32_t design_px, const char *action)
+{
+    const tn_theme_t *t = &tn->theme;
+    lv_obj_t *k = box(parent);
+    int32_t side = tn_px(tn, design_px);
+    lv_obj_set_size(k, side, side);
+    lv_obj_add_flag(k, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(k, tn_px(tn, 8));
+    lv_obj_set_style_radius(k, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(k, LV_OPA_COVER, 0);
+    if (t->ink) {
+        lv_obj_set_style_bg_color(k, t->card, 0);
+        lv_obj_set_style_border_width(k, tn_px(tn, 2), 0);
+        lv_obj_set_style_border_color(k, t->text, 0);
+        lv_obj_set_style_text_color(k, t->text, 0);
+        lv_obj_set_style_bg_color(k, t->text, LV_STATE_PRESSED);
+        lv_obj_set_style_text_color(k, t->card, LV_STATE_PRESSED);
+    } else {
+        lv_obj_set_style_bg_color(k, t->line, 0);
+        lv_obj_set_style_bg_color(k, t->accent, LV_STATE_PRESSED);
+        lv_obj_set_style_text_color(k, t->on_accent, LV_STATE_PRESSED);
+    }
+    ease(tn, k);
+    lv_obj_t *i = icon(tn, k, icon_name, design_px / 2);
+    if (i) lv_obj_center(i);
+    if (action && action[0]) {
+        tap_t *tap = calloc(1, sizeof *tap);
+        if (tap) {
+            tap->tn = tn;
+            snprintf(tap->action, sizeof tap->action, "%s", action);
+            lv_obj_add_event_cb(k, tap_send, LV_EVENT_CLICKED, tap);
+            lv_obj_add_event_cb(k, tap_gone, LV_EVENT_DELETE, tap);
+        }
+    }
+    return k;
+}
+
+/* ---- slider --------------------------------------------------------------- */
+
+typedef struct {
+    tn_t *tn;
+    lv_obj_t *bar, *label;
+    double value, min, max, step;
+    int precision;
+    char action[48];
+    bool held; /* a finger is on it: the host's values wait */
+} slider_t;
+
+static void slider_paint(slider_t *s)
+{
+    char buf[32];
+    format_number(buf, sizeof buf, s->value, s->precision);
+    lv_label_set_text(s->label, buf);
+    double span = s->max - s->min;
+    lv_bar_set_value(s->bar, span > 0 ? (int32_t)((s->value - s->min) * 1000 / span) : 0, LV_ANIM_OFF);
+}
+
+static void slider_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    slider_t *s = b->state;
+    if (s->held || !cJSON_IsNumber(value)) return;
+    s->value = value->valuedouble;
+    slider_paint(s);
+}
+
+static void slider_touch(lv_event_t *e)
+{
+    slider_t *s = lv_event_get_user_data(e);
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev) return;
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    lv_area_t a;
+    lv_obj_get_coords(s->bar, &a);
+    double part = (double)(p.x - a.x1) / (double)(a.x2 - a.x1 > 0 ? a.x2 - a.x1 : 1);
+    if (part < 0) part = 0;
+    if (part > 1) part = 1;
+    double v = s->min + part * (s->max - s->min);
+    if (s->step > 0) v = s->min + round((v - s->min) / s->step) * s->step;
+    s->held = code != LV_EVENT_RELEASED;
+    /* A glass of paper prints once, where the finger lifts; a lit one follows it. */
+    if (code == LV_EVENT_RELEASED || s->tn->theme.motion) {
+        s->value = v;
+        slider_paint(s);
+    }
+    if (code == LV_EVENT_RELEASED && s->action[0]) {
+        char buf[32];
+        snprintf(buf, sizeof buf, "%.*f", s->precision < 0 ? 2 : s->precision, v);
+        tn_emit(s->tn, s->action, buf);
+    }
+}
+
+static lv_obj_t *build_slider(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const tn_theme_t *t = &tn->theme;
+    slider_t *s = calloc(1, sizeof *s);
+    if (!s) return NULL;
+    s->tn = tn;
+    s->min = tn_num(node, "min", 0);
+    s->max = tn_num(node, "max", 100);
+    s->step = tn_num(node, "step", 1);
+    s->precision = (int)tn_num(node, "precision", 0);
+    s->value = s->min;
+    snprintf(s->action, sizeof s->action, "%s", tn_str(node, "action", ""));
+
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    spacer(c);
+    lv_obj_t *row = flex(c, true);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 4), 0);
+    s->label = figure(tn, row, TN_TYPE_NUMBER);
+    const char *unit = tn_str(node, "unit", NULL);
+    if (unit) {
+        lv_obj_t *u = text(tn, row, unit, TN_TYPE_BODY, true);
+        lv_obj_set_style_translate_y(u, tn_font(tn, TN_TYPE_BODY)->base_line, 0);
+    }
+    lv_obj_t *air = box(c);
+    lv_obj_set_size(air, 1, tn_px(tn, 10));
+
+    lv_obj_t *bar = lv_bar_create(c);
+    s->bar = bar;
+    lv_obj_remove_style_all(bar);
+    lv_obj_set_size(bar, lv_pct(100), tn_px(tn, 16));
+    lv_obj_add_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(bar, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_ext_click_area(bar, tn_px(tn, 14));
+    lv_bar_set_range(bar, 0, 1000);
+    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(bar, t->ink ? t->card : t->line, 0);
+    lv_obj_set_style_bg_color(bar, t->accent, LV_PART_INDICATOR);
+    if (t->ink) {
+        lv_obj_set_style_border_width(bar, tn_px(tn, 2), 0);
+        lv_obj_set_style_border_color(bar, t->text, 0);
+    }
+    lv_obj_add_event_cb(bar, slider_touch, LV_EVENT_PRESSED, s);
+    lv_obj_add_event_cb(bar, slider_touch, LV_EVENT_PRESSING, s);
+    lv_obj_add_event_cb(bar, slider_touch, LV_EVENT_RELEASED, s);
+    slider_paint(s);
+    tn_bind(tn, tn_str(node, "bind", ""), c, slider_apply, s);
+    return c;
+}
+
+/* ---- climate -------------------------------------------------------------- */
+
+typedef struct {
+    tn_t *tn;
+    lv_obj_t *target_label;
+    double target, step, min, max;
+    bool has;
+    char action[48], unit[12];
+} climate_t;
+
+static void climate_paint(climate_t *k)
+{
+    if (!k->has) { lv_label_set_text(k->target_label, "\xE2\x80\x93"); return; }
+    char number[24], buf[48];
+    format_number(number, sizeof number, k->target, -1);
+    snprintf(buf, sizeof buf, "%s%s", number, k->unit);
+    lv_label_set_text(k->target_label, buf);
+}
+
+static void climate_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    climate_t *k = b->state;
+    k->has = cJSON_IsNumber(value);
+    if (k->has) k->target = value->valuedouble;
+    climate_paint(k);
+}
+
+static void climate_step(climate_t *k, double by)
+{
+    if (!k->has) return;
+    double v = k->target + by;
+    if (v < k->min) v = k->min;
+    if (v > k->max) v = k->max;
+    k->target = v;
+    climate_paint(k);
+    if (k->action[0]) {
+        char buf[24];
+        snprintf(buf, sizeof buf, "%.2f", v);
+        tn_emit(k->tn, k->action, buf);
+    }
+}
+
+static void climate_less(lv_event_t *e) { climate_t *k = lv_event_get_user_data(e); climate_step(k, -k->step); }
+static void climate_more(lv_event_t *e) { climate_t *k = lv_event_get_user_data(e); climate_step(k, k->step); }
+
+static lv_obj_t *build_climate(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    climate_t *k = calloc(1, sizeof *k);
+    if (!k) return NULL;
+    k->tn = tn;
+    k->step = tn_num(node, "step", 0.5);
+    k->min = tn_num(node, "min", 5);
+    k->max = tn_num(node, "max", 35);
+    snprintf(k->action, sizeof k->action, "%s", tn_str(node, "action", ""));
+    snprintf(k->unit, sizeof k->unit, "%s", tn_str(node, "unit", "\xC2\xB0"));
+
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    spacer(c);
+    number_t *now = number_row(tn, c, node, TN_TYPE_NUMBER, NULL);
+    lv_obj_t *air = box(c);
+    lv_obj_set_size(air, 1, tn_px(tn, 10));
+
+    lv_obj_t *row = flex(c, true);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *less = round_key(tn, row, "minus", 36, NULL);
+    lv_obj_t *middle = box(row);
+    lv_obj_set_size(middle, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(middle, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(middle, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    text(tn, middle, tn_str(node, "target_label", "Set to"), TN_TYPE_CAPTION, true);
+    k->target_label = text(tn, middle, "", TN_TYPE_STRONG, false);
+    lv_obj_t *more = round_key(tn, row, "plus", 36, NULL);
+    lv_obj_add_event_cb(less, climate_less, LV_EVENT_CLICKED, k);
+    lv_obj_add_event_cb(more, climate_more, LV_EVENT_CLICKED, k);
+
+    if (now) tn_bind(tn, tn_str(node, "bind", ""), c, number_apply, now);
+    tn_bind(tn, tn_str(node, "target", ""), c, climate_apply, k);
+    return c;
+}
+
+/* ---- media ---------------------------------------------------------------- */
+
+typedef struct { lv_obj_t *play_icon; } media_t;
+
+static void media_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    media_t *m = b->state;
+    bool playing = truthy(value) || (cJSON_IsString(value) && strcmp(value->valuestring, "playing") == 0);
+    char utf8[5];
+    if (m->play_icon && tn_icon_utf8(playing ? "pause" : "play", utf8)) lv_label_set_text(m->play_icon, utf8);
+}
+
+static lv_obj_t *build_media(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    media_t *m = calloc(1, sizeof *m);
+    if (!m) return NULL;
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    spacer(c);
+    lv_obj_t *title = text(tn, c, "", TN_TYPE_TITLE, false);
+    lv_obj_set_width(title, lv_pct(100));
+    lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(title, lv_font_get_line_height(tn_font(tn, TN_TYPE_TITLE)));
+    lv_obj_t *artist = text(tn, c, "", TN_TYPE_BODY, true);
+    lv_obj_set_width(artist, lv_pct(100));
+    lv_label_set_long_mode(artist, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(artist, lv_font_get_line_height(tn_font(tn, TN_TYPE_BODY)));
+    const char *key = tn_str(node, "title", NULL);
+    if (key) bind_text(tn, c, title, key);
+    key = tn_str(node, "artist", NULL);
+    if (key) bind_text(tn, c, artist, key);
+    lv_obj_t *air = box(c);
+    lv_obj_set_size(air, 1, tn_px(tn, 10));
+
+    lv_obj_t *row = flex(c, true);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 14), 0);
+    round_key(tn, row, "skip-back", 44, tn_str(node, "action_previous", ""));
+    lv_obj_t *play = round_key(tn, row, "play", 56, tn_str(node, "action", ""));
+    m->play_icon = lv_obj_get_child(play, 0);
+    round_key(tn, row, "skip-forward", 44, tn_str(node, "action_next", ""));
+    tn_bind(tn, tn_str(node, "bind", ""), c, media_apply, m);
+    return c;
+}
+
+/* ---- weather -------------------------------------------------------------- */
+
+/* A condition as Home Assistant words it, to an icon of the set. */
+static const char *weather_icon(const char *condition)
+{
+    static const struct { const char *word, *icon; } MAP[] = {
+        {"clear-night", "moon"},     {"sunny", "sun"},             {"partlycloudy", "cloud-sun"},
+        {"cloudy", "cloud"},         {"fog", "cloud"},             {"rainy", "cloud-rain"},
+        {"pouring", "cloud-rain"},   {"hail", "cloud-snow"},       {"snowy", "cloud-snow"},
+        {"snowy-rainy", "cloud-snow"}, {"lightning", "cloud-lightning"},
+        {"lightning-rainy", "cloud-lightning"}, {"windy", "wind"}, {"windy-variant", "wind"},
+    };
+    for (size_t i = 0; condition && i < sizeof MAP / sizeof *MAP; i++)
+        if (strcmp(condition, MAP[i].word) == 0) return MAP[i].icon;
+    return "cloud-sun";
+}
+
+typedef struct { tn_t *tn; lv_obj_t *icon, *words, *days; } weather_t;
+
+static void weather_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    weather_t *w = b->state;
+    const char *condition = cJSON_IsString(value) ? value->valuestring : "";
+    char utf8[5];
+    if (w->icon && tn_icon_utf8(weather_icon(condition), utf8)) lv_label_set_text(w->icon, utf8);
+    /* As Home Assistant words it, made to read: a capital, and spaces. */
+    char words[40];
+    snprintf(words, sizeof words, "%s", strcmp(condition, "partlycloudy") == 0 ? "partly cloudy" : condition);
+    for (char *c = words; *c; c++)
+        if (*c == '-') *c = ' ';
+    words[0] = (char)toupper((unsigned char)words[0]);
+    lv_label_set_text(w->words, words);
+}
+
+static void forecast_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)first;
+    weather_t *w = b->state;
+    lv_obj_clean(w->days);
+    int shown = 0;
+    const cJSON *day;
+    cJSON_ArrayForEach(day, value) {
+        if (shown == 4 || !cJSON_IsObject(day)) break;
+        lv_obj_t *col = box(w->days);
+        lv_obj_set_size(col, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_row(col, tn_px(tn, 4), 0);
+        text(tn, col, tn_str(day, "day", ""), TN_TYPE_LABEL, true);
+        icon(tn, col, weather_icon(tn_str(day, "condition", "")), 24);
+        char buf[32], high[12];
+        format_number(high, sizeof high, tn_num(day, "high", 0), 0);
+        snprintf(buf, sizeof buf, "%s\xC2\xB0", high);
+        text(tn, col, buf, TN_TYPE_CAPTION, false);
+        shown++;
+    }
+    if (shown == 0) lv_obj_add_flag(w->days, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_remove_flag(w->days, LV_OBJ_FLAG_HIDDEN);
+}
+
+static lv_obj_t *build_weather(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    weather_t *w = calloc(1, sizeof *w);
+    if (!w) return NULL;
+    w->tn = tn;
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    spacer(c);
+    lv_obj_t *top = flex(c, true);
+    lv_obj_add_flag(top, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(top, tn_px(tn, 12), 0);
+    w->icon = icon(tn, top, "cloud-sun", 52);
+    lv_obj_t *side = box(top);
+    lv_obj_add_flag(side, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_size(side, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_grow(side, 1);
+    number_t *temp = number_row(tn, side, node, TN_TYPE_NUMBER, NULL);
+    w->words = text(tn, c, "", TN_TYPE_BODY, true);
+
+    w->days = flex(c, true);
+    lv_obj_set_flex_align(w->days, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_top(w->days, tn_px(tn, 10), 0);
+    lv_obj_add_flag(w->days, LV_OBJ_FLAG_HIDDEN);
+
+    if (temp) tn_bind(tn, tn_str(node, "bind", ""), c, number_apply, temp);
+    const char *forecast = tn_str(node, "forecast", NULL);
+    weather_t *days = forecast ? calloc(1, sizeof *days) : NULL;
+    if (days) { /* a binding owns its state: the row of days gets its own */
+        days->tn = tn;
+        days->days = w->days;
+        tn_bind(tn, forecast, w->days, forecast_apply, days);
+    }
+    tn_bind(tn, tn_str(node, "condition", ""), c, weather_apply, w);
+    return c;
+}
+
 /* ---- containers ----------------------------------------------------------- */
 
 static void grid_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
@@ -741,6 +1130,7 @@ static lv_obj_t *build_grid(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 
     /* A child takes the first free cells its span fits, row by row. */
     bool taken[12][12] = {{false}};
+    int index = 0;
     const cJSON *child;
     cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) {
         int cs = 1, rs = 1;
@@ -754,6 +1144,17 @@ static lv_obj_t *build_grid(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         if (cs > cols) cs = cols;
         if (rs > rows) rs = rows;
         int at_c = -1, at_r = -1;
+        /* "at": [column, row] names the cells; a node without it takes the
+         * first free ones. An editor writes "at", a hand-written scene need not. */
+        const cJSON *at = cJSON_GetObjectItemCaseSensitive(child, "at");
+        if (cJSON_IsArray(at) && cJSON_GetArraySize(at) == 2) {
+            at_c = (int)cJSON_GetArrayItem(at, 0)->valuedouble;
+            at_r = (int)cJSON_GetArrayItem(at, 1)->valuedouble;
+            if (at_c < 0) at_c = 0;
+            if (at_r < 0) at_r = 0;
+            if (at_c + cs > cols) at_c = cols - cs;
+            if (at_r + rs > rows) at_r = rows - rs;
+        }
         for (int r = 0; r + rs <= rows && at_c < 0; r++) {
             for (int c = 0; c + cs <= cols && at_c < 0; c++) {
                 bool free_here = true;
@@ -762,11 +1163,14 @@ static lv_obj_t *build_grid(tn_t *tn, lv_obj_t *parent, const cJSON *node)
                 if (free_here) { at_c = c; at_r = r; }
             }
         }
+        index++;
         if (at_c < 0) continue; /* the grid is full: the node is left out */
         for (int y = at_r; y < at_r + rs; y++)
             for (int x = at_c; x < at_c + cs; x++) taken[y][x] = true;
         lv_obj_t *made = tn_build_node(tn, g, child);
-        if (made) lv_obj_set_grid_cell(made, LV_GRID_ALIGN_STRETCH, at_c, cs, LV_GRID_ALIGN_STRETCH, at_r, rs);
+        if (!made) continue;
+        lv_obj_set_grid_cell(made, LV_GRID_ALIGN_STRETCH, at_c, cs, LV_GRID_ALIGN_STRETCH, at_r, rs);
+        lv_obj_set_user_data(made, (void *)(intptr_t)index); /* its place in "children", from 1 */
     }
     return g;
 }
@@ -778,10 +1182,13 @@ static lv_obj_t *build_stack(tn_t *tn, lv_obj_t *parent, const cJSON *node, bool
     int32_t gap = tn_px(tn, (int32_t)tn_num(node, "gap", 14));
     lv_obj_set_style_pad_row(s, gap, 0);
     lv_obj_set_style_pad_column(s, gap, 0);
+    int index = 0;
     const cJSON *child;
     cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) {
+        index++;
         lv_obj_t *made = tn_build_node(tn, s, child);
         if (!made) continue;
+        lv_obj_set_user_data(made, (void *)(intptr_t)index);
         int grow = (int)tn_num(child, "grow", row ? 1 : 0);
         if (row) lv_obj_set_height(made, lv_pct(100));
         else lv_obj_set_width(made, lv_pct(100));
@@ -817,6 +1224,10 @@ lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(type, "chart") == 0) return build_chart(tn, parent, node);
     if (strcmp(type, "text") == 0) return build_text(tn, parent, node);
     if (strcmp(type, "button") == 0) return build_button(tn, parent, node);
+    if (strcmp(type, "slider") == 0) return build_slider(tn, parent, node);
+    if (strcmp(type, "climate") == 0) return build_climate(tn, parent, node);
+    if (strcmp(type, "media") == 0) return build_media(tn, parent, node);
+    if (strcmp(type, "weather") == 0) return build_weather(tn, parent, node);
     /* A type this build does not know is left out, so an older device still
      * draws the rest of a newer scene. */
     return NULL;
