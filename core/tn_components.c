@@ -811,19 +811,55 @@ static tn_type_t type_named(const char *name)
 
 /* A line of text bound to a value: a string as it is, a number with the
  * decimals, the prefix and the unit the node gives it, a truth as On or Off. */
-typedef struct { int precision; char prefix[16], suffix[16]; } label_fmt_t;
+typedef struct { int precision; char prefix[16], suffix[16]; lv_obj_t *label; double shown; bool has; } label_fmt_t;
+
+static void label_fmt_write(label_fmt_t *f, double v)
+{
+    char number[32], buf[96];
+    format_number(number, sizeof number, v, f->precision);
+    snprintf(buf, sizeof buf, "%s%s%s", f->prefix, number, f->suffix);
+    lv_label_set_text(f->label, buf);
+}
+
+/* Thousandths, so the count passes through the decimals on its way. */
+static void label_fmt_count(void *var, int32_t v)
+{
+    label_fmt_t *f = var;
+    f->shown = v / 1000.0;
+    label_fmt_write(f, f->shown);
+}
+
+static void label_fmt_gone(lv_event_t *e) { lv_anim_delete(lv_event_get_user_data(e), label_fmt_count); }
 
 static void label_fmt_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
 {
-    (void)tn; (void)first;
-    const label_fmt_t *f = b->state;
+    label_fmt_t *f = b->state;
+    f->label = b->obj;
     char buf[96] = "";
+    if (cJSON_IsNumber(value)) {
+        const double to = value->valuedouble;
+        /* A number counts to its new value on a lit glass, as a figure in a value card does. */
+        if (tn->theme.motion && !first && f->has && fabs(to - f->shown) < 100000) {
+            lv_anim_t a;
+            lv_anim_init(&a);
+            lv_anim_set_var(&a, f);
+            lv_anim_set_exec_cb(&a, label_fmt_count);
+            lv_anim_set_values(&a, (int32_t)lround(f->shown * 1000), (int32_t)lround(to * 1000));
+            lv_anim_set_duration(&a, 350);
+            lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+            lv_anim_start(&a);
+        } else {
+            lv_anim_delete(f, label_fmt_count);
+            f->shown = to;
+            label_fmt_write(f, to);
+        }
+        f->has = true;
+        return;
+    }
+    lv_anim_delete(f, label_fmt_count);
+    f->has = false;
     if (cJSON_IsString(value)) snprintf(buf, sizeof buf, "%s%s%s", f->prefix, value->valuestring, f->suffix);
-    else if (cJSON_IsNumber(value)) {
-        char number[32];
-        format_number(number, sizeof number, value->valuedouble, f->precision);
-        snprintf(buf, sizeof buf, "%s%s%s", f->prefix, number, f->suffix);
-    } else if (cJSON_IsBool(value)) snprintf(buf, sizeof buf, "%s", cJSON_IsTrue(value) ? "On" : "Off");
+    else if (cJSON_IsBool(value)) snprintf(buf, sizeof buf, "%s", cJSON_IsTrue(value) ? "On" : "Off");
     lv_label_set_text(b->obj, buf);
 }
 
@@ -842,6 +878,7 @@ static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
             f->precision = (int)tn_num(node, "precision", -1);
             snprintf(f->prefix, sizeof f->prefix, "%s", tn_str(node, "prefix", ""));
             snprintf(f->suffix, sizeof f->suffix, "%s", tn_str(node, "unit", tn_str(node, "suffix", "")));
+            lv_obj_add_event_cb(l, label_fmt_gone, LV_EVENT_DELETE, f);
             tn_bind(tn, key, l, label_fmt_apply, f);
         }
     }
@@ -972,6 +1009,12 @@ static void slider_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fir
     if (s->held || !cJSON_IsNumber(value)) return;
     s->value = value->valuedouble;
     slider_paint(s);
+    if (tn->theme.motion && !first) {
+        /* A value that arrives is eased to, so a stream of them reads as movement. */
+        const double span = s->max - s->min;
+        lv_obj_set_style_anim_duration(s->bar, 350, 0);
+        lv_bar_set_value(s->bar, span > 0 ? (int32_t)((s->value - s->min) * 1000 / span) : 0, LV_ANIM_ON);
+    }
 }
 
 static void slider_touch(lv_event_t *e)
@@ -2470,14 +2513,25 @@ static lv_obj_t *build_line(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 
 typedef struct { double min, max; } ring_t;
 
+static void ring_swing(void *arc, int32_t v) { lv_arc_set_value(arc, v); }
+
 static void ring_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
 {
-    (void)tn; (void)first;
     const ring_t *r = b->state;
     double v = cJSON_IsNumber(value) ? value->valuedouble : r->min;
     if (v < r->min) v = r->min;
     if (v > r->max) v = r->max;
-    lv_arc_set_value(b->obj, (int32_t)((v - r->min) * 1000 / (r->max > r->min ? r->max - r->min : 1)));
+    const int32_t to = (int32_t)((v - r->min) * 1000 / (r->max > r->min ? r->max - r->min : 1));
+    if (!tn->theme.motion || first) { lv_arc_set_value(b->obj, to); return; }
+    /* Eased to: the needle of a dial swings, it does not jump. */
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, b->obj);
+    lv_anim_set_exec_cb(&a, ring_swing);
+    lv_anim_set_values(&a, lv_arc_get_value(b->obj), to);
+    lv_anim_set_duration(&a, 350);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
 }
 
 /* Part of a ring, from one angle to another (0 is to the right, clockwise).
