@@ -1775,6 +1775,80 @@ static lv_obj_t *build_chips(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     return c;
 }
 
+/* ---- blink and drift: a node that flashes, or moves to and fro ------------------ */
+
+/* "blink": {"period": ms, "on": ms, "delay": ms, "low": percent, "bind": key}
+ * shows the node for "on" of every "period" and at "low" opacity for the rest;
+ * "delay" sets one node behind another, so a row of them chases.
+ * "drift": {"x": px, "y": px, "period": ms, "delay": ms, "back": true, "bind": key}
+ * moves it that far and (unless "back" is false) back again, eased.
+ * With "bind" either runs only while the value is on. Neither runs on paper. */
+typedef struct { lv_obj_t *obj; int32_t period, on, delay, dx, dy; uint8_t low; bool drift, back, running; } motion_t;
+
+static void motion_step(lv_anim_t *a, int32_t v)
+{
+    motion_t *m = a->var;
+    if (m->drift) {
+        lv_obj_set_style_translate_x(m->obj, m->dx * v / 1024, 0);
+        lv_obj_set_style_translate_y(m->obj, m->dy * v / 1024, 0);
+    } else {
+        lv_obj_set_style_opa(m->obj, v < m->on ? LV_OPA_COVER : m->low, 0);
+    }
+}
+
+static void motion_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)first;
+    motion_t *m = b->state;
+    const bool run = tn->theme.motion && (b->key[0] == 0 || truthy(value));
+    if (run == m->running) return;
+    m->running = run;
+    lv_anim_delete(m, NULL);
+    if (!run) {
+        if (m->drift) { lv_obj_set_style_translate_x(m->obj, 0, 0); lv_obj_set_style_translate_y(m->obj, 0, 0); }
+        else lv_obj_set_style_opa(m->obj, LV_OPA_COVER, 0);
+        return;
+    }
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, m);
+    lv_anim_set_custom_exec_cb(&a, motion_step);
+    lv_anim_set_delay(&a, (uint32_t)m->delay);
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    if (m->drift) {
+        lv_anim_set_values(&a, 0, 1024);
+        lv_anim_set_duration(&a, (uint32_t)(m->back ? m->period / 2 : m->period));
+        if (m->back) lv_anim_set_playback_duration(&a, (uint32_t)(m->period / 2));
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    } else {
+        lv_anim_set_values(&a, 0, m->period);
+        lv_anim_set_duration(&a, (uint32_t)m->period);
+        lv_anim_set_path_cb(&a, lv_anim_path_linear);
+    }
+    lv_anim_start(&a);
+}
+
+static void moves(tn_t *tn, lv_obj_t *o, const cJSON *node)
+{
+    for (int kind = 0; kind < 2; kind++) {
+        const cJSON *spec = cJSON_GetObjectItemCaseSensitive(node, kind ? "drift" : "blink");
+        if (!cJSON_IsObject(spec)) continue;
+        motion_t *m = calloc(1, sizeof *m);
+        if (!m) return;
+        m->obj = o;
+        m->drift = kind == 1;
+        m->period = (int32_t)tn_num(spec, "period", 1000);
+        if (m->period < 40) m->period = 40;
+        m->on = (int32_t)tn_num(spec, "on", m->period / 2);
+        m->delay = (int32_t)tn_num(spec, "delay", 0);
+        m->low = (uint8_t)(tn_num(spec, "low", 0) * 255 / 100);
+        m->dx = tn_px(tn, (int32_t)tn_num(spec, "x", 0));
+        m->dy = tn_px(tn, (int32_t)tn_num(spec, "y", 0));
+        m->back = tn_flag(spec, "back", true);
+        tn_bind(tn, tn_str(spec, "bind", ""), o, motion_apply, m);   /* the binding owns m, and ends its animation */
+    }
+}
+
 /* ---- each: one copy of a node for every item of a list ------------------------- */
 
 static void aligned(lv_obj_t *o, const cJSON *node);
@@ -3172,5 +3246,6 @@ lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     }
     if (lv_obj_has_flag(parent, FREE_BOX)) place(tn, made, node);
     shown_when(tn, made, node);
+    moves(tn, made, node);
     return made;
 }

@@ -25,16 +25,22 @@ def pill(x0, y0, w, h, color, text, size=17, **m):
     return B(x0, y0, w, h, [T(text, size, None, anchor="right", x=-14, w="content")], **{"radius": "full", "fill": color, "color": K, "down": {"fill": WH}, **m})
 def cap_l(x0, y0, h, color): return B(x0, y0, h, h, [B(h // 2, 0, h, h, fill=K)], radius="full", fill=color, clip=True)   # a bar's rounded end
 def cascade(x0, y0, cols=8, rows=4):
-    """Figures in ranks, as such a console is never without: most are the screen's own dressing, the first of each rank a live value."""
+    """Figures in ranks, as such a console is never without: most are the screen's own dressing, the first of each rank a live value.
+    The ranks dim one after another, as if read down, and a figure here and there flickers by itself."""
     live = ["wx", "wx_hum", "wx_wind", "wx_pres"]
     out = []
     for r in range(rows):
         hue = [PB, OR, LI, SA][r]
-        out.append(V(live[r], 11, WH, x=x0, y=y0 + r * 12, w=34, align="right", precision=0))
+        kids = [V(live[r], 11, WH, x=0, y=0, w=34, align="right", precision=0)]
         for c in range(1, cols):
             n = random.choice([random.randint(10, 99), random.randint(100, 9999), random.randint(10000, 99999)])
-            out.append(T(str(n), 11, hue if (r + c) % 3 else VI, x=x0 + c * 38, y=y0 + r * 12, w=34, align="right"))
+            flick = {"blink": {"period": random.choice([900, 1300, 1700]), "on": random.choice([600, 800]), "delay": random.randint(0, 900), "low": 15}} if random.random() < 0.3 else {}
+            kids.append(T(str(n), 11, hue if (r + c) % 3 else VI, x=c * 38, y=0, w=34, align="right", **flick))
+        out.append(B(x0, y0 + r * 12, cols * 38, 13, kids, blink={"period": 3200, "on": 2600, "delay": r * 400, "low": 30}))
     return out
+def chase(n, i, period=1800, low=35):
+    """One of n in a row lit after another: all but one are bright at a time."""
+    return {"blink": {"period": period, "on": period - period // n, "delay": i * period // n, "low": low}}
 def readout(x0, y0, label, key, unit="", precision=0, color=PB, w=150):
     return [B(x0, y0, 10, 32, radius="full", fill=color), T(label, 12, color, x=x0 + 18, y=y0 - 2, letter_space=1), V(key, 20, WH, x=x0 + 18, y=y0 + 9, unit=unit, precision=precision, w=w - 18)]
 
@@ -50,11 +56,11 @@ data["wx_fc"] = [{"day": "Thu", "condition": "sunny", "high": 24}, {"day": "Fri"
 def frame(pid, kids):
     title, code, hue = next((t, c, h) for p, t, c, h in PAGES if p == pid)
     upper = [elbow(0, 0, 250, TOP, SW, 24, PE, "bl"), bar(0, 0, SW, 36, PE, "47-0091"), B(0, 36, SW, 4, fill=K),
-             bar(256, TOP - 24, 150, 24, OR), bar(412, TOP - 24, 60, 24, LI), bar(478, TOP - 24, 220, 24, PB), bar(704, TOP - 24, 58, 24, OR), cap_l(752, TOP - 24, 24, OR) if False else B(768, TOP - 24, 32, 24, radius=12, fill=RD),
+             bar(256, TOP - 24, 150, 24, OR), bar(412, TOP - 24, 60, 24, LI, blink={"period": 2200, "on": 1500, "low": 40}), bar(478, TOP - 24, 220, 24, PB), bar(704, TOP - 24, 58, 24, OR), cap_l(752, TOP - 24, 24, OR) if False else B(768, TOP - 24, 32, 24, radius=12, fill=WH), B(768, TOP - 24, 32, 24, radius=12, fill=RD, blink={"period": 1000, "on": 700}),
              T(title, 44, hue, anchor="top-right", x=-14, y=-6, w="content"), *cascade(478, 44),
              {**T("", 30, WH, x=136, y=2), "time": "24"}, {**T("", 13, PE, x=138, y=40, letter_space=1), "time": "date"},
              *readout(136, 60, "EXT TEMP", "wx", "°", 0, OR, 86), *readout(226, 60, "HUMID", "wx_hum", "%", 0, LI, 80), *readout(310, 60, "WIND", "wx_wind", "", 0, BL, 76), *readout(390, 60, "BARO", "wx_pres", "", 0, PB, 90)]
-    lower = [elbow(0, TOP + 8, 250, 110, SW, 24, hue, "tl"), bar(256, TOP + 8, 300, 24, hue), bar(562, TOP + 8, 40, 24, TN), bar(608, TOP + 8, 120, 24, LI), B(734, TOP + 8, 66, 24, radius=12, fill=PB)]
+    lower = [elbow(0, TOP + 8, 250, 110, SW, 24, hue, "tl"), bar(256, TOP + 8, 300, 24, hue), bar(562, TOP + 8, 40, 24, TN, blink={"period": 1400, "on": 900, "delay": 300, "low": 25}), bar(608, TOP + 8, 120, 24, LI), B(734, TOP + 8, 66, 24, radius=12, fill=PB)]
     y = TOP + 8 + 64
     for i, (p, t, c, h) in enumerate(PAGES):
         on = p == pid
@@ -78,13 +84,16 @@ day = B(0, 0, 64, 118, [B(0, 0, 64, 22, [{**V("$.day", 14, K, anchor="right", x=
 weather = frame("weather", [
     V("wx", 120, WH, x=CX, y=CY - 18, unit="°", precision=0, w=230), T("EXTERNAL", 16, OR, x=CX + 4, y=CY + 124, letter_space=2),
     *[T(word, 22, PE, x=CX + 4, y=CY + 142, when="wx_cond", **{"is": c}) for c, word in WORDS.items()],
+    T("SWEEP", 12, PB, x=CX + 4, y=CY + 178, letter_space=2), B(CX + 56, CY + 180, 172, 10, [B(0, 0, 172, 10, fill="#223344"),
+        B(0, 0, 36, 10, fill=PB, drift={"x": 136, "period": 2600}), B(0, 0, 8, 10, fill=WH, drift={"x": 164, "period": 2600})], radius=5, clip=True),
+    *[B(CX + 4 + k * 38, CY + 204, 32, 12, radius=6, fill=[OR, LI, PB, TN, SA, BL][k], **chase(6, k, 2400)) for k in range(6)],
     pill(CX, CY + 262, 150, 34, OR, "SENSOR SWEEP", action="sweep"), pill(CX + 158, CY + 262, 70, 34, LI, "LOG", action="log"),
     *gauge(CX + 250, CY + 8, "HUMIDITY", "wx_hum", 0, 100, "%", LI), *gauge(CX + 250, CY + 34, "WIND KPH", "wx_wind", 0, 80, "", BL), *gauge(CX + 250, CY + 60, "CLOUD", "wx_cloud", 0, 100, "%", PB),
     *gauge(CX + 250, CY + 86, "UV INDEX", "wx_uv", 0, 11, "", TN, 1), *gauge(CX + 250, CY + 112, "DEW POINT", "wx_dew", -10, 30, "°", OR, 1),
     B(CX + 250, CY + 146, 414, 2, fill="#553300"),
     T("FIVE DAY PROJECTION", 14, OR, x=CX + 250, y=CY + 154, letter_space=2),
     {"type": "each", "bind": "wx_fc", "layout": "row", "max": 5, "gap": 12, "x": CX + 250, "y": CY + 178, "h": 118, "item": day},
-    B(CX + 636, CY + 8, 28, 124, [B(0, 0, 28, 30, fill=OR), B(0, 34, 28, 50, fill=LI), B(0, 88, 28, 36, fill=PB)], radius=14, clip=True, fill=K)])
+    B(CX + 636, CY + 8, 28, 124, [B(0, 0, 28, 30, fill=OR, **chase(3, 0, 2100)), B(0, 34, 28, 50, fill=LI, **chase(3, 1, 2100)), B(0, 88, 28, 36, fill=PB, **chase(3, 2, 2100))], radius=14, clip=True, fill=K)])
 actions.update({"sweep": {"set": "sweep"}, "log": {"set": "log"}})
 
 # -- 2. the lights and the blinds -----------------------------------------------------------
@@ -97,7 +106,8 @@ def lamp(i, key, name, entity, code):
     actions[key + ".lvl"] = {"ha": "light.turn_on", "entity_id": entity, "value_key": "brightness_pct"}
     x, y = CX + (i % 2) * 336, CY + 4 + (i // 2) * 70
     return [B(x, y, 200, 40, [
-                B(0, 0, 56, 40, [T("ON", 16, K, anchor="center", w="content", when=key), T("OFF", 16, K, anchor="center", w="content", unless=key)], fill=VI, bind=key, on={"fill": LI}),
+                B(0, 0, 56, 40, [T("ON", 16, K, anchor="center", w="content", when=key), T("OFF", 16, K, anchor="center", w="content", unless=key)], fill=VI, bind=key, on={"fill": LI},
+                  blink={"period": 2000, "on": 1500, "low": 55, "bind": key}),
                 B(60, 0, 140, 40, [T(name, 17, K, anchor="right", x=-16, y=-6, w="content"), T(code, 11, K, anchor="right", x=-16, y=10, w="content")], fill="#664411", bind=key, on={"fill": OR})],
               radius="full", clip=True, fill=K, bind=key, toggle=True, action=key + ".tap", down={"fill_opa": 60}),
             {"type": "bar", "x": x + 210, "y": y + 6, "w": 108, "size": 12, "bind": lvl, "action": key + ".lvl", "color": PB, "track": "#223344"},
@@ -113,7 +123,8 @@ lights = frame("lights", [*[el for i, l in enumerate(LIGHTS) for el in lamp(i, *
     B(CX, CY + 214, 664, 2, fill="#442244"), T("VIEWPORTS", 14, LI, x=CX, y=CY + 198 - 4, letter_space=2) if False else T("VIEWPORT SHUTTERS", 13, LI, anchor="top-right", x=-4, y=CY + 196, w="content", letter_space=2),
     blind(0, "bed_blind", "BEDROOM", "cover.bedroom_blind"), blind(1, "lounge_blind", "LOUNGE", "cover.lounge_blind"), blind(2, "office_blind", "OFFICE", "cover.office_blind"),
     pill(CX + 498, CY + 230, 166, 34, RD, "ALL LIGHTS OFF", action="all_off"),
-    B(CX, CY + 274, 664, 30, [B(0, 0, 90, 30, radius=15, fill=OR), B(96, 0, 200, 30, fill=LI), B(302, 0, 60, 30, fill=TN), B(368, 0, 180, 30, fill=PB), B(554, 0, 110, 30, radius=15, fill=PE)])])
+    B(CX, CY + 274, 664, 30, [B(0, 0, 90, 30, radius=15, fill=OR, **chase(5, 0, 2500)), B(96, 0, 200, 30, fill=LI, **chase(5, 1, 2500)), B(302, 0, 60, 30, fill=TN, **chase(5, 2, 2500)),
+        B(368, 0, 180, 30, fill=PB, **chase(5, 3, 2500)), B(554, 0, 110, 30, radius=15, fill=PE, **chase(5, 4, 2500))])])
 
 # -- 3. the air -------------------------------------------------------------------------------
 AC = "climate.living_room_ac"
@@ -127,7 +138,7 @@ def degree(i, n):
              on={"fill": OR}, down={"fill": WH}, **{"is": n})
 climate = frame("climate", [
     V("ac_target", 120, WH, x=CX, y=CY - 18, unit="°", precision=0, w=230), T("SETPOINT", 16, BL, x=CX + 4, y=CY + 124, letter_space=2),
-    T("COOLING ENGAGED", 22, PB, x=CX + 4, y=CY + 142, when="ac", **{"is": "cool"}), T("HEATING ENGAGED", 22, OR, x=CX + 4, y=CY + 142, when="ac", **{"is": "heat"}),
+    T("COOLING ENGAGED", 22, PB, x=CX + 4, y=CY + 142, when="ac", blink={"period": 1600, "on": 1100, "low": 35}, **{"is": "cool"}), T("HEATING ENGAGED", 22, OR, x=CX + 4, y=CY + 142, when="ac", blink={"period": 1600, "on": 1100, "low": 35}, **{"is": "heat"}),
     T("DEHUMIDIFYING", 22, LI, x=CX + 4, y=CY + 142, when="ac", **{"is": "dry"}), T("STANDING BY", 22, PE, x=CX + 4, y=CY + 142, when="ac", **{"is": "off"}),
     T("SELECT TEMPERATURE", 14, OR, x=CX + 236, y=CY + 4, letter_space=2), *[degree(i, n) for i, n in enumerate(range(18, 28))],
     T("MODE", 14, BL, x=CX + 236, y=CY + 104, letter_space=2),

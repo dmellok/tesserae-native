@@ -107,6 +107,12 @@ Any node, anywhere, also takes:
 | `font`, `font_size`, `letter_space`, `color` | The face (`regular`, `semibold`, `display`, `outfit`, `pixel`, `pixel-bold`, `dot`, `condensed`), its size in design pixels, and the colour of its text. The pixel faces are sharp at multiples of 16. |
 | `when`, `unless` | A key: the node is there only while its value is on (or equals the node's `is`), or only while it is not. |
 
+`blink` on any node flashes it: `{"period": ms, "on": ms, "delay": ms, "low": percent, "bind": key}` shows it for `on`
+of every `period` and at `low` opacity (0 by default) for the rest. `delay` sets one node behind another, so a row of
+them chases. `drift` moves a node to and fro: `{"x": px, "y": px, "period": ms, "delay": ms, "back": true}`, eased, and
+with `"back": false` it starts again from where it began. With `bind` either runs only while the value is on. Neither
+runs on paper.
+
 `spin` on a `line` or an `arc` turns it while a value is on: `{"bind": key, "period": ms, "origin": [x, y],
 "reverse": false}`. A line turns about `origin`, an arc about its centre. Nothing turns on paper.
 
