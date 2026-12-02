@@ -18,6 +18,10 @@
 #define LV_USE_DRAW_SW_ASM LV_DRAW_SW_ASM_NONE
 #define LV_DRAW_SW_SUPPORT_L8 1
 #define LV_DRAW_LAYER_SIMPLE_BUF_SIZE (48 * 1024)
+/* The blur of the last shadow drawn is kept: tiles of one page share a corner
+ * and a blur, and working it out afresh for each is most of what a soft
+ * shadow costs on a device. */
+#define LV_DRAW_SW_SHADOW_CACHE_SIZE 128
 
 #define LV_USE_LOG 0
 #define LV_USE_ASSERT_NULL 1
