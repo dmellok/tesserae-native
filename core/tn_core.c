@@ -386,6 +386,7 @@ void tn_show_page(tn_t *tn, int index, bool animate)
 
     lv_obj_t *root = NULL;
     const cJSON *node = cJSON_GetObjectItemCaseSensitive(page, "root");
+    tn->built_count = 0;
     if (node) root = tn_build_node(tn, holder, node);
     if (root) {
         lv_obj_set_width(root, lv_pct(100));
@@ -462,6 +463,65 @@ bool tn_child_rect(tn_t *tn, int index, int32_t out[4])
     return false;
 }
 
+static const cJSON *page_root(tn_t *tn)
+{
+    return cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(pages(tn), tn->page), "root");
+}
+
+static lv_obj_t *built_obj(tn_t *tn, const cJSON *node)
+{
+    for (int i = tn->built_count - 1; i >= 0; i--)
+        if (tn->built[i].node == node && lv_obj_is_valid(tn->built[i].obj)) return tn->built[i].obj;
+    return NULL;
+}
+
+bool tn_node_rect(tn_t *tn, const char *path, int32_t out[4])
+{
+    const cJSON *node = page_root(tn);
+    while (node && path && *path) {
+        char *end;
+        const long index = strtol(path, &end, 10);
+        if (end == path) return false;
+        node = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(node, "children"), (int)index);
+        path = *end == '/' ? end + 1 : end;
+    }
+    lv_obj_t *obj = node ? built_obj(tn, node) : NULL;
+    if (!obj) return false;
+    lv_obj_update_layout(obj);
+    rect_of(obj, out);
+    return true;
+}
+
+/* The path of `want` under `node`, written at `at`; false if it is not there. */
+static bool path_to(const cJSON *node, const cJSON *want, char *path, size_t len, size_t at)
+{
+    if (node == want) { if (at < len) path[at] = 0; return true; }
+    int index = 0;
+    const cJSON *child;
+    cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) {
+        const int n = snprintf(path + at, len - at, at ? "/%d" : "%d", index++);
+        if (n > 0 && at + (size_t)n < len && path_to(child, want, path, len, at + (size_t)n)) return true;
+    }
+    return false;
+}
+
+bool tn_node_at(tn_t *tn, int32_t x, int32_t y, char *path, size_t len)
+{
+    const cJSON *root = page_root(tn);
+    const cJSON *best = NULL;
+    int64_t best_area = INT64_MAX;
+    for (int i = 0; i < tn->built_count; i++) {
+        if (!lv_obj_is_valid(tn->built[i].obj) || lv_obj_has_flag_any(tn->built[i].obj, LV_OBJ_FLAG_HIDDEN)) continue;
+        int32_t r[4];
+        rect_of(tn->built[i].obj, r);
+        if (x < r[0] || y < r[1] || x >= r[0] + r[2] || y >= r[1] + r[3]) continue;
+        const int64_t area = (int64_t)r[2] * r[3];
+        /* The innermost: the smallest, and of two the same size the later built. */
+        if (area <= best_area) { best_area = area; best = tn->built[i].node; }
+    }
+    return best && root && len > 0 && path_to(root, best, path, len, 0);
+}
+
 int32_t tn_scale_pct(const tn_t *tn) { return tn->scale_pct; }
 
 /* ---- os7 patterns ----------------------------------------------------------- */
@@ -530,6 +590,7 @@ void tn_destroy(tn_t *tn)
     cJSON_Delete(tn->scene);
     cJSON_Delete(tn->data);
     free(tn->bindings);
+    free(tn->built);
     free(tn->checker_px);
     free(tn->stripes_px);
     for (int i = 0; i < tn->image_count; i++) free(tn->images[i].px);

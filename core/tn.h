@@ -81,6 +81,13 @@ bool tn_root_rect(tn_t *tn, int32_t out[4]);
  * the glass (a type this build does not know, or a grid with no room for it). */
 bool tn_child_rect(tn_t *tn, int index, int32_t out[4]);
 /* Design pixels to glass pixels, in percent. */
+/* For an editor. A node is named by its path from the page's root: "" is the
+ * root, "2" its third child, "2/0" that child's first. tn_node_rect gives where
+ * it is on the glass; tn_node_at writes the path of the innermost node under a
+ * point and returns false when there is none. */
+bool tn_node_rect(tn_t *tn, const char *path, int32_t out[4]);
+bool tn_node_at(tn_t *tn, int32_t x, int32_t y, char *path, size_t len);
+
 int32_t tn_scale_pct(const tn_t *tn);
 
 /* ---- ink (tn_ink.c; free of LVGL) ---------------------------------------

@@ -2678,6 +2678,16 @@ lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     lv_obj_t *made = build_one(tn, parent, node);
     if (!made) return NULL;
+    if (tn->built_count == tn->built_cap) {
+        const int cap = tn->built_cap ? tn->built_cap * 2 : 64;
+        void *grown = realloc(tn->built, (size_t)cap * sizeof *tn->built);
+        if (grown) { tn->built = grown; tn->built_cap = cap; }
+    }
+    if (tn->built_count < tn->built_cap) {
+        tn->built[tn->built_count].node = node;
+        tn->built[tn->built_count].obj = made;
+        tn->built_count++;
+    }
     opens(tn, made, node);
     /* What a scene may say of any node: its text's face and colour, when it is
      * there at all, and, in a free box, where it stands. */

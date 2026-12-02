@@ -175,6 +175,20 @@ const int32_t *tnw_rect(int index)
     return ok ? out : NULL;
 }
 
+/* A node by its path from the page's root ("" the root, "2/0" ...): where it
+ * is, or NULL; and the path of the innermost node under a point, or NULL. */
+const int32_t *tnw_node_rect(const char *path)
+{
+    static int32_t out[4];
+    return tn && tn_node_rect(tn, path, out) ? out : NULL;
+}
+
+const char *tnw_node_at(int x, int y)
+{
+    static char path[96];
+    return tn && tn_node_at(tn, x, y, path, sizeof path) ? path : NULL;
+}
+
 int tnw_scale_pct(void) { return tn ? tn_scale_pct(tn) : 100; }
 
 /* The oldest picture asked for and not yet taken, as "key\nwidth\nheight", or
