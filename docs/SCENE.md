@@ -57,7 +57,8 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 | `stepper` | `bind`, `action`, `min`, `max`, `step`, `unit`, `precision`, `size`, `style` | A number with a large key either side. A tap shows the new number at once and sends it. |
 | `segments` | `bind`, `action`, `size`, `options` | A few choices side by side, the one in force filled. An option is a string or `{label, value, icon}`. |
 
-A bound `text` shows a number with `precision`, `prefix` and `unit`. A `key` with `label` carries a word under its icon
+A bound `text` shows a number with `precision`, `prefix` and `unit`. A `text` with `"time"` says the time or the day and keeps it:
+`"24"` or `"12"` (the time), `"date"` (Wednesday 2 December), `"weekday"`, `"day"` (2 December). A `key` with `label` carries a word under its icon
 and is a rounded bar; `hold: true` on a `key` or a `box` sends its action on a long press only.
 
 ### One for each item

@@ -653,11 +653,48 @@ static void clock_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool firs
     }
 }
 
+/* A text that says the time or the day: "time" on a text node is "24" or "12"
+ * (the time), "date" (Wednesday 2 December), "weekday" or "day" (2 December).
+ * For a page of the scene's own drawing, where the clock card would not fit. */
+typedef struct { int minute, kind; } time_text_t;
+
+static void time_text_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)value; (void)first;
+    time_text_t *k = b->state;
+    struct tm now;
+    if (tn->host.local_time) {
+        if (!tn->host.local_time(&now, tn->host.ctx)) return;
+    } else {
+        time_t t = time(NULL);
+        struct tm *lt = localtime(&t);
+        if (!lt) return;
+        now = *lt;
+    }
+    const int minute = now.tm_yday * 1440 + now.tm_hour * 60 + now.tm_min;
+    if (minute == k->minute) return;
+    k->minute = minute;
+    static const char *DAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    static const char *MONTHS[] = {"January", "February", "March", "April", "May", "June", "July",
+                                   "August", "September", "October", "November", "December"};
+    const char *day = DAYS[now.tm_wday % 7], *month = MONTHS[now.tm_mon % 12];
+    char buf[48];
+    int hour = now.tm_hour;
+    if (k->kind == 1) { hour %= 12; if (hour == 0) hour = 12; }
+    if (k->kind == 0) snprintf(buf, sizeof buf, "%02d:%02d", hour, now.tm_min);
+    else if (k->kind == 1) snprintf(buf, sizeof buf, "%d:%02d", hour, now.tm_min);
+    else if (k->kind == 2) snprintf(buf, sizeof buf, "%s %d %s", day, now.tm_mday, month);
+    else if (k->kind == 3) snprintf(buf, sizeof buf, "%s", day);
+    else snprintf(buf, sizeof buf, "%d %s", now.tm_mday, month);
+    lv_label_set_text(b->obj, buf);
+}
+
 void tn_clock_tick(tn_t *tn)
 {
     for (int i = 0; i < tn->binding_count; i++) {
         tn_binding_t *b = &tn->bindings[i];
         if (b->apply == clock_apply) clock_apply(tn, b, NULL, false);
+        else if (b->apply == time_text_apply) time_text_apply(tn, b, NULL, false);
     }
 }
 
@@ -934,6 +971,17 @@ static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     const char *align = tn_str(node, "align", "left");
     lv_obj_set_style_text_align(l, strcmp(align, "center") == 0 ? LV_TEXT_ALIGN_CENTER
                                        : strcmp(align, "right") == 0 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+    const char *says = tn_str(node, "time", NULL);
+    if (says) {
+        static const char *KINDS[] = {"24", "12", "date", "weekday", "day"};
+        time_text_t *k = calloc(1, sizeof *k);
+        if (k) {
+            k->minute = -1;
+            for (int i = 0; i < 5; i++) if (strcmp(says, KINDS[i]) == 0) k->kind = i;
+            tn_bind(tn, "", l, time_text_apply, k);
+        }
+        return l;
+    }
     const char *key = tn_str(node, "bind", NULL);
     if (key) {
         label_fmt_t *f = calloc(1, sizeof *f);
