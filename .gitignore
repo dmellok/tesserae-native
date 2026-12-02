@@ -1,0 +1,6 @@
+build/
+build-wasm/
+.tools/
+out/
+*.o
+.DS_Store

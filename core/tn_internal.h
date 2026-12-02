@@ -1,0 +1,100 @@
+/* Shared between the core's own files. Not for hosts. */
+#pragma once
+
+#include "tn.h"
+#include "cJSON.h"
+
+/* ---- theme --------------------------------------------------------------- */
+
+typedef struct {
+    lv_color_t page;      /* behind everything */
+    lv_color_t card;      /* a card's ground */
+    lv_color_t card_down; /* a card under a finger */
+    lv_color_t text;
+    lv_color_t muted;     /* labels, units, captions */
+    lv_color_t line;      /* hairlines and tracks */
+    lv_color_t accent;
+    lv_color_t on_accent; /* text on the accent */
+    int32_t border;       /* card outline width, 0 for none */
+    lv_color_t border_color;
+    int32_t shadow;       /* card shadow blur, 0 for none */
+    lv_opa_t shadow_opa;
+    bool ink;             /* a paper glass */
+    bool motion;          /* things may animate */
+} tn_theme_t;
+
+void tn_theme_pick(tn_theme_t *out, const char *name, tn_glass_t glass);
+
+/* Type roles. Sizes are design pixels at scale 1 (a 480-pixel-high glass). */
+typedef enum {
+    TN_TYPE_CAPTION = 0, /* 15 regular  */
+    TN_TYPE_LABEL,       /* 15 semibold, letter-spaced, upper case by convention */
+    TN_TYPE_BODY,        /* 19 regular  */
+    TN_TYPE_STRONG,      /* 19 semibold */
+    TN_TYPE_TITLE,       /* 26 semibold */
+    TN_TYPE_NUMBER,      /* 54 display  */
+    TN_TYPE_HERO,        /* 112 display */
+    TN_TYPE_COUNT
+} tn_type_t;
+
+/* ---- icons --------------------------------------------------------------- */
+
+typedef struct { const char *name; uint32_t cp; } tn_icon_t;
+extern const tn_icon_t tn_icons[];
+extern const size_t tn_icons_count;
+extern const unsigned char tn_icons_ttf[];
+extern const size_t tn_icons_ttf_len;
+
+/* ---- the instance -------------------------------------------------------- */
+
+struct tn_binding;
+typedef void (*tn_apply_fn)(tn_t *tn, struct tn_binding *b, const cJSON *value, bool first);
+
+typedef struct tn_binding {
+    char key[40];
+    lv_obj_t *obj;       /* the component's root; the binding dies with it */
+    tn_apply_fn apply;
+    void *state;         /* component-owned, freed with the binding */
+} tn_binding_t;
+
+#define TN_FONT_SLOTS 24
+
+struct tn {
+    lv_display_t *display;
+    tn_glass_t glass;
+    tn_host_t host;
+    tn_theme_t theme;
+    int32_t scale_pct;   /* design pixel to glass pixel, percent */
+
+    cJSON *scene;        /* the loaded document */
+    cJSON *data;         /* key -> current value */
+    int page;
+    bool shown;          /* a page has been put on the glass */
+
+    tn_binding_t *bindings;
+    int binding_count, binding_cap;
+
+    struct { int face; int32_t px; lv_font_t *font; } fonts[TN_FONT_SLOTS];
+    int font_count;
+
+    lv_timer_t *clock_timer;
+};
+
+/* Design pixels to glass pixels. */
+int32_t tn_px(const tn_t *tn, int32_t design);
+const lv_font_t *tn_font(tn_t *tn, tn_type_t type);
+const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px);
+/* UTF-8 for a named icon into buf (at least 5 bytes); false if unknown. */
+bool tn_icon_utf8(const char *name, char *buf);
+
+tn_binding_t *tn_bind(tn_t *tn, const char *key, lv_obj_t *obj, tn_apply_fn apply, void *state);
+void tn_emit(tn_t *tn, const char *action, const char *value_json);
+
+/* tn_components.c */
+lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node);
+void tn_clock_tick(tn_t *tn);
+
+/* JSON helpers. */
+const char *tn_str(const cJSON *node, const char *key, const char *fallback);
+double tn_num(const cJSON *node, const char *key, double fallback);
+bool tn_flag(const cJSON *node, const char *key, bool fallback);

@@ -1,0 +1,164 @@
+/* The renderer for a browser: the editor's preview.
+ *
+ * One module instance is one glass. JavaScript owns time (it calls tnw_step
+ * from requestAnimationFrame) and the pointer, and paints tnw_pixels() into a
+ * canvas. The picture goes through the same formats a device uses, RGB565 on a
+ * lit glass and luma cut to inks on paper, so the preview shows what the panel
+ * will.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "tn.h"
+
+static lv_display_t *display;
+static tn_t *tn;
+static tn_glass_t glass;
+static int W, H;
+static uint8_t *frame;   /* what LVGL draws into */
+static uint8_t *rgba;    /* what the canvas takes */
+static bool dirty;
+static uint32_t now_ms;
+static char last_error[160];
+
+static bool finger_down;
+static int finger_x, finger_y;
+
+static bool time_fixed;
+static struct tm fixed_time;
+
+#define ACTIONS 16
+static char actions[ACTIONS][160];
+static int action_head, action_count;
+static char action_out[160];
+
+static uint32_t tick(void) { return now_ms; }
+
+static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
+{
+    (void)a; (void)px;
+    dirty = true;
+    lv_display_flush_ready(d);
+}
+
+static void pointer(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    (void)indev;
+    data->point.x = finger_x;
+    data->point.y = finger_y;
+    data->state = finger_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+static void on_action(const char *id, const char *value, void *ctx)
+{
+    (void)ctx;
+    if (action_count == ACTIONS) { action_head = (action_head + 1) % ACTIONS; action_count--; }
+    snprintf(actions[(action_head + action_count) % ACTIONS], sizeof actions[0], "%s\n%s", id, value);
+    action_count++;
+}
+
+static bool local_time(struct tm *out, void *ctx)
+{
+    (void)ctx;
+    if (time_fixed) { *out = fixed_time; return true; }
+    time_t t = time(NULL);
+    struct tm *lt = localtime(&t);
+    if (!lt) return false;
+    *out = *lt;
+    return true;
+}
+
+/* glass: 0 lit, 1 four greys, 2 black and white. */
+int tnw_create(int w, int h, int glass_kind)
+{
+    if (display) return 0; /* one glass a module */
+    W = w; H = h;
+    glass = (tn_glass_t)glass_kind;
+    size_t bytes = (size_t)W * H * (glass == TN_GLASS_LCD ? 2 : 1);
+    frame = calloc(1, bytes);
+    rgba = calloc(4, (size_t)W * H);
+    if (!frame || !rgba) return 0;
+    lv_init();
+    lv_tick_set_cb(tick);
+    display = lv_display_create(W, H);
+    if (glass != TN_GLASS_LCD) lv_display_set_color_format(display, LV_COLOR_FORMAT_L8);
+    lv_display_set_buffers(display, frame, NULL, (uint32_t)bytes, LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(display, flush);
+    lv_indev_t *indev = lv_indev_create();
+    lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(indev, pointer);
+    tn_host_t host = {.action = on_action, .local_time = local_time};
+    tn = tn_create(display, glass, &host);
+    return tn != NULL;
+}
+
+int tnw_load(const char *json)
+{
+    last_error[0] = 0;
+    return tn && tn_load(tn, json, last_error, sizeof last_error);
+}
+
+const char *tnw_error(void) { return last_error; }
+int tnw_set(const char *key, const char *json) { return tn && tn_set(tn, key, json); }
+int tnw_page(void) { return tn ? tn_page(tn) : 0; }
+int tnw_page_count(void) { return tn ? tn_page_count(tn) : 0; }
+void tnw_show_page(int index) { if (tn) tn_show_page(tn, index, true); }
+void tnw_pointer(int x, int y, int down) { finger_x = x; finger_y = y; finger_down = down != 0; }
+
+void tnw_set_time(int hour, int minute, int wday, int mday, int month)
+{
+    time_fixed = hour >= 0;
+    memset(&fixed_time, 0, sizeof fixed_time);
+    fixed_time.tm_hour = hour; fixed_time.tm_min = minute;
+    fixed_time.tm_wday = wday; fixed_time.tm_mday = mday; fixed_time.tm_mon = month;
+}
+
+/* Run `ms` of the glass's time. 1 when the picture changed. */
+int tnw_step(int ms)
+{
+    if (!tn) return 0;
+    /* In steps a device would take, so a long pause of the tab does not skip an
+     * animation's frames in one jump. */
+    if (ms > 250) ms = 250;
+    while (ms > 0) {
+        int step = ms > 16 ? 16 : ms;
+        now_ms += (uint32_t)step;
+        ms -= step;
+        lv_timer_handler();
+    }
+    if (!dirty) return 0;
+    dirty = false;
+    size_t n = (size_t)W * H;
+    if (glass == TN_GLASS_LCD) {
+        for (size_t i = 0; i < n; i++) {
+            uint16_t p = (uint16_t)(frame[2 * i] | frame[2 * i + 1] << 8);
+            rgba[4 * i] = (uint8_t)(((p >> 11) & 31) * 255 / 31);
+            rgba[4 * i + 1] = (uint8_t)(((p >> 5) & 63) * 255 / 63);
+            rgba[4 * i + 2] = (uint8_t)((p & 31) * 255 / 31);
+            rgba[4 * i + 3] = 255;
+        }
+    } else {
+        int inks = glass == TN_GLASS_INK4 ? 4 : 2;
+        for (size_t i = 0; i < n; i++) {
+            uint8_t v = (uint8_t)(tn_ink_level(frame[i], inks) * 255 / (inks - 1));
+            rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = v;
+            rgba[4 * i + 3] = 255;
+        }
+    }
+    return 1;
+}
+
+const uint8_t *tnw_pixels(void) { return rgba; }
+
+/* The oldest action not yet taken, as "id\nvalue", or NULL. */
+const char *tnw_take_action(void)
+{
+    if (action_count == 0) return NULL;
+    snprintf(action_out, sizeof action_out, "%s", actions[action_head]);
+    action_head = (action_head + 1) % ACTIONS;
+    action_count--;
+    return action_out;
+}
+
+int main(void) { return 0; }

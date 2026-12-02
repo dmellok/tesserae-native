@@ -1,0 +1,52 @@
+{
+ "scene": 0,
+ "scale": 1.5,
+ "pages": [
+  {
+   "root": {
+    "type": "grid",
+    "cols": 2,
+    "rows": 2,
+    "children": [
+     {
+      "type": "value",
+      "label": "Living room",
+      "icon": "thermometer-simple",
+      "bind": "living_temp",
+      "unit": "°C",
+      "precision": 1
+     },
+     {
+      "type": "gauge",
+      "label": "Humidity",
+      "icon": "drop",
+      "bind": "humidity",
+      "unit": "%"
+     },
+     {
+      "type": "toggle",
+      "label": "Floor lamp",
+      "icon": "lightbulb",
+      "bind": "lamp",
+      "action": "lamp.toggle"
+     },
+     {
+      "type": "toggle",
+      "label": "Front door",
+      "icon": "lock",
+      "bind": "door",
+      "action": "door.toggle",
+      "on": "Locked",
+      "off": "Unlocked"
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "living_temp": 21.4,
+  "humidity": 46,
+  "lamp": true,
+  "door": false
+ }
+}

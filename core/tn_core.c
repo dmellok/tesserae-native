@@ -1,0 +1,331 @@
+/* The instance: scene, values, pages, fonts. Components are in tn_components.c. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "tn_internal.h"
+
+extern const unsigned char tn_font_regular[], tn_font_semibold[], tn_font_display[];
+extern const size_t tn_font_regular_len, tn_font_semibold_len, tn_font_display_len;
+
+enum { FACE_REGULAR = 0, FACE_SEMIBOLD, FACE_DISPLAY, FACE_ICONS };
+
+/* ---- JSON helpers -------------------------------------------------------- */
+
+const char *tn_str(const cJSON *node, const char *key, const char *fallback)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(node, key);
+    return cJSON_IsString(v) && v->valuestring ? v->valuestring : fallback;
+}
+
+double tn_num(const cJSON *node, const char *key, double fallback)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(node, key);
+    return cJSON_IsNumber(v) ? v->valuedouble : fallback;
+}
+
+bool tn_flag(const cJSON *node, const char *key, bool fallback)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(node, key);
+    return cJSON_IsBool(v) ? cJSON_IsTrue(v) : fallback;
+}
+
+/* ---- sizes and fonts ----------------------------------------------------- */
+
+int32_t tn_px(const tn_t *tn, int32_t design)
+{
+    if (design == 0) return 0;
+    int32_t v = (design * tn->scale_pct + (design > 0 ? 50 : -50)) / 100;
+    if (v == 0) v = design > 0 ? 1 : -1;
+    return v;
+}
+
+static const lv_font_t *font_get(tn_t *tn, int face, int32_t px)
+{
+    for (int i = 0; i < tn->font_count; i++)
+        if (tn->fonts[i].face == face && tn->fonts[i].px == px) return tn->fonts[i].font;
+    if (tn->font_count == TN_FONT_SLOTS) return LV_FONT_DEFAULT;
+    const unsigned char *data = tn_font_regular;
+    size_t len = tn_font_regular_len;
+    if (face == FACE_SEMIBOLD) { data = tn_font_semibold; len = tn_font_semibold_len; }
+    if (face == FACE_DISPLAY) { data = tn_font_display; len = tn_font_display_len; }
+    if (face == FACE_ICONS) { data = tn_icons_ttf; len = tn_icons_ttf_len; }
+    lv_font_t *font = lv_tiny_ttf_create_data_ex(data, len, px,
+                                                 LV_FONT_KERNING_NONE, /* the faces carry no pair table (assets/fonts/build_fonts.sh) */
+                                                 LV_TINY_TTF_CACHE_GLYPH_CNT);
+    if (!font) return LV_FONT_DEFAULT;
+    tn->fonts[tn->font_count].face = face;
+    tn->fonts[tn->font_count].px = px;
+    tn->fonts[tn->font_count].font = font;
+    tn->font_count++;
+    return font;
+}
+
+const lv_font_t *tn_font(tn_t *tn, tn_type_t type)
+{
+    static const struct { int face; int px; } ROLES[TN_TYPE_COUNT] = {
+        [TN_TYPE_CAPTION] = {FACE_REGULAR, 15}, [TN_TYPE_LABEL] = {FACE_SEMIBOLD, 13},
+        [TN_TYPE_BODY] = {FACE_REGULAR, 19},    [TN_TYPE_STRONG] = {FACE_SEMIBOLD, 19},
+        [TN_TYPE_TITLE] = {FACE_SEMIBOLD, 26},  [TN_TYPE_NUMBER] = {FACE_DISPLAY, 54},
+        [TN_TYPE_HERO] = {FACE_DISPLAY, 108},
+    };
+    return font_get(tn, ROLES[type].face, tn_px(tn, ROLES[type].px));
+}
+
+const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px) { return font_get(tn, FACE_ICONS, tn_px(tn, design_px)); }
+
+bool tn_icon_utf8(const char *name, char *buf)
+{
+    if (!name) return false;
+    size_t lo = 0, hi = tn_icons_count;
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        int c = strcmp(name, tn_icons[mid].name);
+        if (c == 0) {
+            uint32_t cp = tn_icons[mid].cp; /* all in the BMP private use area: three bytes */
+            buf[0] = (char)(0xE0 | (cp >> 12));
+            buf[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            buf[2] = (char)(0x80 | (cp & 0x3F));
+            buf[3] = 0;
+            return true;
+        }
+        if (c < 0) hi = mid; else lo = mid + 1;
+    }
+    return false;
+}
+
+/* ---- bindings ------------------------------------------------------------ */
+
+static void binding_gone(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    lv_obj_t *obj = lv_event_get_target_obj(e);
+    for (int i = tn->binding_count - 1; i >= 0; i--) {
+        if (tn->bindings[i].obj != obj) continue;
+        if (tn->bindings[i].state) {
+            lv_anim_delete(tn->bindings[i].state, NULL);
+            free(tn->bindings[i].state);
+        }
+        tn->bindings[i] = tn->bindings[--tn->binding_count];
+    }
+}
+
+tn_binding_t *tn_bind(tn_t *tn, const char *key, lv_obj_t *obj, tn_apply_fn apply, void *state)
+{
+    if (tn->binding_count == tn->binding_cap) {
+        int cap = tn->binding_cap ? tn->binding_cap * 2 : 16;
+        tn_binding_t *grown = realloc(tn->bindings, (size_t)cap * sizeof *grown);
+        if (!grown) { free(state); return NULL; }
+        tn->bindings = grown;
+        tn->binding_cap = cap;
+    }
+    bool seen = false;
+    for (int i = 0; i < tn->binding_count; i++) seen |= tn->bindings[i].obj == obj;
+    if (!seen) lv_obj_add_event_cb(obj, binding_gone, LV_EVENT_DELETE, tn);
+    tn_binding_t *b = &tn->bindings[tn->binding_count++];
+    memset(b, 0, sizeof *b);
+    snprintf(b->key, sizeof b->key, "%s", key ? key : "");
+    b->obj = obj;
+    b->apply = apply;
+    b->state = state;
+    if (apply) apply(tn, b, key ? cJSON_GetObjectItemCaseSensitive(tn->data, key) : NULL, true);
+    return b;
+}
+
+void tn_emit(tn_t *tn, const char *action, const char *value_json)
+{
+    if (action && tn->host.action) tn->host.action(action, value_json ? value_json : "null", tn->host.ctx);
+}
+
+bool tn_set(tn_t *tn, const char *key, const char *value_json)
+{
+    cJSON *value = cJSON_Parse(value_json);
+    if (!value || !key) { cJSON_Delete(value); return false; }
+    if (!tn->data) tn->data = cJSON_CreateObject();
+    if (cJSON_GetObjectItemCaseSensitive(tn->data, key)) cJSON_ReplaceItemInObjectCaseSensitive(tn->data, key, value);
+    else cJSON_AddItemToObject(tn->data, key, value);
+    for (int i = 0; i < tn->binding_count; i++) {
+        tn_binding_t *b = &tn->bindings[i];
+        if (b->apply && strcmp(b->key, key) == 0) b->apply(tn, b, value, false);
+    }
+    return true;
+}
+
+/* ---- pages --------------------------------------------------------------- */
+
+static const cJSON *pages(const tn_t *tn) { return cJSON_GetObjectItemCaseSensitive(tn->scene, "pages"); }
+
+int tn_page_count(const tn_t *tn) { return tn->scene ? cJSON_GetArraySize(pages(tn)) : 0; }
+int tn_page(const tn_t *tn) { return tn->page; }
+
+static void on_gesture(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
+    int count = tn_page_count(tn);
+    if (dir == LV_DIR_LEFT && tn->page + 1 < count) tn_show_page(tn, tn->page + 1, true);
+    if (dir == LV_DIR_RIGHT && tn->page > 0) tn_show_page(tn, tn->page - 1, true);
+}
+
+static void rise_y(void *obj, int32_t v) { lv_obj_set_style_translate_y(obj, v, 0); }
+static void rise_opa(void *obj, int32_t v) { lv_obj_set_style_opa(obj, (lv_opa_t)v, 0); }
+
+/* The cards of a page come up one after the other. */
+static void entrance(tn_t *tn, lv_obj_t *root)
+{
+    uint32_t n = lv_obj_get_child_count(root);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *child = lv_obj_get_child(root, (int32_t)i);
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, child);
+        lv_anim_set_delay(&a, 60 + i * 45);
+        lv_anim_set_duration(&a, 420);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+        lv_anim_set_early_apply(&a, true);
+        lv_anim_set_values(&a, tn_px(tn, 18), 0);
+        lv_anim_set_exec_cb(&a, rise_y);
+        lv_anim_start(&a);
+        lv_anim_set_values(&a, 0, 255);
+        lv_anim_set_exec_cb(&a, rise_opa);
+        lv_anim_start(&a);
+    }
+}
+
+void tn_show_page(tn_t *tn, int index, bool animate)
+{
+    int count = tn_page_count(tn);
+    if (count == 0) return;
+    if (index < 0) index = 0;
+    if (index >= count) index = count - 1;
+    const cJSON *page = cJSON_GetArrayItem(pages(tn), index);
+    bool forward = index >= tn->page;
+    tn->page = index;
+
+    lv_obj_t *screen = lv_obj_create(NULL);
+    lv_obj_remove_style_all(screen);
+    lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(screen, tn->theme.page, 0);
+    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(screen, tn->theme.text, 0);
+    lv_obj_set_style_text_font(screen, tn_font(tn, TN_TYPE_BODY), 0);
+    lv_obj_add_event_cb(screen, on_gesture, LV_EVENT_GESTURE, tn);
+
+    int32_t pad = tn_px(tn, (int32_t)tn_num(tn->scene, "pad", 16));
+    lv_obj_set_style_pad_all(screen, pad, 0);
+    lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(screen, tn_px(tn, 10), 0);
+
+    lv_obj_t *root = NULL;
+    const cJSON *node = cJSON_GetObjectItemCaseSensitive(page, "root");
+    if (node) root = tn_build_node(tn, screen, node);
+    if (root) {
+        lv_obj_set_width(root, lv_pct(100));
+        lv_obj_set_flex_grow(root, 1);
+    }
+
+    if (count > 1) { /* one dot a page */
+        lv_obj_t *dots = lv_obj_create(screen);
+        lv_obj_remove_style_all(dots);
+        lv_obj_set_size(dots, lv_pct(100), tn_px(tn, 8));
+        lv_obj_set_flex_flow(dots, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(dots, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(dots, tn_px(tn, 8), 0);
+        for (int i = 0; i < count; i++) {
+            lv_obj_t *dot = lv_obj_create(dots);
+            lv_obj_remove_style_all(dot);
+            lv_obj_set_size(dot, tn_px(tn, i == index ? 20 : 8), tn_px(tn, 8));
+            lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+            lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(dot, i == index ? tn->theme.text : tn->theme.line, 0);
+        }
+    }
+
+    bool move = animate && tn->theme.motion && tn->shown;
+    if (move) {
+        lv_screen_load_anim(screen, forward ? LV_SCREEN_LOAD_ANIM_MOVE_LEFT : LV_SCREEN_LOAD_ANIM_MOVE_RIGHT,
+                            340, 0, true);
+    } else {
+        lv_obj_t *old = lv_display_get_screen_active(tn->display);
+        lv_screen_load(screen);
+        if (old && old != screen) lv_obj_delete(old);
+        if (animate && tn->theme.motion && root) entrance(tn, root);
+    }
+    tn->shown = true;
+    tn_clock_tick(tn);
+}
+
+/* ---- scene --------------------------------------------------------------- */
+
+static void clock_timer(lv_timer_t *t) { tn_clock_tick(lv_timer_get_user_data(t)); }
+
+tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
+{
+    tn_t *tn = calloc(1, sizeof *tn);
+    if (!tn) return NULL;
+    tn->display = display;
+    tn->glass = glass;
+    if (host) tn->host = *host;
+    tn->scale_pct = 100;
+    tn->data = cJSON_CreateObject();
+    tn_theme_pick(&tn->theme, NULL, glass);
+    tn->clock_timer = lv_timer_create(clock_timer, 1000, tn);
+    return tn;
+}
+
+void tn_destroy(tn_t *tn)
+{
+    if (!tn) return;
+    lv_timer_delete(tn->clock_timer);
+    lv_obj_t *blank = lv_obj_create(NULL);
+    lv_obj_t *old = lv_display_get_screen_active(tn->display);
+    lv_screen_load(blank);
+    if (old) lv_obj_delete(old);
+    for (int i = 0; i < tn->font_count; i++) lv_tiny_ttf_destroy(tn->fonts[i].font);
+    cJSON_Delete(tn->scene);
+    cJSON_Delete(tn->data);
+    free(tn->bindings);
+    free(tn);
+}
+
+bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
+{
+    cJSON *scene = cJSON_Parse(scene_json);
+    if (!scene) {
+        if (err) snprintf(err, err_len, "the scene is not JSON");
+        return false;
+    }
+    const cJSON *list = cJSON_GetObjectItemCaseSensitive(scene, "pages");
+    if (!cJSON_IsArray(list) || cJSON_GetArraySize(list) == 0) {
+        if (err) snprintf(err, err_len, "the scene has no pages");
+        cJSON_Delete(scene);
+        return false;
+    }
+    bool first = tn->scene == NULL;
+    cJSON_Delete(tn->scene);
+    tn->scene = scene;
+
+    tn_theme_pick(&tn->theme, tn_str(scene, "theme", NULL), tn->glass);
+    const char *accent = tn_str(scene, "accent", NULL);
+    if (accent && accent[0] == '#' && !tn->theme.ink)
+        tn->theme.accent = lv_color_hex((uint32_t)strtoul(accent + 1, NULL, 16));
+
+    int32_t w = lv_display_get_horizontal_resolution(tn->display);
+    int32_t h = lv_display_get_vertical_resolution(tn->display);
+    tn->scale_pct = (int32_t)(tn_num(scene, "scale", 1.0) * 100.0 * (w < h ? w : h) / 480.0);
+    if (tn->scale_pct < 25) tn->scale_pct = 25;
+
+    /* The scene's values are what shows until the host sets a key; a value the
+     * host has set stays over a reload. */
+    const cJSON *defaults = cJSON_GetObjectItemCaseSensitive(scene, "data");
+    const cJSON *item;
+    cJSON_ArrayForEach(item, defaults) {
+        if (!cJSON_GetObjectItemCaseSensitive(tn->data, item->string))
+            cJSON_AddItemToObject(tn->data, item->string, cJSON_Duplicate(item, true));
+    }
+
+    int page = tn->page < cJSON_GetArraySize(list) ? tn->page : 0;
+    tn->page = page;
+    tn_show_page(tn, page, first);
+    return true;
+}

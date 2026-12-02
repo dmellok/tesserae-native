@@ -1,0 +1,66 @@
+/* Tesserae native renderer: a scene document drawn with LVGL.
+ *
+ * The same code runs on a device, in the editor as WebAssembly, and on the
+ * server as a headless render. A scene is JSON (docs/SCENE.md): pages of
+ * components, with values bound by key. The host owns the display, the input
+ * device and the clock; this library owns everything drawn.
+ */
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <time.h>
+
+#include "lvgl.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* What the panel can show. It picks the palette and whether anything moves. */
+typedef enum {
+    TN_GLASS_LCD = 0, /* lit, colour, animated */
+    TN_GLASS_INK4,    /* e-paper, four greys, nothing moves */
+    TN_GLASS_INK2,    /* e-paper, black and white, nothing moves */
+} tn_glass_t;
+
+typedef struct tn tn_t;
+
+typedef struct {
+    /* A component asked for something: `id` is the scene's action id, `value`
+     * a JSON value (the new state of a toggle, null for a button). */
+    void (*action)(const char *id, const char *value_json, void *ctx);
+    /* Local time for the clock. NULL uses the C library's localtime(). */
+    bool (*local_time)(struct tm *out, void *ctx);
+    void *ctx;
+} tn_host_t;
+
+tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host);
+void tn_destroy(tn_t *tn);
+
+/* Replace the scene. On failure the old scene stays and `err` says why. */
+bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len);
+
+/* Set one bound value; every component bound to `key` updates (and, on a lit
+ * glass, animates). `value_json` is any JSON value. False if it did not parse. */
+bool tn_set(tn_t *tn, const char *key, const char *value_json);
+
+/* Pages. */
+int tn_page_count(const tn_t *tn);
+int tn_page(const tn_t *tn);
+void tn_show_page(tn_t *tn, int index, bool animate);
+
+/* ---- ink (tn_ink.c; free of LVGL) ---------------------------------------
+ * A paper glass renders in 8-bit luma and prints in inks. Level 0 is black,
+ * the highest level white. */
+uint8_t tn_ink_level(uint8_t luma, int inks);
+/* One row of luma to the 2bpp wire layout (4 px a byte, first pixel highest,
+ * 0 black to 3 white). `w` must be a multiple of 4. */
+void tn_ink4_pack_row(const uint8_t *luma, uint8_t *out, int w);
+/* One row of luma to 1bpp (8 px a byte, first pixel highest, 1 white). */
+void tn_ink2_pack_row(const uint8_t *luma, uint8_t *out, int w);
+
+#ifdef __cplusplus
+}
+#endif

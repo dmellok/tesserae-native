@@ -1,0 +1,816 @@
+/* Components: what a scene node becomes. Each takes its colours from the theme
+ * and its sizes from tn_px(), so one description draws on any glass. */
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "tn_internal.h"
+
+#define MUTED_OPA 150 /* muted text is the text colour, thinner: it follows a card that inverts */
+
+/* ---- parts --------------------------------------------------------------- */
+
+static lv_obj_t *box(lv_obj_t *parent)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    return o;
+}
+
+static lv_obj_t *flex(lv_obj_t *parent, bool row)
+{
+    lv_obj_t *o = box(parent);
+    lv_obj_set_flex_flow(o, row ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_width(o, lv_pct(100));
+    lv_obj_set_height(o, LV_SIZE_CONTENT);
+    return o;
+}
+
+static lv_obj_t *spacer(lv_obj_t *parent)
+{
+    lv_obj_t *o = box(parent);
+    lv_obj_set_size(o, 1, 1);
+    lv_obj_set_flex_grow(o, 1);
+    return o;
+}
+
+static lv_obj_t *text(tn_t *tn, lv_obj_t *parent, const char *s, tn_type_t type, bool muted)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_remove_style_all(l);
+    lv_obj_set_style_text_font(l, tn_font(tn, type), 0);
+    if (muted) lv_obj_set_style_text_opa(l, MUTED_OPA, 0);
+    if (type == TN_TYPE_LABEL) {
+        lv_obj_set_style_text_letter_space(l, tn_px(tn, 1), 0);
+        char up[96];
+        size_t i = 0;
+        for (; s && s[i] && i < sizeof up - 1; i++) up[i] = (char)(((unsigned char)s[i] < 128) ? toupper((unsigned char)s[i]) : s[i]);
+        up[i] = 0;
+        lv_label_set_text(l, up);
+    } else {
+        lv_label_set_text(l, s ? s : "");
+    }
+    return l;
+}
+
+static lv_obj_t *icon(tn_t *tn, lv_obj_t *parent, const char *name, int32_t design_px)
+{
+    char utf8[5];
+    if (!tn_icon_utf8(name, utf8)) return NULL;
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_remove_style_all(l);
+    lv_obj_set_style_text_font(l, tn_icon_font(tn, design_px), 0);
+    lv_label_set_text(l, utf8);
+    return l;
+}
+
+/* Large figures without the air a font keeps above and below a line: the box is
+ * as high as a digit and its bottom is the baseline, so what stands beside or
+ * under a figure is set against the ink and not against the line. */
+static lv_obj_t *figure(tn_t *tn, lv_obj_t *parent, tn_type_t type)
+{
+    const lv_font_t *font = tn_font(tn, type);
+    lv_font_glyph_dsc_t g;
+    int32_t digit = lv_font_get_glyph_dsc(font, &g, '0', 0) ? g.box_h : font->line_height - font->base_line;
+    lv_obj_t *wrap = box(parent);
+    lv_obj_add_flag(wrap, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_size(wrap, LV_SIZE_CONTENT, digit);
+    lv_obj_t *l = text(tn, wrap, "", type, false);
+    lv_obj_align(l, LV_ALIGN_BOTTOM_LEFT, 0, font->base_line);
+    return l;
+}
+
+static const lv_style_prop_t EASE_PROPS[] = {LV_STYLE_BG_COLOR, LV_STYLE_TEXT_COLOR, LV_STYLE_BORDER_COLOR,
+                                             LV_STYLE_TRANSLATE_X, LV_STYLE_BG_OPA, 0};
+static lv_style_transition_dsc_t EASE;
+
+static void ease(tn_t *tn, lv_obj_t *o)
+{
+    if (!tn->theme.motion) return;
+    if (!EASE.props) lv_style_transition_dsc_init(&EASE, EASE_PROPS, lv_anim_path_ease_out, 220, 0, NULL);
+    lv_obj_set_style_transition(o, &EASE, 0);
+    lv_obj_set_style_transition(o, &EASE, LV_STATE_CHECKED);
+    lv_obj_set_style_transition(o, &EASE, LV_STATE_PRESSED);
+}
+
+/* A card: the ground every component stands on. A column by default. */
+static lv_obj_t *card(tn_t *tn, lv_obj_t *parent)
+{
+    const tn_theme_t *t = &tn->theme;
+    lv_obj_t *c = box(parent);
+    lv_obj_set_size(c, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_bg_color(c, t->card, 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(c, t->text, 0);
+    lv_obj_set_style_radius(c, tn_px(tn, 22), 0);
+    lv_obj_set_style_pad_all(c, tn_px(tn, 20), 0);
+    lv_obj_set_style_pad_row(c, tn_px(tn, 6), 0);
+    if (t->border) {
+        lv_obj_set_style_border_width(c, t->ink ? tn_px(tn, t->border) : t->border, 0);
+        lv_obj_set_style_border_color(c, t->border_color, 0);
+    }
+    if (t->shadow) {
+        lv_obj_set_style_shadow_width(c, tn_px(tn, t->shadow), 0);
+        lv_obj_set_style_shadow_offset_y(c, tn_px(tn, 6), 0);
+        lv_obj_set_style_shadow_color(c, lv_color_black(), 0);
+        lv_obj_set_style_shadow_opa(c, t->shadow_opa, 0);
+    }
+    return c;
+}
+
+/* The line at the top of a card: an icon and what the card is. */
+static lv_obj_t *header(tn_t *tn, lv_obj_t *c, const cJSON *node)
+{
+    const char *label = tn_str(node, "label", NULL);
+    const char *name = tn_str(node, "icon", NULL);
+    if (!label && !name) return NULL;
+    lv_obj_t *row = flex(c, true);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 8), 0);
+    lv_obj_t *i = icon(tn, row, name, 20);
+    if (i) lv_obj_set_style_text_opa(i, MUTED_OPA, 0);
+    if (label) text(tn, row, label, TN_TYPE_LABEL, true);
+    return row;
+}
+
+static void format_number(char *buf, size_t len, double v, int precision)
+{
+    if (precision < 0) precision = fabs(v - round(v)) < 0.05 ? 0 : 1;
+    snprintf(buf, len, "%.*f", precision, v);
+    /* A real minus sign reads better than a hyphen at this size. */
+    if (buf[0] == '-' && strlen(buf) + 3 < len) {
+        memmove(buf + 3, buf + 1, strlen(buf));
+        memcpy(buf, "\xE2\x88\x92", 3);
+    }
+}
+
+/* ---- a number that counts to its new value -------------------------------- */
+
+typedef struct {
+    lv_obj_t *label;
+    lv_obj_t *arc;       /* a gauge's arc, or NULL */
+    double shown, from, to;
+    double min, max;
+    int precision;
+    bool has;
+} number_t;
+
+static void number_paint(number_t *n)
+{
+    char buf[32];
+    format_number(buf, sizeof buf, n->shown, n->precision);
+    lv_label_set_text(n->label, buf);
+    if (n->arc) {
+        double span = n->max - n->min;
+        double part = span > 0 ? (n->shown - n->min) / span : 0;
+        if (part < 0) part = 0;
+        if (part > 1) part = 1;
+        lv_arc_set_value(n->arc, (int32_t)(part * 1000));
+    }
+}
+
+static void number_step(void *var, int32_t v)
+{
+    number_t *n = var;
+    n->shown = n->from + (n->to - n->from) * v / 1000.0;
+    number_paint(n);
+}
+
+static void number_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    number_t *n = b->state;
+    if (cJSON_IsString(value)) {
+        lv_anim_delete(n, NULL);
+        lv_label_set_text(n->label, value->valuestring);
+        n->has = false;
+        return;
+    }
+    if (!cJSON_IsNumber(value)) {
+        lv_label_set_text(n->label, "\xE2\x80\x93");
+        if (n->arc) lv_arc_set_value(n->arc, 0);
+        n->has = false;
+        return;
+    }
+    double to = value->valuedouble;
+    if (!tn->theme.motion || (!n->has && !first)) {
+        lv_anim_delete(n, NULL);
+        n->shown = n->to = to;
+        n->has = true;
+        number_paint(n);
+        return;
+    }
+    /* On a lit glass the first value counts up from the bottom of its range,
+     * and a later one from what is shown. */
+    n->from = n->has ? n->shown : (n->arc ? n->min : to);
+    n->to = to;
+    n->has = true;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, n);
+    lv_anim_set_values(&a, 0, 1000);
+    lv_anim_set_duration(&a, first ? 900 : 520);
+    lv_anim_set_delay(&a, first ? 200 : 0);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_exec_cb(&a, number_step);
+    lv_anim_set_early_apply(&a, true);
+    lv_anim_start(&a);
+}
+
+/* A big number with its unit on the same baseline. */
+static number_t *number_row(tn_t *tn, lv_obj_t *parent, const cJSON *node, tn_type_t type, lv_obj_t **row_out)
+{
+    number_t *n = calloc(1, sizeof *n);
+    if (!n) return NULL;
+    lv_obj_t *row = flex(parent, true);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 4), 0);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    n->label = figure(tn, row, type);
+    n->precision = (int)tn_num(node, "precision", -1);
+    n->min = tn_num(node, "min", 0);
+    n->max = tn_num(node, "max", 100);
+    const char *unit = tn_str(node, "unit", NULL);
+    if (unit) {
+        lv_obj_t *u = text(tn, row, unit, TN_TYPE_BODY, true);
+        lv_obj_set_style_translate_y(u, tn_font(tn, TN_TYPE_BODY)->base_line, 0);
+    }
+    if (row_out) *row_out = row;
+    return n;
+}
+
+/* ---- a line of history ---------------------------------------------------- */
+
+typedef struct {
+    lv_obj_t *chart;
+    lv_chart_series_t *series;
+    int32_t *points;
+    int count;
+} history_t;
+
+static void history_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    history_t *h = b->state;
+    int count = cJSON_IsArray(value) ? cJSON_GetArraySize(value) : 0;
+    if (count < 2) { lv_obj_add_flag(h->chart, LV_OBJ_FLAG_HIDDEN); return; }
+    lv_obj_remove_flag(h->chart, LV_OBJ_FLAG_HIDDEN);
+    int32_t *points = realloc(h->points, (size_t)count * sizeof *points);
+    if (!points) return;
+    h->points = points;
+    h->count = count;
+    int32_t lo = INT32_MAX, hi = INT32_MIN;
+    for (int i = 0; i < count; i++) {
+        const cJSON *v = cJSON_GetArrayItem(value, i);
+        points[i] = (int32_t)lround((cJSON_IsNumber(v) ? v->valuedouble : 0) * 100.0);
+        if (points[i] < lo) lo = points[i];
+        if (points[i] > hi) hi = points[i];
+    }
+    int32_t room = (hi - lo) / 8 + 1;
+    lv_chart_set_point_count(h->chart, (uint32_t)count);
+    lv_chart_set_axis_range(h->chart, LV_CHART_AXIS_PRIMARY_Y, lo - room, hi + room);
+    lv_chart_set_series_ext_y_array(h->chart, h->series, h->points);
+    lv_chart_refresh(h->chart);
+}
+
+static void history_gone(lv_event_t *e) { free(((history_t *)lv_event_get_user_data(e))->points); }
+
+static lv_obj_t *history(tn_t *tn, lv_obj_t *parent, lv_obj_t *owner, const char *key, int32_t design_h)
+{
+    history_t *h = calloc(1, sizeof *h);
+    if (!h) return NULL;
+    lv_obj_t *c = lv_chart_create(parent);
+    lv_obj_remove_style_all(c);
+    lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_width(c, lv_pct(100));
+    if (design_h > 0) lv_obj_set_height(c, tn_px(tn, design_h));
+    else lv_obj_set_flex_grow(c, 1);
+    lv_chart_set_type(c, LV_CHART_TYPE_LINE);
+    lv_chart_set_div_line_count(c, 0, 0);
+    lv_obj_set_style_line_width(c, tn_px(tn, 3), LV_PART_ITEMS);
+    lv_obj_set_style_line_rounded(c, true, LV_PART_ITEMS);
+    lv_obj_set_style_width(c, 0, LV_PART_INDICATOR);
+    lv_obj_set_style_height(c, 0, LV_PART_INDICATOR);
+    lv_obj_set_style_pad_ver(c, tn_px(tn, 3), 0);
+    h->chart = c;
+    h->series = lv_chart_add_series(c, tn->theme.accent, LV_CHART_AXIS_PRIMARY_Y);
+    /* Bound to the chart itself: its points are freed before its binding is. */
+    (void)owner;
+    lv_obj_add_event_cb(c, history_gone, LV_EVENT_DELETE, h);
+    tn_bind(tn, key, c, history_apply, h);
+    return c;
+}
+
+/* ---- value ---------------------------------------------------------------- */
+
+static void caption_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    lv_obj_t *label = *(lv_obj_t **)b->state;
+    lv_label_set_text(label, cJSON_IsString(value) ? value->valuestring : "");
+}
+
+static void bind_text(tn_t *tn, lv_obj_t *owner, lv_obj_t *label, const char *key)
+{
+    lv_obj_t **slot = malloc(sizeof *slot);
+    if (!slot) return;
+    *slot = label;
+    tn_bind(tn, key, owner, caption_apply, slot);
+}
+
+static lv_obj_t *build_value(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    spacer(c);
+    number_t *n = number_row(tn, c, node, TN_TYPE_NUMBER, NULL);
+    const char *caption = tn_str(node, "caption", NULL);
+    const char *caption_key = tn_str(node, "caption_bind", NULL);
+    if (caption || caption_key) {
+        lv_obj_t *l = text(tn, c, caption ? caption : "", TN_TYPE_CAPTION, true);
+        if (caption_key) bind_text(tn, c, l, caption_key);
+    }
+    const char *spark = tn_str(node, "history", NULL);
+    if (spark) {
+        lv_obj_t *gap = box(c);
+        lv_obj_set_size(gap, 1, tn_px(tn, 4));
+        history(tn, c, c, spark, 40);
+    }
+    if (n) tn_bind(tn, tn_str(node, "bind", ""), c, number_apply, n);
+    return c;
+}
+
+/* ---- gauge ---------------------------------------------------------------- */
+
+/* The arc is a circle as large as its area allows, in the middle of it. */
+static void gauge_fit(lv_event_t *e)
+{
+    lv_obj_t *area = lv_event_get_target_obj(e);
+    lv_obj_t *arc = lv_event_get_user_data(e);
+    int32_t w = lv_obj_get_content_width(area), h = lv_obj_get_content_height(area);
+    int32_t side = w < h ? w : h;
+    lv_obj_set_size(arc, side, side);
+    lv_obj_center(arc);
+}
+
+static lv_obj_t *build_gauge(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const tn_theme_t *t = &tn->theme;
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    lv_obj_t *area = box(c);
+    lv_obj_set_width(area, lv_pct(100));
+    lv_obj_set_flex_grow(area, 1);
+
+    lv_obj_t *arc = lv_arc_create(area);
+    lv_obj_remove_style_all(arc);
+    lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(area, gauge_fit, LV_EVENT_SIZE_CHANGED, arc);
+    lv_arc_set_rotation(arc, 135);
+    lv_arc_set_bg_angles(arc, 0, 270);
+    lv_arc_set_range(arc, 0, 1000);
+    lv_arc_set_value(arc, 0);
+    int32_t width = tn_px(tn, 12);
+    lv_obj_set_style_arc_width(arc, width, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(arc, t->line, LV_PART_MAIN);
+    lv_obj_set_style_arc_opa(arc, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(arc, true, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(arc, width, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(arc, t->accent, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_opa(arc, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
+
+    lv_obj_t *middle = box(area);
+    lv_obj_set_size(middle, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(middle, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(middle, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_center(middle);
+    number_t *n = calloc(1, sizeof *n);
+    if (n) {
+        n->label = text(tn, middle, "", TN_TYPE_TITLE, false);
+        n->arc = arc;
+        n->precision = (int)tn_num(node, "precision", -1);
+        n->min = tn_num(node, "min", 0);
+        n->max = tn_num(node, "max", 100);
+    }
+    const char *unit = tn_str(node, "unit", NULL);
+    if (unit) text(tn, middle, unit, TN_TYPE_CAPTION, true);
+    if (n) tn_bind(tn, tn_str(node, "bind", ""), c, number_apply, n);
+    return c;
+}
+
+/* ---- toggle --------------------------------------------------------------- */
+
+typedef struct {
+    tn_t *tn;
+    lv_obj_t *card, *track, *knob, *state_label;
+    char action[48];
+    char on_text[24], off_text[24];
+    bool on;
+} toggle_t;
+
+static void toggle_paint(toggle_t *g)
+{
+    lv_obj_t *all[] = {g->card, g->track, g->knob};
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++) {
+        if (g->on) lv_obj_add_state(all[i], LV_STATE_CHECKED);
+        else lv_obj_remove_state(all[i], LV_STATE_CHECKED);
+    }
+    lv_label_set_text(g->state_label, g->on ? g->on_text : g->off_text);
+}
+
+static bool truthy(const cJSON *v)
+{
+    if (cJSON_IsBool(v)) return cJSON_IsTrue(v);
+    if (cJSON_IsNumber(v)) return v->valuedouble != 0;
+    if (cJSON_IsString(v)) return strcmp(v->valuestring, "on") == 0 || strcmp(v->valuestring, "true") == 0;
+    return false;
+}
+
+static void toggle_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    toggle_t *g = b->state;
+    g->on = truthy(value);
+    toggle_paint(g);
+}
+
+static void toggle_tap(lv_event_t *e)
+{
+    toggle_t *g = lv_event_get_user_data(e);
+    /* The glass answers at once; the host's next value confirms or corrects it. */
+    g->on = !g->on;
+    toggle_paint(g);
+    if (g->action[0]) tn_emit(g->tn, g->action, g->on ? "true" : "false");
+}
+
+static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const tn_theme_t *t = &tn->theme;
+    toggle_t *g = calloc(1, sizeof *g);
+    if (!g) return NULL;
+    g->tn = tn;
+    snprintf(g->action, sizeof g->action, "%s", tn_str(node, "action", ""));
+    snprintf(g->on_text, sizeof g->on_text, "%s", tn_str(node, "on", "On"));
+    snprintf(g->off_text, sizeof g->off_text, "%s", tn_str(node, "off", "Off"));
+
+    lv_obj_t *c = card(tn, parent);
+    g->card = c;
+    lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(c, t->accent, LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(c, t->on_accent, LV_STATE_CHECKED);
+    lv_obj_set_style_border_color(c, t->accent, LV_STATE_CHECKED);
+    if (!t->ink) lv_obj_set_style_bg_color(c, t->card_down, LV_STATE_PRESSED);
+    ease(tn, c);
+
+    lv_obj_t *top = flex(c, true);
+    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *i = icon(tn, top, tn_str(node, "icon", "power"), 30);
+    (void)i;
+
+    /* The switch: a track and a knob that crosses it. On paper the track is a
+     * line when off and solid when on, so it reads without a grey. */
+    int32_t tw = tn_px(tn, 50), th = tn_px(tn, 30), inset = tn_px(tn, 4), kn = th - 2 * inset;
+    lv_obj_t *track = box(top);
+    g->track = track;
+    lv_obj_set_size(track, tw, th);
+    lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
+    if (t->ink) {
+        lv_obj_set_style_bg_color(track, t->card, 0);
+        lv_obj_set_style_border_width(track, tn_px(tn, 2), 0);
+        lv_obj_set_style_border_color(track, t->text, 0);
+        lv_obj_set_style_border_color(track, t->on_accent, LV_STATE_CHECKED);
+        lv_obj_set_style_bg_color(track, t->on_accent, LV_STATE_CHECKED);
+    } else {
+        lv_obj_set_style_bg_color(track, t->line, 0);
+        lv_obj_set_style_bg_color(track, t->on_accent, LV_STATE_CHECKED);
+        lv_obj_set_style_bg_opa(track, 70, LV_STATE_CHECKED);
+    }
+    ease(tn, track);
+    lv_obj_t *knob = box(track);
+    g->knob = knob;
+    lv_obj_set_size(knob, kn, kn);
+    lv_obj_align(knob, LV_ALIGN_LEFT_MID, inset - (t->ink ? tn_px(tn, 2) : 0), 0);
+    lv_obj_set_style_radius(knob, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(knob, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(knob, t->ink ? t->text : t->muted, 0);
+    lv_obj_set_style_bg_color(knob, t->ink ? t->accent : t->on_accent, LV_STATE_CHECKED);
+    lv_obj_set_style_translate_x(knob, tw - kn - 2 * inset, LV_STATE_CHECKED);
+    ease(tn, knob);
+
+    spacer(c);
+    text(tn, c, tn_str(node, "label", ""), TN_TYPE_STRONG, false);
+    g->state_label = text(tn, c, "", TN_TYPE_CAPTION, true);
+
+    lv_obj_add_event_cb(c, toggle_tap, LV_EVENT_CLICKED, g);
+    tn_bind(tn, tn_str(node, "bind", ""), c, toggle_apply, g);
+    return c;
+}
+
+/* ---- clock ---------------------------------------------------------------- */
+
+typedef struct {
+    lv_obj_t *time, *date;
+    bool twelve;
+    int minute; /* the minute on the glass, -1 before the first */
+} clock_face_t;
+
+static void clock_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)value; (void)first;
+    clock_face_t *k = b->state;
+    struct tm now;
+    if (tn->host.local_time) {
+        if (!tn->host.local_time(&now, tn->host.ctx)) return;
+    } else {
+        time_t t = time(NULL);
+        struct tm *lt = localtime(&t);
+        if (!lt) return;
+        now = *lt;
+    }
+    int minute = now.tm_hour * 60 + now.tm_min;
+    if (minute == k->minute) return;
+    k->minute = minute;
+    char buf[48];
+    int hour = now.tm_hour;
+    if (k->twelve) { hour %= 12; if (hour == 0) hour = 12; }
+    snprintf(buf, sizeof buf, k->twelve ? "%d:%02d" : "%02d:%02d", hour, now.tm_min);
+    lv_label_set_text(k->time, buf);
+    if (k->date) {
+        static const char *DAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+        static const char *MONTHS[] = {"January", "February", "March", "April", "May", "June", "July",
+                                       "August", "September", "October", "November", "December"};
+        snprintf(buf, sizeof buf, "%s %d %s", DAYS[now.tm_wday % 7], now.tm_mday, MONTHS[now.tm_mon % 12]);
+        lv_label_set_text(k->date, buf);
+    }
+}
+
+void tn_clock_tick(tn_t *tn)
+{
+    for (int i = 0; i < tn->binding_count; i++) {
+        tn_binding_t *b = &tn->bindings[i];
+        if (b->apply == clock_apply) clock_apply(tn, b, NULL, false);
+    }
+}
+
+static lv_obj_t *build_clock(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    clock_face_t *k = calloc(1, sizeof *k);
+    if (!k) return NULL;
+    k->minute = -1;
+    k->twelve = strcmp(tn_str(node, "hours", "24"), "12") == 0;
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    spacer(c);
+    k->time = figure(tn, c, TN_TYPE_HERO);
+    lv_obj_set_style_text_letter_space(k->time, -tn_px(tn, 3), 0);
+    lv_obj_t *air = box(c);
+    lv_obj_set_size(air, 1, tn_px(tn, 6));
+    if (tn_flag(node, "date", true)) k->date = text(tn, c, "", TN_TYPE_BODY, true);
+    const char *caption_key = tn_str(node, "caption_bind", NULL);
+    if (caption_key) {
+        lv_obj_t *l = text(tn, c, "", TN_TYPE_BODY, false);
+        bind_text(tn, c, l, caption_key);
+    }
+    tn_bind(tn, "", c, clock_apply, k);
+    return c;
+}
+
+/* ---- list ----------------------------------------------------------------- */
+
+typedef struct {
+    tn_t *tn;
+    lv_obj_t *rows;
+    int max;
+} list_t;
+
+static void list_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)first;
+    list_t *l = b->state;
+    lv_obj_clean(l->rows);
+    int shown = 0;
+    const cJSON *item;
+    cJSON_ArrayForEach(item, value) {
+        if (shown == l->max) break;
+        const char *main_text = cJSON_IsString(item) ? item->valuestring : tn_str(item, "text", "");
+        const char *detail = cJSON_IsObject(item) ? tn_str(item, "detail", NULL) : NULL;
+        const char *name = cJSON_IsObject(item) ? tn_str(item, "icon", NULL) : NULL;
+        if (shown > 0) { /* a hairline between two rows */
+            lv_obj_t *line = box(l->rows);
+            lv_obj_set_size(line, lv_pct(100), tn->theme.ink ? tn_px(tn, 1) : 1);
+            lv_obj_set_style_bg_color(line, tn->theme.line, 0);
+            lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
+        }
+        lv_obj_t *row = flex(l->rows, true);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(row, tn_px(tn, 10), 0);
+        lv_obj_set_style_pad_ver(row, tn_px(tn, 9), 0);
+        icon(tn, row, name, 20);
+        lv_obj_t *m = text(tn, row, main_text, TN_TYPE_BODY, false);
+        lv_obj_set_flex_grow(m, 1);
+        lv_label_set_long_mode(m, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(m, lv_font_get_line_height(tn_font(tn, TN_TYPE_BODY)));
+        if (detail) text(tn, row, detail, TN_TYPE_CAPTION, true);
+        shown++;
+    }
+    if (shown == 0) text(tn, l->rows, "Nothing here", TN_TYPE_BODY, true);
+}
+
+static lv_obj_t *build_list(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    list_t *l = calloc(1, sizeof *l);
+    if (!l) return NULL;
+    l->tn = tn;
+    l->max = (int)tn_num(node, "max", 4);
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    l->rows = flex(c, false);
+    tn_bind(tn, tn_str(node, "bind", ""), c, list_apply, l);
+    return c;
+}
+
+/* ---- chart ---------------------------------------------------------------- */
+
+static lv_obj_t *build_chart(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    const char *now = tn_str(node, "bind", NULL);
+    if (now) {
+        number_t *n = number_row(tn, c, node, TN_TYPE_TITLE, NULL);
+        if (n) tn_bind(tn, now, c, number_apply, n);
+    }
+    history(tn, c, c, tn_str(node, "history", ""), 0);
+    return c;
+}
+
+/* ---- text and button ------------------------------------------------------ */
+
+static tn_type_t type_named(const char *name)
+{
+    static const char *NAMES[TN_TYPE_COUNT] = {"caption", "label", "body", "strong", "title", "number", "hero"};
+    for (int i = 0; i < TN_TYPE_COUNT; i++)
+        if (name && strcmp(name, NAMES[i]) == 0) return (tn_type_t)i;
+    return TN_TYPE_BODY;
+}
+
+static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *l = text(tn, parent, tn_str(node, "text", ""), type_named(tn_str(node, "style", NULL)),
+                       tn_flag(node, "muted", false));
+    lv_obj_set_width(l, lv_pct(100));
+    const char *key = tn_str(node, "bind", NULL);
+    if (key) bind_text(tn, l, l, key);
+    return l;
+}
+
+typedef struct { tn_t *tn; char action[48]; int go; } button_t;
+
+static void button_tap(lv_event_t *e)
+{
+    button_t *b = lv_event_get_user_data(e);
+    if (b->go >= 0) tn_show_page(b->tn, b->go, true);
+    else tn_emit(b->tn, b->action, "null");
+}
+
+static void button_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+static lv_obj_t *build_button(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    button_t *b = calloc(1, sizeof *b);
+    if (!b) return NULL;
+    b->tn = tn;
+    b->go = (int)tn_num(node, "page", -1);
+    snprintf(b->action, sizeof b->action, "%s", tn_str(node, "action", ""));
+    lv_obj_t *c = card(tn, parent);
+    lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(c, tn_px(tn, 10), 0);
+    if (tn->theme.ink) {
+        lv_obj_set_style_bg_color(c, tn->theme.text, LV_STATE_PRESSED);
+        lv_obj_set_style_text_color(c, tn->theme.card, LV_STATE_PRESSED);
+    } else {
+        lv_obj_set_style_bg_color(c, tn->theme.card_down, LV_STATE_PRESSED);
+    }
+    ease(tn, c);
+    icon(tn, c, tn_str(node, "icon", NULL), 34);
+    text(tn, c, tn_str(node, "label", ""), TN_TYPE_STRONG, false);
+    lv_obj_add_event_cb(c, button_tap, LV_EVENT_CLICKED, b);
+    lv_obj_add_event_cb(c, button_gone, LV_EVENT_DELETE, b);
+    return c;
+}
+
+/* ---- containers ----------------------------------------------------------- */
+
+static void grid_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+static lv_obj_t *build_grid(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    int cols = (int)tn_num(node, "cols", 2), rows = (int)tn_num(node, "rows", 2);
+    if (cols < 1) cols = 1;
+    if (rows < 1) rows = 1;
+    if (cols > 12) cols = 12;
+    if (rows > 12) rows = 12;
+    /* LVGL keeps the pointers, so the two templates live as long as the grid. */
+    int32_t *dsc = malloc((size_t)(cols + rows + 2) * sizeof *dsc);
+    if (!dsc) return NULL;
+    for (int i = 0; i < cols; i++) dsc[i] = LV_GRID_FR(1);
+    dsc[cols] = LV_GRID_TEMPLATE_LAST;
+    for (int i = 0; i < rows; i++) dsc[cols + 1 + i] = LV_GRID_FR(1);
+    dsc[cols + 1 + rows] = LV_GRID_TEMPLATE_LAST;
+
+    lv_obj_t *g = box(parent);
+    lv_obj_set_size(g, lv_pct(100), lv_pct(100));
+    lv_obj_set_grid_dsc_array(g, dsc, dsc + cols + 1);
+    lv_obj_add_event_cb(g, grid_gone, LV_EVENT_DELETE, dsc);
+    int32_t gap = tn_px(tn, (int32_t)tn_num(node, "gap", 14));
+    lv_obj_set_style_pad_row(g, gap, 0);
+    lv_obj_set_style_pad_column(g, gap, 0);
+
+    /* A child takes the first free cells its span fits, row by row. */
+    bool taken[12][12] = {{false}};
+    const cJSON *child;
+    cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) {
+        int cs = 1, rs = 1;
+        const cJSON *span = cJSON_GetObjectItemCaseSensitive(child, "span");
+        if (cJSON_IsArray(span) && cJSON_GetArraySize(span) == 2) {
+            cs = (int)cJSON_GetArrayItem(span, 0)->valuedouble;
+            rs = (int)cJSON_GetArrayItem(span, 1)->valuedouble;
+        }
+        if (cs < 1) cs = 1;
+        if (rs < 1) rs = 1;
+        if (cs > cols) cs = cols;
+        if (rs > rows) rs = rows;
+        int at_c = -1, at_r = -1;
+        for (int r = 0; r + rs <= rows && at_c < 0; r++) {
+            for (int c = 0; c + cs <= cols && at_c < 0; c++) {
+                bool free_here = true;
+                for (int y = r; y < r + rs && free_here; y++)
+                    for (int x = c; x < c + cs && free_here; x++) free_here = !taken[y][x];
+                if (free_here) { at_c = c; at_r = r; }
+            }
+        }
+        if (at_c < 0) continue; /* the grid is full: the node is left out */
+        for (int y = at_r; y < at_r + rs; y++)
+            for (int x = at_c; x < at_c + cs; x++) taken[y][x] = true;
+        lv_obj_t *made = tn_build_node(tn, g, child);
+        if (made) lv_obj_set_grid_cell(made, LV_GRID_ALIGN_STRETCH, at_c, cs, LV_GRID_ALIGN_STRETCH, at_r, rs);
+    }
+    return g;
+}
+
+static lv_obj_t *build_stack(tn_t *tn, lv_obj_t *parent, const cJSON *node, bool row)
+{
+    lv_obj_t *s = flex(parent, row);
+    lv_obj_set_size(s, lv_pct(100), lv_pct(100));
+    int32_t gap = tn_px(tn, (int32_t)tn_num(node, "gap", 14));
+    lv_obj_set_style_pad_row(s, gap, 0);
+    lv_obj_set_style_pad_column(s, gap, 0);
+    const cJSON *child;
+    cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) {
+        lv_obj_t *made = tn_build_node(tn, s, child);
+        if (!made) continue;
+        int grow = (int)tn_num(child, "grow", row ? 1 : 0);
+        if (row) lv_obj_set_height(made, lv_pct(100));
+        else lv_obj_set_width(made, lv_pct(100));
+        if (grow > 0) lv_obj_set_flex_grow(made, (uint8_t)grow);
+    }
+    return s;
+}
+
+static lv_obj_t *build_card(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *c = card(tn, parent);
+    header(tn, c, node);
+    const cJSON *child;
+    cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) {
+        lv_obj_t *made = tn_build_node(tn, c, child);
+        if (made && tn_num(child, "grow", 0) > 0) lv_obj_set_flex_grow(made, (uint8_t)tn_num(child, "grow", 0));
+    }
+    return c;
+}
+
+lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const char *type = tn_str(node, "type", "");
+    if (strcmp(type, "grid") == 0) return build_grid(tn, parent, node);
+    if (strcmp(type, "row") == 0) return build_stack(tn, parent, node, true);
+    if (strcmp(type, "col") == 0) return build_stack(tn, parent, node, false);
+    if (strcmp(type, "card") == 0) return build_card(tn, parent, node);
+    if (strcmp(type, "value") == 0) return build_value(tn, parent, node);
+    if (strcmp(type, "gauge") == 0) return build_gauge(tn, parent, node);
+    if (strcmp(type, "toggle") == 0) return build_toggle(tn, parent, node);
+    if (strcmp(type, "clock") == 0) return build_clock(tn, parent, node);
+    if (strcmp(type, "list") == 0) return build_list(tn, parent, node);
+    if (strcmp(type, "chart") == 0) return build_chart(tn, parent, node);
+    if (strcmp(type, "text") == 0) return build_text(tn, parent, node);
+    if (strcmp(type, "button") == 0) return build_button(tn, parent, node);
+    /* A type this build does not know is left out, so an older device still
+     * draws the rest of a newer scene. */
+    return NULL;
+}
