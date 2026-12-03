@@ -2,7 +2,7 @@
  *
  *   tn-render scene.json out.png [--glass lcd|ink16|ink4|ink2] [--size 800x480]
  *             [--at ms] [--time HH:MM] [--set key=json@ms]... [--tap x,y@ms]...
- *             [--frames n --every ms]
+ *             [--frames n --every ms] [--image key=picture.ppm]...
  *
  * --at is how long the scene runs before the picture is taken (animations
  * included). With --frames, out.png becomes out-000.png, out-001.png, ...
@@ -52,8 +52,32 @@ static bool local_time(struct tm *out, void *ctx)
     return true;
 }
 
-/* The host render has no server to ask: a picture is a ramp, so its place
- * and size can be seen. No border: a rounded frame would cut it at the corners. */
+/* Pictures given on the command line (--image key=file.ppm, a binary PPM):
+ * the host render has no server to ask, so a mock-up brings its own. */
+typedef struct { char key[64]; int w, h; uint8_t *rgb; } given_t;
+static given_t given[8];
+static int given_count;
+
+static void give(const char *arg)
+{
+    const char *eq = strchr(arg, '=');
+    if (!eq || given_count == 8) return;
+    FILE *f = fopen(eq + 1, "rb");
+    int w = 0, h = 0, max = 0;
+    if (!f || fscanf(f, "P6 %d %d %d", &w, &h, &max) != 3 || max != 255 || w < 1 || h < 1) { fprintf(stderr, "--image wants key=file.ppm (binary, 8 bit): %s\n", arg); if (f) fclose(f); return; }
+    fgetc(f);
+    given_t *g = &given[given_count];
+    g->rgb = malloc((size_t)w * h * 3);
+    if (g->rgb && fread(g->rgb, 3, (size_t)w * h, f) == (size_t)w * h) {
+        snprintf(g->key, sizeof g->key, "%.*s", (int)(eq - arg), arg);
+        g->w = w; g->h = h;
+        given_count++;
+    }
+    fclose(f);
+}
+
+/* Without one, a picture is a ramp, so its place and size can be seen. No
+ * border: a rounded frame would cut it at the corners. */
 static tn_t *the_tn;
 static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
 {
@@ -61,6 +85,35 @@ static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
     const int bytes = tn_image_bytes_per_pixel(the_tn);
     uint8_t *px = malloc((size_t)w * h * bytes);
     if (!px) return;
+    for (int i = 0; i < given_count; i++) {
+        const given_t *g = &given[i];
+        if (strcmp(g->key, key) != 0) continue;
+        /* Filled and cropped to the place, each pixel the mean of what it covers. */
+        const double scale = (double)g->w / w < (double)g->h / h ? (double)g->w / w : (double)g->h / h;
+        const double ox = (g->w - w * scale) / 2, oy = (g->h - h * scale) / 2;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int x0 = (int)(ox + x * scale), x1 = (int)(ox + (x + 1) * scale), y0 = (int)(oy + y * scale), y1 = (int)(oy + (y + 1) * scale);
+                if (x1 <= x0) x1 = x0 + 1;
+                if (y1 <= y0) y1 = y0 + 1;
+                if (x1 > g->w) x1 = g->w;
+                if (y1 > g->h) y1 = g->h;
+                long r = 0, gr = 0, b = 0, n = 0;
+                for (int sy = y0; sy < y1; sy++)
+                    for (int sx = x0; sx < x1; sx++) { const uint8_t *q = g->rgb + ((size_t)sy * g->w + sx) * 3; r += q[0]; gr += q[1]; b += q[2]; n++; }
+                if (n == 0) n = 1;
+                r /= n; gr /= n; b /= n;
+                if (bytes == 1) px[y * w + x] = (uint8_t)((r * 299 + gr * 587 + b * 114) / 1000);
+                else {
+                    const uint16_t c = (uint16_t)(((r >> 3) << 11) | ((gr >> 2) << 5) | (b >> 3));
+                    memcpy(px + (size_t)(y * w + x) * 2, &c, 2);
+                }
+            }
+        }
+        tn_set_image(the_tn, key, w, h, px);
+        free(px);
+        return;
+    }
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             const uint8_t luma = (uint8_t)(60 + 180 * (x + y) / (w + h));
@@ -135,6 +188,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--time")) { sscanf(v, "%d:%d", &fixed_hour, &fixed_minute); i++; }
         else if (!strcmp(a, "--frames")) { frames = atoi(v); i++; }
         else if (!strcmp(a, "--every")) { every = (uint32_t)atoi(v); i++; }
+        else if (!strcmp(a, "--image")) { give(v); i++; }
         else if ((!strcmp(a, "--set") || !strcmp(a, "--tap")) && event_count < 64) {
             event_t *e = &events[event_count++];
             const char *when = strrchr(v, '@');
