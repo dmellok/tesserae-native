@@ -193,6 +193,72 @@ static lv_obj_t *titlebar(tn_t *tn, lv_obj_t *c, const char *title)
     return bar;
 }
 
+/* ---- a card that lies down when it is wide -----------------------------------
+ *
+ * Two parts of a card, one under the other while the card is narrow and side by
+ * side once it is wide enough (or, for `by_height`, once it is too short to
+ * stack them). The second part is `second_w` design pixels wide when beside the
+ * first, or as wide as what is in it for 0; a negative `second_w` is the first
+ * part's width instead, and the second takes the rest. */
+typedef struct {
+    tn_t *tn;
+    lv_obj_t *card, *body, *first, *second, *air;
+    int32_t at, second_w;
+    bool by_height, wide, known;
+} lying_t;
+
+static void lying_fit(lv_event_t *e)
+{
+    lying_t *l = lv_event_get_user_data(e);
+    tn_t *tn = l->tn;
+    const int32_t room = l->by_height ? lv_obj_get_content_height(l->card) : lv_obj_get_content_width(l->card);
+    if (room <= 0) return;
+    const bool wide = l->by_height ? room < tn_px(tn, l->at) : room >= tn_px(tn, l->at);
+    if (l->known && wide == l->wide) return;
+    l->known = true;
+    l->wide = wide;
+    lv_obj_set_flex_flow(l->body, wide ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(l->body, wide ? LV_FLEX_ALIGN_SPACE_BETWEEN : LV_FLEX_ALIGN_START,
+                          wide ? LV_FLEX_ALIGN_END : LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    if (l->second_w < 0) {   /* the first is that wide, and the second takes what it leaves */
+        lv_obj_set_width(l->first, wide ? tn_px(tn, -l->second_w) : lv_pct(100));
+        lv_obj_set_flex_grow(l->first, 0);
+        lv_obj_set_width(l->second, wide ? LV_SIZE_CONTENT : lv_pct(100));
+        lv_obj_set_flex_grow(l->second, wide ? 1 : 0);
+    } else {
+        lv_obj_set_width(l->first, wide ? LV_SIZE_CONTENT : lv_pct(100));
+        lv_obj_set_flex_grow(l->first, wide ? 1 : 0);
+        lv_obj_set_width(l->second, !wide ? lv_pct(100) : l->second_w ? tn_px(tn, l->second_w) : LV_SIZE_CONTENT);
+    }
+    if (l->air) {
+        if (wide) lv_obj_add_flag(l->air, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_remove_flag(l->air, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void lying_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+/* The body that holds the two parts; they are built into it, then lies() is told of them. */
+static lv_obj_t *lying_body(tn_t *tn, lv_obj_t *c)
+{
+    lv_obj_t *body = flex(c, false);
+    lv_obj_add_flag(body, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_style_pad_row(body, tn_px(tn, 6), 0);
+    lv_obj_set_style_pad_column(body, tn_px(tn, 20), 0);
+    return body;
+}
+
+static void lies(tn_t *tn, lv_obj_t *c, lv_obj_t *body, lv_obj_t *first, lv_obj_t *second, lv_obj_t *air,
+                 int32_t at, int32_t second_w, bool by_height)
+{
+    lying_t *l = calloc(1, sizeof *l);
+    if (!l) return;
+    *l = (lying_t){.tn = tn, .card = c, .body = body, .first = first, .second = second, .air = air,
+                   .at = at, .second_w = second_w, .by_height = by_height};
+    lv_obj_add_event_cb(c, lying_fit, LV_EVENT_SIZE_CHANGED, l);
+    lv_obj_add_event_cb(c, lying_gone, LV_EVENT_DELETE, l);
+}
+
 static lv_obj_t *header(tn_t *tn, lv_obj_t *c, const cJSON *node)
 {
     const char *label = tn_str(node, "label", NULL);
@@ -417,15 +483,31 @@ static lv_obj_t *build_value(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 /* ---- gauge ---------------------------------------------------------------- */
 
 /* The arc is a circle as large as its area allows, in the middle of it. */
+typedef struct { tn_t *tn; lv_obj_t *arc, *middle, *beside; } gauge_t;
+
+/* The dial is as large as the tile is high. In a wide tile it moves to the
+ * left and the number is written large beside it, and not small inside it. */
 static void gauge_fit(lv_event_t *e)
 {
     lv_obj_t *area = lv_event_get_target_obj(e);
-    lv_obj_t *arc = lv_event_get_user_data(e);
+    gauge_t *g = lv_event_get_user_data(e);
     int32_t w = lv_obj_get_content_width(area), h = lv_obj_get_content_height(area);
     int32_t side = w < h ? w : h;
-    lv_obj_set_size(arc, side, side);
-    lv_obj_center(arc);
+    lv_obj_set_size(g->arc, side, side);
+    const bool wide = g->beside && w >= 2 * h && w >= tn_px(g->tn, 300);
+    if (wide) {
+        lv_obj_align(g->arc, LV_ALIGN_LEFT_MID, 0, 0);
+        lv_obj_add_flag(g->middle, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(g->beside, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_align(g->beside, LV_ALIGN_LEFT_MID, side + tn_px(g->tn, 24), 0);
+    } else {
+        lv_obj_center(g->arc);
+        lv_obj_remove_flag(g->middle, LV_OBJ_FLAG_HIDDEN);
+        if (g->beside) lv_obj_add_flag(g->beside, LV_OBJ_FLAG_HIDDEN);
+    }
 }
+
+static void gauge_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
 
 static lv_obj_t *build_gauge(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
@@ -439,7 +521,12 @@ static lv_obj_t *build_gauge(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *arc = lv_arc_create(area);
     lv_obj_remove_style_all(arc);
     lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(area, gauge_fit, LV_EVENT_SIZE_CHANGED, arc);
+    gauge_t *fit = calloc(1, sizeof *fit);
+    if (!fit) return c;
+    fit->tn = tn;
+    fit->arc = arc;
+    lv_obj_add_event_cb(area, gauge_fit, LV_EVENT_SIZE_CHANGED, fit);
+    lv_obj_add_event_cb(area, gauge_gone, LV_EVENT_DELETE, fit);
     lv_arc_set_rotation(arc, 135);
     lv_arc_set_bg_angles(arc, 0, 270);
     lv_arc_set_range(arc, 0, 1000);
@@ -463,6 +550,15 @@ static lv_obj_t *build_gauge(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_flex_flow(middle, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(middle, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_center(middle);
+    fit->middle = middle;
+    /* The same number, large, for beside the dial. */
+    lv_obj_t *beside = box(area);
+    lv_obj_set_size(beside, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_add_flag(beside, LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_t *beside_row = NULL;
+    number_t *large = number_row(tn, beside, node, TN_TYPE_NUMBER, &beside_row);
+    if (beside_row) lv_obj_set_width(beside_row, LV_SIZE_CONTENT);
+    if (large) { fit->beside = beside; tn_bind(tn, tn_str(node, "bind", ""), beside, number_apply, large); }
     number_t *n = calloc(1, sizeof *n);
     if (n) {
         n->label = text(tn, middle, "", TN_TYPE_TITLE, false);
@@ -487,6 +583,9 @@ typedef struct {
     char action[48];
     char on_text[24], off_text[24];
     bool on;
+    lv_obj_t *top, *gap, *words;   /* for a wide card: the name moves up beside the icon */
+    bool wide, known;
+    const double *level;   /* a light's level, written after "On" while it is on, or NULL */
 } toggle_t;
 
 static void toggle_paint(toggle_t *g)
@@ -497,7 +596,8 @@ static void toggle_paint(toggle_t *g)
         if (g->on) lv_obj_add_state(all[i], LV_STATE_CHECKED);
         else lv_obj_remove_state(all[i], LV_STATE_CHECKED);
     }
-    lv_label_set_text(g->state_label, g->on ? g->on_text : g->off_text);
+    if (g->on && g->level) lv_label_set_text_fmt(g->state_label, "%s \xC2\xB7 %d%%", g->on_text, (int)(*g->level + 0.5));
+    else lv_label_set_text(g->state_label, g->on ? g->on_text : g->off_text);
 }
 
 static bool truthy(const cJSON *v)
@@ -525,6 +625,36 @@ static void toggle_tap(lv_event_t *e)
     if (g->action[0]) tn_emit(g->tn, g->action, g->on ? "true" : "false");
 }
 
+/* A wide switch is one line: its icon, its name and what it is, and the switch
+ * at the far end, all level with one another. A narrow one keeps the name at
+ * its foot. */
+static void toggle_fit(lv_event_t *e)
+{
+    toggle_t *g = lv_event_get_user_data(e);
+    if (!g->top || !g->words) return;
+    const int32_t room = lv_obj_get_content_width(g->card);
+    if (room <= 0) return;
+    const bool wide = room >= tn_px(g->tn, 300);
+    if (g->known && wide == g->wide) return;
+    g->known = true;
+    g->wide = wide;
+    if (wide) {
+        lv_obj_set_parent(g->words, g->top);
+        lv_obj_move_to_index(g->words, 1);
+        lv_obj_set_flex_grow(g->words, 1);
+        lv_obj_set_flex_grow(g->top, 1);
+        lv_obj_add_flag(g->gap, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_set_parent(g->words, g->card);
+        lv_obj_move_to_index(g->words, lv_obj_get_index(g->gap) + 1);
+        lv_obj_set_flex_grow(g->words, 0);
+        lv_obj_set_width(g->words, lv_pct(100));
+        lv_obj_set_flex_grow(g->top, 0);
+        lv_obj_set_height(g->top, LV_SIZE_CONTENT);
+        lv_obj_remove_flag(g->gap, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     const tn_theme_t *t = &tn->theme;
@@ -549,7 +679,9 @@ static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     }
 
     lv_obj_t *top = flex(c, true);
+    g->top = top;
     lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(top, tn_px(tn, 14), 0);
     lv_obj_t *i = icon(tn, top, tn_str(node, "icon", "power"), 30);
     (void)i;
 
@@ -606,11 +738,14 @@ static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_style_translate_x(knob, tw - kn - 2 * inset, LV_STATE_CHECKED);
     ease(tn, knob);
 
-    spacer(c);
-    text(tn, c, tn_str(node, "label", ""), TN_TYPE_STRONG, false);
-    g->state_label = text(tn, c, "", TN_TYPE_CAPTION, true);
+    g->gap = spacer(c);
+    g->words = flex(c, false);
+    lv_obj_set_style_pad_row(g->words, tn_px(tn, 4), 0);
+    text(tn, g->words, tn_str(node, "label", ""), TN_TYPE_STRONG, false);
+    g->state_label = text(tn, g->words, "", TN_TYPE_CAPTION, true);
 
     lv_obj_add_event_cb(c, toggle_tap, LV_EVENT_CLICKED, g);
+    lv_obj_add_event_cb(c, toggle_fit, LV_EVENT_SIZE_CHANGED, g);
     tn_bind(tn, tn_str(node, "bind", ""), c, toggle_apply, g);
     return c;
 }
@@ -618,9 +753,11 @@ static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 /* ---- clock ---------------------------------------------------------------- */
 
 typedef struct {
+    tn_t *tn;
     lv_obj_t *time, *date;
     bool twelve;
-    int minute; /* the minute on the glass, -1 before the first */
+    bool brief;  /* a narrow tile: the date in short */
+    int minute;  /* the minute on the glass, -1 before the first */
 } clock_face_t;
 
 static void clock_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
@@ -648,7 +785,8 @@ static void clock_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool firs
         static const char *DAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
         static const char *MONTHS[] = {"January", "February", "March", "April", "May", "June", "July",
                                        "August", "September", "October", "November", "December"};
-        snprintf(buf, sizeof buf, "%s %d %s", DAYS[now.tm_wday % 7], now.tm_mday, MONTHS[now.tm_mon % 12]);
+        if (k->brief) snprintf(buf, sizeof buf, "%.3s %d %.3s", DAYS[now.tm_wday % 7], now.tm_mday, MONTHS[now.tm_mon % 12]);
+        else snprintf(buf, sizeof buf, "%s %d %s", DAYS[now.tm_wday % 7], now.tm_mday, MONTHS[now.tm_mon % 12]);
         lv_label_set_text(k->date, buf);
     }
 }
@@ -698,10 +836,53 @@ void tn_clock_tick(tn_t *tn)
     }
 }
 
+/* The time is set as large as the tile is wide, so a clock in one column is a
+ * smaller clock and not half of a large one; the date goes short with it. */
+static void clock_fit(lv_event_t *e)
+{
+    clock_face_t *k = lv_event_get_user_data(e);
+    tn_t *tn = k->tn;
+    const int32_t room = lv_obj_get_content_width(lv_event_get_target_obj(e));
+    if (room <= 0) return;
+    static const int32_t SIZES[] = {112, 96, 80, 66, 54, 44};
+    const lv_font_t *font = NULL;
+    int32_t space = 0;
+    for (size_t i = 0; i < sizeof SIZES / sizeof *SIZES; i++) {
+        font = i == 0 ? tn_font(tn, TN_TYPE_HERO) : tn_font_named(tn, OS7 ? "outfit" : "display", SIZES[i]);
+        space = -tn_px(tn, SIZES[i] > 80 ? 3 : SIZES[i] > 54 ? 2 : 1);
+        lv_point_t size;
+        lv_text_get_size(&size, k->twelve ? "12:00" : "00:00", font, space, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (size.x <= room) break;
+    }
+    if (font && font != lv_obj_get_style_text_font(k->time, 0)) {
+        lv_font_glyph_dsc_t g;
+        const int32_t digit = lv_font_get_glyph_dsc(font, &g, '0', 0) ? g.box_h : font->line_height - font->base_line;
+        lv_obj_set_style_text_font(k->time, font, 0);
+        lv_obj_set_style_text_letter_space(k->time, space, 0);
+        lv_obj_set_height(lv_obj_get_parent(k->time), digit);
+        lv_obj_align(k->time, LV_ALIGN_BOTTOM_LEFT, 0, font->base_line);
+    }
+    /* In a wide tile the time stands in the middle, with its date under it. */
+    const bool middle = room >= tn_px(tn, 420);
+    lv_obj_set_flex_align(lv_event_get_target_obj(e), LV_FLEX_ALIGN_START, middle ? LV_FLEX_ALIGN_CENTER : LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+    if (k->date) lv_obj_set_style_text_align(k->date, middle ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_LEFT, 0);
+    const bool brief = room < tn_px(tn, 250);
+    if (brief != k->brief) {
+        k->brief = brief;
+        /* Written again, the other way. Not through the clock's tick: that
+         * walks every binding, and this may be called while a page is built. */
+        k->minute = -1;
+        tn_binding_t self = {.state = k};
+        clock_apply(tn, &self, NULL, false);
+    }
+}
+
 static lv_obj_t *build_clock(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     clock_face_t *k = calloc(1, sizeof *k);
     if (!k) return NULL;
+    k->tn = tn;
     k->minute = -1;
     k->twelve = strcmp(tn_str(node, "hours", "24"), "12") == 0;
     lv_obj_t *c = card(tn, parent);
@@ -717,7 +898,13 @@ static lv_obj_t *build_clock(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         lv_obj_t *l = text(tn, c, "", TN_TYPE_BODY, false);
         bind_text(tn, c, l, caption_key);
     }
+    if (k->date) {
+        lv_obj_set_width(k->date, lv_pct(100));
+        lv_label_set_long_mode(k->date, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(k->date, lv_font_get_line_height(tn_font(tn, TN_TYPE_BODY)));
+    }
     tn_bind(tn, "", c, clock_apply, k);
+    lv_obj_add_event_cb(c, clock_fit, LV_EVENT_SIZE_CHANGED, k);
     return c;
 }
 
@@ -1102,10 +1289,15 @@ typedef struct {
     int precision;
     char action[48];
     bool held; /* a finger is on it: the host's values wait */
+    void *owner; /* the switch a light's bar belongs to: its words say the level too */
 } slider_t;
+
+static void toggle_paint(toggle_t *g);
+
 
 static void slider_paint(slider_t *s)
 {
+    if (s->owner) toggle_paint(s->owner);
     char buf[32];
     format_number(buf, sizeof buf, s->value, s->precision);
     if (s->label) lv_label_set_text(s->label, buf);
@@ -1284,12 +1476,16 @@ static lv_obj_t *build_climate(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *c = card(tn, parent);
     header(tn, c, node);
     spacer(c);
-    number_t *now = number_row(tn, c, node, TN_TYPE_NUMBER, NULL);
-    lv_obj_t *air = box(c);
-    lv_obj_set_size(air, 1, tn_px(tn, 10));
+    /* Wide, the temperature stands at the left and its setpoint at the right,
+     * with the keys close either side of it and not a card's width apart. */
+    lv_obj_t *body = lying_body(tn, c), *now_row = NULL;
+    number_t *now = number_row(tn, body, node, TN_TYPE_NUMBER, &now_row);
+    lv_obj_t *air = box(body);
+    lv_obj_set_size(air, 1, tn_px(tn, 4));
 
-    lv_obj_t *row = flex(c, true);
+    lv_obj_t *row = flex(body, true);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    if (now_row) lies(tn, c, body, now_row, row, air, 300, 190, false);
     lv_obj_t *less = round_key(tn, row, "minus", 36, NULL);
     lv_obj_t *middle = box(row);
     lv_obj_set_size(middle, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
@@ -1361,9 +1557,11 @@ static lv_obj_t *build_media(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *air = box(c);
     lv_obj_set_size(air, 1, tn_px(tn, 10));
 
+    /* The keys in the middle of the card, where a thumb looks for them. */
     lv_obj_t *row = flex(c, true);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(row, tn_px(tn, 14), 0);
+    lv_obj_set_width(row, lv_pct(100));
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 22), 0);
     round_key(tn, row, "skip-back", 44, tn_str(node, "action_previous", ""));
     lv_obj_t *play = round_key(tn, row, "play", 56, tn_str(node, "action", ""));
     m->play_icon = lv_obj_get_child(play, 0);
@@ -1389,7 +1587,397 @@ static const char *weather_icon(const char *condition)
     return "cloud-sun";
 }
 
-typedef struct { tn_t *tn; lv_obj_t *icon, *words, *days; } weather_t;
+static lv_obj_t *line_of(tn_t *tn, lv_obj_t *parent, const char *s, tn_type_t type, bool muted);
+static void state_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first);
+static bool hex_of(const cJSON *value, const char *field, lv_color_t *out);
+
+/* ---- a print job ---------------------------------------------------------------
+ *
+ * What a printer is doing, on one card: how far it is, what it says of itself,
+ * how long is left, which layer, how hot, and what it is making. Any of them
+ * may be left out, and the card closes up. */
+typedef struct {
+    tn_t *tn;
+    lv_obj_t *left, *layer_label, *nozzle, *bed;
+    double layer, layers;
+    bool has_layer, has_layers;
+    double per;   /* minutes in one of the remaining time's units */
+} print_t;
+typedef struct { print_t *p; int what; } print_part_t;
+enum { PRINT_LEFT, PRINT_LAYER, PRINT_LAYERS, PRINT_NOZZLE, PRINT_BED };
+
+static void print_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    print_part_t *part = b->state;
+    print_t *p = part->p;
+    const bool is = cJSON_IsNumber(value);
+    const double v = is ? value->valuedouble : 0;
+    char buf[48];
+    switch (part->what) {
+    case PRINT_LEFT: {
+        const int minutes = (int)(v * p->per + 0.5);
+        if (!is || minutes <= 0) buf[0] = 0;
+        else if (minutes >= 60) snprintf(buf, sizeof buf, "%d h %02d m left", minutes / 60, minutes % 60);
+        else snprintf(buf, sizeof buf, "%d min left", minutes);
+        lv_label_set_text(p->left, buf);
+        break;
+    }
+    case PRINT_LAYER:
+    case PRINT_LAYERS:
+        if (part->what == PRINT_LAYER) { p->layer = v; p->has_layer = is; }
+        else { p->layers = v; p->has_layers = is; }
+        if (p->has_layer && p->has_layers && p->layers > 0) snprintf(buf, sizeof buf, "Layer %.0f of %.0f", p->layer, p->layers);
+        else if (p->has_layer) snprintf(buf, sizeof buf, "Layer %.0f", p->layer);
+        else buf[0] = 0;
+        lv_label_set_text(p->layer_label, buf);
+        break;
+    default:
+        if (is) snprintf(buf, sizeof buf, "%.0f\xC2\xB0", v);
+        else snprintf(buf, sizeof buf, "\xE2\x80\x93");
+        lv_label_set_text(part->what == PRINT_NOZZLE ? p->nozzle : p->bed, buf);
+    }
+}
+
+static void print_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+static void print_bind(tn_t *tn, lv_obj_t *c, print_t *p, const char *key, int what)
+{
+    if (!key) return;
+    print_part_t *part = calloc(1, sizeof *part);
+    if (!part) return;
+    part->p = p;
+    part->what = what;
+    tn_bind(tn, key, c, print_apply, part);
+}
+
+static lv_obj_t *print_reading(tn_t *tn, lv_obj_t *row, const char *icon_name, const char *word)
+{
+    lv_obj_t *pair = box(row);
+    lv_obj_set_size(pair, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(pair, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(pair, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(pair, tn_px(tn, 4), 0);
+    lv_obj_t *i = icon(tn, pair, icon_name, 16);
+    if (i) lv_obj_set_style_text_opa(i, MUTED_OPA, 0);
+    lv_obj_set_width(text(tn, pair, word, TN_TYPE_CAPTION, true), LV_SIZE_CONTENT);
+    lv_obj_t *l = text(tn, pair, "\xE2\x80\x93", TN_TYPE_CAPTION, false);
+    lv_obj_set_width(l, LV_SIZE_CONTENT);
+    return l;
+}
+
+static lv_obj_t *build_print(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    print_t *p = calloc(1, sizeof *p);
+    if (!p) return NULL;
+    p->tn = tn;
+    const char *unit = tn_str(node, "remaining_in", "min");
+    p->per = strcmp(unit, "h") == 0 ? 60 : strcmp(unit, "s") == 0 ? 1.0 / 60 : 1;
+    lv_obj_t *c = card(tn, parent);
+    lv_obj_add_event_cb(c, print_gone, LV_EVENT_DELETE, p);
+    header(tn, c, node);
+    spacer(c);
+
+    /* How far, large; and beside it what it says of itself, how long, which layer. */
+    lv_obj_t *top = flex(c, true);
+    lv_obj_add_flag(top, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_style_pad_column(top, tn_px(tn, 14), 0);
+    const char *art = tn_str(node, "art", NULL);
+    if (art) {
+        lv_obj_t *cover = tn_build_picture(tn, top, art);
+        if (cover) {
+            lv_obj_set_size(cover, tn_px(tn, 58), tn_px(tn, 58));
+            lv_obj_set_style_radius(cover, OS7 ? 0 : tn_px(tn, 8), 0);
+            lv_obj_set_style_clip_corner(cover, !OS7, 0);
+            lv_obj_set_style_border_width(cover, tn->theme.ink || OS7 ? tn->theme.unit : 0, 0);
+            lv_obj_set_style_border_color(cover, tn->theme.text, 0);
+        }
+    }
+    cJSON *percent = cJSON_CreateObject();   /* the figure reads as a share, whatever the node says */
+    cJSON_AddStringToObject(percent, "unit", "%");
+    cJSON_AddNumberToObject(percent, "precision", 0);
+    lv_obj_t *figure_row = NULL;
+    number_t *far = number_row(tn, top, percent, TN_TYPE_NUMBER, &figure_row);
+    cJSON_Delete(percent);
+    if (figure_row) lv_obj_set_width(figure_row, LV_SIZE_CONTENT);
+    lv_obj_t *says = flex(top, false);
+    lv_obj_set_flex_grow(says, 1);
+    lv_obj_set_style_pad_row(says, tn_px(tn, 2), 0);
+    lv_obj_t *state = line_of(tn, says, "", TN_TYPE_STRONG, false);
+    p->left = line_of(tn, says, "", TN_TYPE_CAPTION, true);
+    p->layer_label = line_of(tn, says, "", TN_TYPE_CAPTION, true);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(says); i++)
+        lv_obj_set_style_text_align(lv_obj_get_child(says, (int32_t)i), LV_TEXT_ALIGN_RIGHT, 0);
+
+    /* The same share as a bar across the card. */
+    slider_t *bar_state = calloc(1, sizeof *bar_state);
+    if (bar_state) {
+        bar_state->tn = tn;
+        bar_state->max = 100;
+        lv_obj_t *bar = level_bar(tn, c, bar_state);
+        lv_obj_set_height(bar, tn_px(tn, 8));
+        lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+        slider_paint(bar_state);
+        tn_bind(tn, tn_str(node, "bind", ""), bar, slider_apply, bar_state);
+    }
+
+    /* How hot, and what is being made. */
+    lv_obj_t *foot = flex(c, true);
+    lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(foot, tn_px(tn, 14), 0);
+    lv_obj_set_style_pad_top(foot, tn_px(tn, 2), 0);
+    const char *nozzle = tn_str(node, "nozzle", NULL), *bed = tn_str(node, "bed", NULL);
+    if (nozzle) p->nozzle = print_reading(tn, foot, "thermometer-hot", "Nozzle");
+    if (bed) p->bed = print_reading(tn, foot, "thermometer-simple", "Bed");
+    const char *title = tn_str(node, "title", NULL);
+    if (title) {
+        lv_obj_t *name = line_of(tn, foot, "", TN_TYPE_CAPTION, true);
+        lv_obj_set_flex_grow(name, 1);
+        lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_RIGHT, 0);
+        bind_text(tn, c, name, title);
+    }
+
+    if (far) tn_bind(tn, tn_str(node, "bind", ""), c, number_apply, far);
+    const char *state_key = tn_str(node, "state", NULL);
+    lv_obj_t **slot = state_key ? malloc(sizeof *slot) : NULL;
+    if (slot) { *slot = state; tn_bind(tn, state_key, c, state_apply, slot); }
+    print_bind(tn, c, p, tn_str(node, "remaining", NULL), PRINT_LEFT);
+    print_bind(tn, c, p, tn_str(node, "layer", NULL), PRINT_LAYER);
+    print_bind(tn, c, p, tn_str(node, "layers", NULL), PRINT_LAYERS);
+    if (nozzle) print_bind(tn, c, p, nozzle, PRINT_NOZZLE);
+    if (bed) print_bind(tn, c, p, bed, PRINT_BED);
+    return c;
+}
+
+typedef struct { tn_t *tn; lv_obj_t *icon, *words, *days; struct sky *sky; } weather_t;
+
+/* ---- the weather itself, behind the card ----------------------------------------
+ *
+ * "sky": true on a weather card: the card has no ground of its own, and the
+ * weather is drawn across all of it. A sun that glows, clouds that drift, rain
+ * and snow that fall, stars that come and go, lightning. On a lit glass they
+ * move; where nothing moves they stand still. Paper keeps the plain card. */
+typedef struct sky {
+    tn_t *tn;
+    lv_obj_t *card, *layer;
+    char now[24];
+    int32_t w, h;
+    uint32_t seed;
+} sky_t;
+
+static int32_t sky_rand(sky_t *k, int32_t below)
+{
+    k->seed = k->seed * 1103515245u + 12345u;
+    return below > 0 ? (int32_t)((k->seed >> 16) % (uint32_t)below) : 0;
+}
+
+static void sky_x(void *o, int32_t v) { lv_obj_set_style_translate_x(o, v, 0); }
+static void sky_y(void *o, int32_t v) { lv_obj_set_style_translate_y(o, v, 0); }
+static void sky_opa(void *o, int32_t v) { lv_obj_set_style_opa(o, (lv_opa_t)v, 0); }
+
+/* `delay` waits before the first round; a negative one starts that far into it,
+ * so that rain is already falling when the card is first seen. */
+static void sky_move(sky_t *k, lv_obj_t *o, lv_anim_exec_xcb_t how, int32_t from, int32_t to, uint32_t ms, int32_t delay, bool back)
+{
+    if (!k->tn->theme.motion) return;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, o);
+    lv_anim_set_exec_cb(&a, how);
+    lv_anim_set_values(&a, from, to);
+    lv_anim_set_duration(&a, ms);
+    if (delay >= 0) lv_anim_set_delay(&a, (uint32_t)delay);
+    else a.act_time = -delay;
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    if (back) {
+        lv_anim_set_playback_duration(&a, ms);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    } else {
+        lv_anim_set_path_cb(&a, lv_anim_path_linear);
+    }
+    lv_anim_start(&a);
+}
+
+static lv_obj_t *sky_dot(sky_t *k, lv_obj_t *in, int32_t x, int32_t y, int32_t w, int32_t h, lv_color_t c, lv_opa_t opa)
+{
+    lv_obj_t *o = box(in);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(o, c, 0);
+    lv_obj_set_style_bg_opa(o, opa, 0);
+    (void)k;
+    return o;
+}
+
+/* A cloud: a few rounds run together, in one piece that drifts. */
+static void sky_cloud(sky_t *k, int32_t x, int32_t y, int32_t size, lv_color_t c, lv_opa_t opa, uint32_t ms)
+{
+    lv_obj_t *cloud = box(k->layer);
+    lv_obj_remove_flag(cloud, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(cloud, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_pos(cloud, x, y);
+    lv_obj_set_size(cloud, size * 2, size);
+    lv_obj_set_style_opa(cloud, opa, 0);
+    sky_dot(k, cloud, 0, size * 40 / 100, size * 70 / 100, size * 60 / 100, c, LV_OPA_COVER);
+    sky_dot(k, cloud, size * 35 / 100, size * 5 / 100, size * 85 / 100, size * 85 / 100, c, LV_OPA_COVER);
+    sky_dot(k, cloud, size * 85 / 100, size * 25 / 100, size * 75 / 100, size * 70 / 100, c, LV_OPA_COVER);
+    sky_dot(k, cloud, size * 20 / 100, size * 55 / 100, size * 120 / 100, size * 45 / 100, c, LV_OPA_COVER);
+    sky_move(k, cloud, sky_x, -size / 4, size / 3, ms, 0, true);
+}
+
+static void sky_falling(sky_t *k, int count, int32_t w, int32_t h, lv_opa_t opa, uint32_t ms, bool round)
+{
+    const lv_color_t white = lv_color_white();
+    for (int i = 0; i < count; i++) {
+        const int32_t x = sky_rand(k, k->w), each = round ? w + sky_rand(k, w) : w;
+        lv_obj_t *o = sky_dot(k, k->layer, x, -h * 2, each, round ? each : h + sky_rand(k, h / 2), white, opa);
+        if (k->tn->theme.motion) {
+            const uint32_t each_ms = ms + (uint32_t)sky_rand(k, (int32_t)ms / 2);
+            sky_move(k, o, sky_y, 0, k->h + h * 3, each_ms, -sky_rand(k, (int32_t)each_ms), false);
+            if (round) sky_move(k, o, sky_x, -h, h, 1700 + (uint32_t)sky_rand(k, 900), 0, true);
+        } else {
+            lv_obj_set_y(o, sky_rand(k, k->h));   /* stood still, part of the way down */
+        }
+    }
+}
+
+static void sky_paint(sky_t *k)
+{
+    tn_t *tn = k->tn;
+    if (k->w <= 0 || k->h <= 0) return;
+    lv_obj_clean(k->layer);
+    k->seed = 20261204u;
+    const char *c = k->now;
+    const bool night = strcmp(c, "clear-night") == 0;
+    const bool rain = strstr(c, "rain") || strcmp(c, "pouring") == 0 || strcmp(c, "hail") == 0;
+    const bool snow = strstr(c, "snow") != NULL;
+    const bool storm = strstr(c, "lightning") != NULL;
+    const bool sun = strcmp(c, "sunny") == 0 || strcmp(c, "partlycloudy") == 0 || c[0] == 0;
+    const bool fog = strcmp(c, "fog") == 0;
+    const bool cloud = !night && strcmp(c, "sunny") != 0 && c[0] != 0;
+    /* The ground: day, dusk-blue of a wet day, slate of a storm, the dark of a clear night. */
+    uint32_t top = 0x2D7FE0, foot = 0x69BDF2;
+    if (night) { top = 0x0A1030; foot = 0x26386E; }
+    else if (storm) { top = 0x1E2233; foot = 0x424A66; }
+    else if (rain) { top = 0x2C4460; foot = 0x56789C; }
+    else if (snow) { top = 0x5E7390; foot = 0x9DB0C8; }
+    else if (fog) { top = 0x66727F; foot = 0x98A3AE; }
+    else if (strcmp(c, "cloudy") == 0 || strstr(c, "windy")) { top = 0x4F6480; foot = 0x8AA0BA; }
+    lv_obj_set_style_bg_color(k->layer, lv_color_hex(top), 0);
+    lv_obj_set_style_bg_grad_color(k->layer, lv_color_hex(foot), 0);
+    lv_obj_set_style_bg_grad_dir(k->layer, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_opa(k->layer, LV_OPA_COVER, 0);
+
+    const int32_t u = tn_px(tn, 1);
+    const lv_color_t white = lv_color_white();
+    if (night) {
+        for (int i = 0; i < 26; i++) {
+            const int32_t size = (2 + sky_rand(k, 3)) * u;
+            lv_obj_t *star = sky_dot(k, k->layer, sky_rand(k, k->w), sky_rand(k, k->h * 3 / 4), size, size, white, LV_OPA_COVER);
+            lv_obj_set_style_opa(star, (lv_opa_t)(110 + sky_rand(k, 120)), 0);
+            sky_move(k, star, sky_opa, 60, 255, 1400 + (uint32_t)sky_rand(k, 2200), sky_rand(k, 2000), true);
+        }
+        const int32_t moon = 64 * u;
+        lv_obj_t *halo = sky_dot(k, k->layer, k->w - moon * 2, 22 * u - moon / 4, moon * 3 / 2, moon * 3 / 2, lv_color_hex(0xDCE6FF), 40);
+        sky_move(k, halo, sky_opa, 120, 255, 3600, 0, true);
+        sky_dot(k, k->layer, k->w - moon * 7 / 4, 22 * u, moon, moon, lv_color_hex(0xF2F5FF), LV_OPA_COVER);
+    }
+    if (sun) {
+        /* The sun at the far corner, part of it off the card, in rings that breathe. */
+        const int32_t size = 120 * u, cx = k->w - size * 2 / 3, cy = -size / 4;
+        static const int32_t RINGS[] = {250, 190, 140};
+        static const lv_opa_t OPAS[] = {26, 44, 70};
+        for (int i = 0; i < 3; i++) {
+            const int32_t r = size * RINGS[i] / 100;
+            lv_obj_t *ring = sky_dot(k, k->layer, cx - (r - size) / 2, cy - (r - size) / 2, r, r, lv_color_hex(0xFFE27A), OPAS[i]);
+            sky_move(k, ring, sky_opa, 130, 255, 2600 + (uint32_t)i * 700, i * 400, true);
+        }
+        sky_dot(k, k->layer, cx, cy, size, size, lv_color_hex(0xFFD84A), LV_OPA_COVER);
+    }
+    if (cloud) {
+        const lv_color_t tone = storm ? lv_color_hex(0x6B7390) : rain ? lv_color_hex(0xAEBED2) : white;
+        const lv_opa_t opa = fog ? 110 : sun ? 235 : 200;
+        const int32_t size = 86 * u;
+        sky_cloud(k, k->w - size * 5 / 2, k->h / 12, size, tone, opa, 15000);
+        if (!sun) {
+            sky_cloud(k, k->w / 3, -size / 5, size * 5 / 4, tone, (lv_opa_t)(opa * 3 / 4), 21000);
+            sky_cloud(k, k->w * 3 / 5, k->h / 3, size * 3 / 4, tone, (lv_opa_t)(opa * 2 / 3), 12000);
+        }
+    }
+    if (fog) {
+        for (int i = 0; i < 4; i++) {
+            lv_obj_t *band = sky_dot(k, k->layer, -k->w / 4, k->h * (i + 1) / 6, k->w * 3 / 2, 26 * u, white, (lv_opa_t)(26 + i * 9));
+            sky_move(k, band, sky_x, -30 * u, 30 * u, 9000 + (uint32_t)i * 2500, 0, true);
+        }
+    }
+    if (rain) sky_falling(k, strcmp(c, "pouring") == 0 || storm ? 46 : 28, 2 * u, 14 * u, 120, strcmp(c, "pouring") == 0 ? 520 : 760, false);
+    if (snow) sky_falling(k, 30, 4 * u, 6 * u, 215, 5200, true);
+    if (storm) {
+        /* Lightning: the whole sky goes white for an instant, now and then. */
+        lv_obj_t *flash = sky_dot(k, k->layer, 0, 0, k->w, k->h, white, LV_OPA_COVER);
+        lv_obj_set_style_radius(flash, 0, 0);
+        lv_obj_set_style_opa(flash, LV_OPA_TRANSP, 0);
+        if (tn->theme.motion) {
+            lv_anim_t a;
+            lv_anim_init(&a);
+            lv_anim_set_var(&a, flash);
+            lv_anim_set_exec_cb(&a, sky_opa);
+            lv_anim_set_values(&a, 170, 0);
+            lv_anim_set_duration(&a, 420);
+            lv_anim_set_delay(&a, 1800);
+            lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+            lv_anim_set_repeat_delay(&a, 4300);
+            lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+            lv_anim_start(&a);
+        }
+    }
+    /* A shade at the foot, so what is written there is read on any sky. */
+    lv_obj_t *shade = box(k->layer);
+    lv_obj_remove_flag(shade, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(shade, k->w, k->h * 3 / 5);
+    lv_obj_set_pos(shade, 0, k->h - k->h * 3 / 5);
+    lv_obj_set_style_bg_color(shade, lv_color_black(), 0);
+    lv_obj_set_style_bg_grad_color(shade, lv_color_black(), 0);
+    lv_obj_set_style_bg_grad_dir(shade, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_main_opa(shade, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_bg_grad_opa(shade, 120, 0);
+    lv_obj_set_style_bg_opa(shade, LV_OPA_COVER, 0);
+}
+
+static void sky_sized(lv_event_t *e)
+{
+    sky_t *k = lv_event_get_user_data(e);
+    const int32_t w = lv_obj_get_width(k->card), h = lv_obj_get_height(k->card);
+    if (w == k->w && h == k->h) return;
+    k->w = w;
+    k->h = h;
+    const int32_t edge = lv_obj_get_style_border_width(k->card, 0);
+    lv_obj_set_size(k->layer, w, h);
+    lv_obj_set_pos(k->layer, -lv_obj_get_style_pad_left(k->card, 0) - edge, -lv_obj_get_style_pad_top(k->card, 0) - edge);
+    sky_paint(k);
+}
+
+static void sky_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+static sky_t *sky_make(tn_t *tn, lv_obj_t *c)
+{
+    sky_t *k = calloc(1, sizeof *k);
+    if (!k) return NULL;
+    k->tn = tn;
+    k->card = c;
+    k->layer = box(c);
+    lv_obj_add_flag(k->layer, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_remove_flag(k->layer, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_clip_corner(c, true, 0);
+    lv_obj_set_style_shadow_width(c, 0, 0);
+    lv_obj_set_style_text_color(c, lv_color_white(), 0);
+    lv_obj_add_event_cb(c, sky_sized, LV_EVENT_SIZE_CHANGED, k);
+    lv_obj_add_event_cb(c, sky_gone, LV_EVENT_DELETE, k);
+    return k;
+}
 
 static void weather_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
 {
@@ -1405,6 +1993,10 @@ static void weather_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fi
         if (*c == '-') *c = ' ';
     words[0] = (char)toupper((unsigned char)words[0]);
     lv_label_set_text(w->words, words);
+    if (w->sky && strcmp(w->sky->now, condition) != 0) {
+        snprintf(w->sky->now, sizeof w->sky->now, "%s", condition);
+        sky_paint(w->sky);
+    }
 }
 
 static void forecast_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
@@ -1450,9 +2042,17 @@ static lv_obj_t *build_weather(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (!w) return NULL;
     w->tn = tn;
     lv_obj_t *c = card(tn, parent);
+    /* Made first, so that it lies behind everything else on the card. */
+    if (tn_flag(node, "sky", false) && !tn->theme.ink && !OS7) w->sky = sky_make(tn, c);
     header(tn, c, node);
     spacer(c);
-    lv_obj_t *top = flex(c, true);
+    /* In a tile of one row there is no height for the days under the
+     * temperature: they stand beside it. In a taller one they go under. */
+    lv_obj_t *body = lying_body(tn, c);
+    lv_obj_t *nowpart = flex(body, false);
+    lv_obj_add_flag(nowpart, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_style_pad_row(nowpart, tn_px(tn, 6), 0);
+    lv_obj_t *top = flex(nowpart, true);
     lv_obj_add_flag(top, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(top, tn_px(tn, 12), 0);
@@ -1462,12 +2062,13 @@ static lv_obj_t *build_weather(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_size(side, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_grow(side, 1);
     number_t *temp = number_row(tn, side, node, TN_TYPE_NUMBER, NULL);
-    w->words = text(tn, c, "", TN_TYPE_BODY, true);
+    w->words = text(tn, nowpart, "", TN_TYPE_BODY, true);
 
-    w->days = flex(c, true);
+    w->days = flex(body, true);
     lv_obj_set_flex_align(w->days, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_top(w->days, tn_px(tn, 10), 0);
+    lv_obj_set_style_pad_top(w->days, tn_px(tn, 4), 0);
     lv_obj_add_flag(w->days, LV_OBJ_FLAG_HIDDEN);
+    lies(tn, c, body, nowpart, w->days, NULL, 230, -150, true);
 
     if (temp) tn_bind(tn, tn_str(node, "bind", ""), c, number_apply, temp);
     const char *forecast = tn_str(node, "forecast", NULL);
@@ -1586,6 +2187,14 @@ static void state_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool firs
 
 /* What something is, as a word: someone's whereabouts, a door, the sun. The
  * card of a value, with a word where the figure would be. */
+static void state_fit(lv_event_t *e)
+{
+    lv_obj_t *c = lv_event_get_target_obj(e), *mark = lv_event_get_user_data(e);
+    /* By its own size: the event gives no renderer to ask for design pixels. */
+    if (lv_obj_get_content_width(c) >= 3 * lv_obj_get_height(mark)) lv_obj_remove_flag(mark, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(mark, LV_OBJ_FLAG_HIDDEN);
+}
+
 static lv_obj_t *build_state(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     lv_obj_t *c = card(tn, parent);
@@ -1596,6 +2205,14 @@ static lv_obj_t *build_state(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (slot) { *slot = value; tn_bind(tn, tn_str(node, "bind", ""), c, state_apply, slot); }
     const char *caption = tn_str(node, "caption_bind", NULL);
     if (caption) bind_text(tn, c, line_of(tn, c, "", TN_TYPE_CAPTION, true), caption);
+    /* A wide card has room for what it is about, drawn large and faint at the far side. */
+    lv_obj_t *mark = icon(tn, c, tn_str(node, "icon", "info"), 84);
+    if (mark) {
+        lv_obj_add_flag(mark, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_style_text_opa(mark, tn->theme.ink ? LV_OPA_COVER : LV_OPA_30, 0);
+        lv_obj_align(mark, LV_ALIGN_RIGHT_MID, 0, 0);
+        lv_obj_add_event_cb(c, state_fit, LV_EVENT_SIZE_CHANGED, mark);
+    }
     return c;
 }
 
@@ -1632,6 +2249,7 @@ static lv_obj_t *build_light(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         if (tn->bindings[i].obj == c && tn->bindings[i].apply == toggle_apply) {
             toggle_t *g = tn->bindings[i].state;
             g->also = bar;
+            if (s->min == 0 && s->max == 100) { g->level = &s->value; s->owner = g; }
             toggle_paint(g);
         }
     slider_paint(s);
@@ -1647,14 +2265,19 @@ static lv_obj_t *build_actions(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *c = card(tn, parent);
     header(tn, c, node);
     spacer(c);
-    lv_obj_t *state = text(tn, c, "", TN_TYPE_TITLE, false);
+    /* Wide, what it is stands at the left and its keys at the right. */
+    lv_obj_t *body = lying_body(tn, c);
+    lv_obj_t *words = flex(body, false);
+    lv_obj_set_style_pad_row(words, tn_px(tn, 4), 0);
+    lv_obj_t *state = text(tn, words, "", TN_TYPE_TITLE, false);
     lv_obj_t **slot = malloc(sizeof *slot);
     if (slot) { *slot = state; tn_bind(tn, tn_str(node, "bind", ""), c, state_apply, slot); }
     const char *caption_key = tn_str(node, "caption_bind", NULL);
-    if (caption_key) bind_text(tn, c, text(tn, c, "", TN_TYPE_CAPTION, true), caption_key);
-    lv_obj_t *air = box(c);
-    lv_obj_set_size(air, 1, tn_px(tn, 8));
-    lv_obj_t *row = flex(c, true);
+    if (caption_key) bind_text(tn, c, text(tn, words, "", TN_TYPE_CAPTION, true), caption_key);
+    lv_obj_t *air = box(body);
+    lv_obj_set_size(air, 1, tn_px(tn, 2));
+    lv_obj_t *row = flex(body, true);
+    lies(tn, c, body, words, row, air, 300, 0, false);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, tn_px(tn, 10), 0);
     const cJSON *keys = cJSON_GetObjectItemCaseSensitive(node, "keys");
@@ -1663,17 +2286,36 @@ static lv_obj_t *build_actions(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     const cJSON *key;
     cJSON_ArrayForEach(key, keys) {
         if (shown++ == 5) break;
-        round_key(tn, row, tn_str(key, "icon", "power"), count > 2 ? 34 : 42, tn_str(key, "action", ""));
+        round_key(tn, row, tn_str(key, "icon", "power"), count > 3 ? 34 : count > 2 ? 38 : 48, tn_str(key, "action", ""));
     }
     return c;
 }
 
 /* ---- one of a few ---------------------------------------------------------------- */
 
-typedef struct { tn_t *tn; lv_obj_t *row; char action[48]; char current[48]; cJSON *options; } chips_t;
+typedef struct {
+    tn_t *tn;
+    lv_obj_t *row;
+    char action[48];
+    char current[48];
+    cJSON *options;
+    lv_color_t accent, on_accent;   /* as they were when the tile was built: it may have an accent of its own */
+    int columns;                    /* across, by how wide the card is */
+} chips_t;
 typedef struct { chips_t *chips; char option[48]; } chip_t;
 
 static void chips_paint(chips_t *k);
+
+/* The card has a width now, or another: the choices are laid out for it. Only
+ * its width is looked at, since painting them changes the row's height. */
+static void chips_sized(lv_event_t *e)
+{
+    chips_t *k = lv_event_get_user_data(e);
+    const int32_t room = lv_obj_get_content_width(k->row);
+    if (room <= 0 || room == (int32_t)(intptr_t)lv_obj_get_user_data(k->row)) return;
+    lv_obj_set_user_data(k->row, (void *)(intptr_t)room);
+    if (k->options) chips_paint(k);
+}
 
 static void chip_tap(lv_event_t *e)
 {
@@ -1696,19 +2338,34 @@ static void chips_paint(chips_t *k)
     tn_t *tn = k->tn;
     const tn_theme_t *t = &tn->theme;
     lv_obj_clean(k->row);
-    const int columns = cJSON_GetArraySize(k->options) <= 4 ? 2 : 3;
+    const int count = cJSON_GetArraySize(k->options);
+    int columns = count <= 4 ? 2 : 3;
+    /* A wide card has room for more side by side: about 110 a choice. */
+    const int32_t room = lv_obj_get_content_width(k->row);
+    if (room > 0 && room / tn_px(tn, 110) > columns) {
+        int fit = LV_MIN(room / tn_px(tn, 110), LV_MAX(count, 2));
+        if (fit > 6) fit = 6;
+        /* Even rows where the number allows: four are two and two, not three and one. */
+        columns = fit;
+        for (int c = fit; c >= 2; c--)
+            if (count % c == 0) { columns = c; break; }
+    }
+    k->columns = columns;
+    const int32_t gap = tn_px(tn, 8);
+    const int32_t each = room > 0 ? (room - gap * (columns - 1)) / columns : 0;
     const cJSON *option;
     cJSON_ArrayForEach(option, k->options) {
         if (!cJSON_IsString(option)) continue;
         const bool chosen = strcmp(option->valuestring, k->current) == 0;
         lv_obj_t *pill = box(k->row);
         /* Tiles of one width in even columns, cut like the cards they stand on. */
-        lv_obj_set_size(pill, lv_pct(columns == 2 ? 48 : 31), tn_px(tn, 38));
+        if (each > 0) lv_obj_set_size(pill, each, tn_px(tn, 38));
+        else lv_obj_set_size(pill, lv_pct(columns == 2 ? 48 : 31), tn_px(tn, 38));
         lv_obj_add_flag(pill, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_radius(pill, OS7 ? 4 * t->unit : tn_px(tn, 10), 0);
         lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(pill, chosen ? t->accent : (t->ink || OS7 ? t->card : t->line), 0);
-        lv_obj_set_style_text_color(pill, chosen ? t->on_accent : t->text, 0);
+        lv_obj_set_style_bg_color(pill, chosen ? k->accent : (t->ink || OS7 ? t->card : t->line), 0);
+        lv_obj_set_style_text_color(pill, chosen ? k->on_accent : t->text, 0);
         lv_obj_set_style_border_width(pill, t->ink || OS7 ? (OS7 ? t->unit : tn_px(tn, 2)) : 0, 0);
         lv_obj_set_style_border_color(pill, t->text, 0);
         char words[48];
@@ -1755,6 +2412,8 @@ static lv_obj_t *build_chips(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     chips_t *k = calloc(1, sizeof *k);
     if (!k) return NULL;
     k->tn = tn;
+    k->accent = tn->theme.accent;
+    k->on_accent = tn->theme.on_accent;
     snprintf(k->action, sizeof k->action, "%s", tn_str(node, "action", ""));
     k->options = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(node, "options"), true);
     lv_obj_t *c = card(tn, parent);
@@ -1765,6 +2424,9 @@ static lv_obj_t *build_chips(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_style_pad_column(k->row, 0, 0);
     lv_obj_set_style_pad_row(k->row, tn_px(tn, 8), 0);
     lv_obj_set_style_pad_top(k->row, tn_px(tn, 6), 0);
+    lv_obj_set_flex_align(k->row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_column(k->row, tn_px(tn, 8), 0);
+    lv_obj_add_event_cb(k->row, chips_sized, LV_EVENT_SIZE_CHANGED, k);
     lv_obj_add_event_cb(c, chips_gone, LV_EVENT_DELETE, k);   /* before the binding, which frees k */
     tn_bind(tn, tn_str(node, "bind", ""), c, chips_apply, k);
     const char *options_key = tn_str(node, "options_bind", NULL);
@@ -2807,6 +3469,144 @@ static void shown_when(tn_t *tn, lv_obj_t *o, const cJSON *node)
     tn_bind(tn, key ? key : not_key, o, when_apply, w);
 }
 
+/* ---- a live stack ------------------------------------------------------------------
+ *
+ * Several tiles in one place, of which one is seen: the first whose "while" key
+ * is on (or equals its "is"). A tile with no "while" is always in the running,
+ * so the last of them is what the place shows when nothing is going on. A
+ * player while music plays, the printer while it prints, and a clock the rest
+ * of the time. Nothing around the stack moves when it changes.
+ *
+ * When more than one tile is in the running, dots at the side say how many, and
+ * a tap on them goes to the next. "peek": n shows child n whatever is going on,
+ * for an editor. */
+#define STACK_MAX 8
+typedef struct live_stack {
+    tn_t *tn;
+    lv_obj_t *box, *dots;
+    lv_obj_t *kid[STACK_MAX];
+    const cJSON *node[STACK_MAX];
+    bool live[STACK_MAX];
+    int count, shown, turn, peek;
+} live_stack_t;
+typedef struct { live_stack_t *stack; int index; } stack_cond_t;
+
+static void stack_fade(void *o, int32_t v) { lv_obj_set_style_opa(o, (lv_opa_t)v, 0); }
+
+static void stack_pick(live_stack_t *k)
+{
+    tn_t *tn = k->tn;
+    int running[STACK_MAX], n = 0;
+    for (int i = 0; i < k->count; i++)
+        if (k->kid[i] && k->live[i]) running[n++] = i;
+    /* What is going on comes before what is always there; among those, the
+     * order they are written in. A tap on the dots turns to the next. */
+    int pick = -1, urgent = 0;
+    for (int i = 0; i < n; i++) urgent += tn_str(k->node[running[i]], "while", NULL) != NULL;
+    if (k->peek >= 0 && k->peek < k->count && k->kid[k->peek]) pick = k->peek;
+    else if (n > 0) pick = running[(urgent > 0 ? k->turn % urgent : 0)];
+    if (pick < 0)
+        for (int i = k->count - 1; i >= 0 && pick < 0; i--)
+            if (k->kid[i]) pick = i;
+    for (int i = 0; i < k->count; i++) {
+        if (!k->kid[i]) continue;
+        if (i == pick) lv_obj_remove_flag(k->kid[i], LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(k->kid[i], LV_OBJ_FLAG_HIDDEN);
+    }
+    if (pick != k->shown && k->shown >= 0 && pick >= 0 && tn->theme.motion) {
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, k->kid[pick]);
+        lv_anim_set_exec_cb(&a, stack_fade);
+        lv_anim_set_values(&a, 0, 255);
+        lv_anim_set_duration(&a, 260);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+        lv_anim_start(&a);
+    }
+    k->shown = pick;
+    /* The dots: one for each tile that has something going on, when there are several. */
+    lv_obj_clean(k->dots);
+    if (urgent < 2 || k->peek >= 0) { lv_obj_add_flag(k->dots, LV_OBJ_FLAG_HIDDEN); return; }
+    lv_obj_remove_flag(k->dots, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(k->dots);
+    const tn_theme_t *t = &tn->theme;
+    for (int i = 0; i < urgent; i++) {
+        lv_obj_t *dot = box(k->dots);
+        lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(dot, tn_px(tn, 6), tn_px(tn, 6));
+        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(dot, t->text, 0);
+        lv_obj_set_style_bg_opa(dot, running[i] == pick ? LV_OPA_COVER : (t->ink ? LV_OPA_TRANSP : LV_OPA_30), 0);
+        if (t->ink) {
+            lv_obj_set_style_border_width(dot, tn_px(tn, 1), 0);
+            lv_obj_set_style_border_color(dot, t->text, 0);
+        }
+    }
+}
+
+static void stack_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn;
+    stack_cond_t *c = b->state;
+    live_stack_t *k = c->stack;
+    const bool live = value_is(k->node[c->index], value);
+    if (!first && live == k->live[c->index]) return;
+    k->live[c->index] = live;
+    k->turn = 0;   /* something began or ended: back to what comes first */
+    if (!first) stack_pick(k);
+}
+
+static void stack_turn(lv_event_t *e)
+{
+    live_stack_t *k = lv_event_get_user_data(e);
+    k->turn++;
+    stack_pick(k);
+}
+
+static void stack_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
+static lv_obj_t *build_stack_of(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    live_stack_t *k = calloc(1, sizeof *k);
+    if (!k) return NULL;
+    k->tn = tn;
+    k->shown = -1;
+    k->peek = cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(node, "peek")) ? (int)tn_num(node, "peek", -1) : -1;
+    lv_obj_t *o = box(parent);
+    k->box = o;
+    lv_obj_set_size(o, lv_pct(100), lv_pct(100));
+    lv_obj_add_flag(o, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   /* a card's shadow is not cut off */
+    lv_obj_add_event_cb(o, stack_gone, LV_EVENT_DELETE, k);
+    const cJSON *child;
+    cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) {
+        if (k->count == STACK_MAX) break;
+        lv_obj_t *made = tn_build_node(tn, o, child);
+        const int i = k->count++;
+        k->kid[i] = made;
+        k->node[i] = child;
+        if (!made) continue;
+        lv_obj_set_pos(made, 0, 0);
+        lv_obj_set_size(made, lv_pct(100), lv_pct(100));
+        const char *key = tn_str(child, "while", NULL);
+        k->live[i] = key == NULL;
+        if (key) {
+            stack_cond_t *c = calloc(1, sizeof *c);
+            if (c) { c->stack = k; c->index = i; tn_bind(tn, key, made, stack_apply, c); }
+        }
+    }
+    /* The dots stand at the far side, half way up, with room around them for a finger. */
+    k->dots = box(o);
+    lv_obj_add_flag(k->dots, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_size(k->dots, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(k->dots, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(k->dots, tn_px(tn, 5), 0);
+    lv_obj_set_ext_click_area(k->dots, tn_px(tn, 16));
+    lv_obj_align(k->dots, LV_ALIGN_RIGHT_MID, -tn_px(tn, 8), 0);
+    lv_obj_add_event_cb(k->dots, stack_turn, LV_EVENT_CLICKED, k);
+    stack_pick(k);
+    return o;
+}
+
 typedef struct { tn_t *tn; char action[48]; char *value; char flips[40]; } free_tap_t;
 
 static void free_tap_send(lv_event_t *e)
@@ -2903,6 +3703,229 @@ static lv_obj_t *build_box(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     const cJSON *child;
     cJSON_ArrayForEach(child, cJSON_GetObjectItemCaseSensitive(node, "children")) tn_build_node(tn, o, child);
     return o;
+}
+
+/* ---- a hold --------------------------------------------------------------------
+ *
+ * What a tap does is each component's own business. Any node may also say what
+ * a finger that stays on it does: "hold": {"action", "value", "put", "from",
+ * "opens"}, done in that order. With "mark": true the node carries a small
+ * grip at its foot, so that there is more under it can be seen. */
+typedef struct { tn_t *tn; char action[48]; char *value; int go; char put[40], from[72]; } hold_t;
+
+static void hold_event(lv_event_t *e)
+{
+    /* Copied before it is done: a value that is put may build its rows again
+     * and a page that opens takes this node away, and the hold with it. */
+    const hold_t now = *(hold_t *)lv_event_get_user_data(e);
+    char *value = now.value ? strdup(now.value) : NULL;
+    lv_indev_t *indev = lv_indev_active();
+    if (indev) lv_indev_wait_release(indev);   /* the finger lifting is then not a tap as well */
+    if (now.put[0]) {
+        char *held = cJSON_PrintUnformatted(tn_value(now.tn, now.from));
+        if (held) tn_set(now.tn, now.put, held);
+        free(held);
+    }
+    if (now.action[0]) tn_emit(now.tn, now.action, value ? value : "null");
+    free(value);
+    if (now.go >= 0) tn_show_page(now.tn, now.go, true);
+}
+
+static void hold_gone(lv_event_t *e)
+{
+    hold_t *h = lv_event_get_user_data(e);
+    free(h->value);
+    free(h);
+}
+
+static void holds(tn_t *tn, lv_obj_t *made, const cJSON *node)
+{
+    const cJSON *d = cJSON_GetObjectItemCaseSensitive(node, "hold");
+    if (!cJSON_IsObject(d)) return;
+    hold_t *h = calloc(1, sizeof *h);
+    if (!h) return;
+    h->tn = tn;
+    snprintf(h->action, sizeof h->action, "%s", tn_str(d, "action", ""));
+    const cJSON *value = cJSON_GetObjectItemCaseSensitive(d, "value");
+    if (value) h->value = cJSON_PrintUnformatted(value);
+    h->go = page_named(tn, tn_str(d, "opens", NULL));
+    const char *put = tn_str(d, "put", NULL), *from = tn_str(d, "from", NULL);
+    if (put && from) {
+        snprintf(h->put, sizeof h->put, "%s", put);
+        snprintf(h->from, sizeof h->from, "%s", from);
+    }
+    lv_obj_add_event_cb(made, hold_gone, LV_EVENT_DELETE, h);
+    if (!h->action[0] && h->go < 0 && !h->put[0]) return;
+    lv_obj_add_flag(made, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(made, hold_event, LV_EVENT_LONG_PRESSED, h);
+    if (tn_flag(d, "mark", false)) {
+        const tn_theme_t *t = &tn->theme;
+        lv_obj_t *grip = box(made);
+        lv_obj_add_flag(grip, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_remove_flag(grip, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(grip, tn_px(tn, 28), tn_px(tn, t->ink ? 3 : 4));
+        lv_obj_set_style_radius(grip, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(grip, t->ink ? LV_OPA_COVER : LV_OPA_50, 0);
+        lv_obj_set_style_bg_color(grip, t->ink ? t->text : t->muted, 0);
+        if (t->ink) {   /* ringed in the card's ground, so it shows on a card that is filled as well */
+            lv_obj_set_style_outline_width(grip, tn_px(tn, 2), 0);
+            lv_obj_set_style_outline_color(grip, t->card, 0);
+            lv_obj_set_style_outline_opa(grip, LV_OPA_COVER, 0);
+        }
+        const int32_t pad = lv_obj_get_style_pad_bottom(made, 0);
+        lv_obj_align(grip, LV_ALIGN_BOTTOM_MID, 0, pad - tn_px(tn, 6));
+    }
+}
+
+/* ---- a strip of colour ----------------------------------------------------------
+ *
+ * Every hue side by side, or warm light to cool, with a knob where the value
+ * is. A finger drags the knob; where it lifts the choice is sent: [hue,
+ * saturation] for a hue, a number of kelvin for a warmth. */
+typedef struct {
+    tn_t *tn;
+    lv_obj_t *root, *knob;
+    bool warmth, held;
+    double value, min, max;
+    int saturation;
+    char action[48];
+} hue_t;
+
+static lv_color_t hue_color(const hue_t *h, double part)
+{
+    if (part < 0) part = 0;
+    if (part > 1) part = 1;
+    if (h->warmth) return lv_color_mix(lv_color_make(0xD6, 0xE6, 0xFF), lv_color_make(0xFF, 0xA7, 0x4A), (uint8_t)(part * 255));
+    return lv_color_hsv_to_rgb((uint16_t)(part * 359), (uint8_t)h->saturation, 100);
+}
+
+static double hue_part(const hue_t *h)
+{
+    const double span = h->max - h->min;
+    return span > 0 ? (h->value - h->min) / span : 0;
+}
+
+static void hue_paint(hue_t *h)
+{
+    const int32_t room = lv_obj_get_content_width(h->root) - lv_obj_get_width(h->knob);
+    lv_obj_set_x(h->knob, (int32_t)(hue_part(h) * (room > 0 ? room : 0)));
+    lv_obj_set_style_bg_color(h->knob, hue_color(h, hue_part(h)), 0);
+}
+
+static void hue_draw(lv_event_t *e)
+{
+    const hue_t *h = lv_event_get_user_data(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t box;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &box);
+    const int32_t w = lv_area_get_width(&box);
+    const int32_t slice = w > 720 ? w / 360 : 2;
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.bg_opa = LV_OPA_COVER;
+    for (int32_t x = 0; x < w; x += slice) {
+        dsc.bg_color = hue_color(h, (double)x / (double)(w > 1 ? w - 1 : 1));
+        lv_area_t a = {box.x1 + x, box.y1, LV_MIN(box.x1 + x + slice - 1, box.x2), box.y2};
+        lv_draw_rect(layer, &dsc, &a);
+    }
+}
+
+static void hue_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    hue_t *h = b->state;
+    if (cJSON_IsArray(value)) value = cJSON_GetArrayItem(value, 0);   /* [hue, saturation], as Home Assistant has it */
+    if (h->held || !cJSON_IsNumber(value)) return;
+    h->value = value->valuedouble;
+    hue_paint(h);
+}
+
+static void hue_touch(lv_event_t *e)
+{
+    hue_t *h = lv_event_get_user_data(e);
+    const lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_SIZE_CHANGED) { hue_paint(h); return; }
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev) return;
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    lv_area_t a;
+    lv_obj_get_content_coords(h->root, &a);
+    const int32_t half = lv_obj_get_width(h->knob) / 2;
+    const int32_t room = lv_area_get_width(&a) - 2 * half;
+    double part = (double)(p.x - a.x1 - half) / (double)(room > 0 ? room : 1);
+    if (part < 0) part = 0;
+    if (part > 1) part = 1;
+    h->held = code != LV_EVENT_RELEASED;
+    /* Paper prints once, where the finger lifts; a lit glass follows it. */
+    if (code == LV_EVENT_RELEASED || h->tn->theme.motion) {
+        h->value = round(h->min + part * (h->max - h->min));
+        hue_paint(h);
+    }
+    if (code == LV_EVENT_RELEASED && h->action[0]) {
+        char buf[48];
+        if (h->warmth) snprintf(buf, sizeof buf, "%.0f", h->value);
+        else snprintf(buf, sizeof buf, "[%.0f,%d]", h->value, h->saturation);
+        tn_emit(h->tn, h->action, buf);
+    }
+}
+
+static lv_obj_t *build_hue(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    hue_t *h = calloc(1, sizeof *h);
+    if (!h) return NULL;
+    const tn_theme_t *t = &tn->theme;
+    h->tn = tn;
+    h->warmth = strcmp(tn_str(node, "kind", "hue"), "warmth") == 0;
+    h->min = tn_num(node, "min", h->warmth ? 2000 : 0);
+    h->max = tn_num(node, "max", h->warmth ? 6500 : 360);
+    h->saturation = (int)tn_num(node, "saturation", 100);
+    h->value = h->min;
+    snprintf(h->action, sizeof h->action, "%s", tn_str(node, "action", ""));
+    const int32_t size = tn_px(tn, (int32_t)tn_num(node, "size", 28));
+    const int32_t knob = size + tn_px(tn, 12);
+
+    lv_obj_t *root = box(parent);
+    h->root = root;
+    lv_obj_set_size(root, lv_pct(100), knob);
+    lv_obj_add_flag(root, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(root, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_ext_click_area(root, tn_px(tn, 10));
+
+    /* The strip is cut to its rounded ends by what holds it. */
+    lv_obj_t *ends = box(root);
+    lv_obj_set_size(ends, lv_pct(100), size);
+    lv_obj_align(ends, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_set_style_radius(ends, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_clip_corner(ends, true, 0);
+    if (t->ink) {
+        lv_obj_set_style_border_width(ends, tn_px(tn, 2), 0);
+        lv_obj_set_style_border_color(ends, t->text, 0);
+        lv_obj_set_style_border_post(ends, true, 0);
+    }
+    lv_obj_t *strip = box(ends);
+    lv_obj_set_size(strip, lv_pct(100), lv_pct(100));
+    lv_obj_add_event_cb(strip, hue_draw, LV_EVENT_DRAW_MAIN, h);
+
+    lv_obj_t *k = box(root);
+    h->knob = k;
+    lv_obj_set_size(k, knob, knob);
+    lv_obj_set_style_radius(k, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(k, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(k, tn_px(tn, 4), 0);
+    lv_obj_set_style_border_color(k, t->ink ? t->text : lv_color_white(), 0);
+    if (!t->ink) {
+        lv_obj_set_style_shadow_width(k, tn_px(tn, 10), 0);
+        lv_obj_set_style_shadow_opa(k, LV_OPA_40, 0);
+        lv_obj_set_style_shadow_offset_y(k, tn_px(tn, 2), 0);
+    }
+    lv_obj_add_event_cb(root, hue_touch, LV_EVENT_PRESSED, h);
+    lv_obj_add_event_cb(root, hue_touch, LV_EVENT_PRESSING, h);
+    lv_obj_add_event_cb(root, hue_touch, LV_EVENT_RELEASED, h);
+    lv_obj_add_event_cb(root, hue_touch, LV_EVENT_SIZE_CHANGED, h);
+    tn_bind(tn, tn_str(node, "bind", ""), root, hue_apply, h);
+    hue_paint(h);
+    return root;
 }
 
 /* Something that turns while a value is on: a reel, a fan, a spinner. It
@@ -3207,6 +4230,8 @@ static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(type, "row") == 0) return build_stack(tn, parent, node, true);
     if (strcmp(type, "col") == 0) return build_stack(tn, parent, node, false);
     if (strcmp(type, "card") == 0) return build_card(tn, parent, node);
+    if (strcmp(type, "print") == 0) return build_print(tn, parent, node);
+    if (strcmp(type, "stack") == 0) return build_stack_of(tn, parent, node);
     if (strcmp(type, "value") == 0) return build_value(tn, parent, node);
     if (strcmp(type, "gauge") == 0) return build_gauge(tn, parent, node);
     if (strcmp(type, "toggle") == 0) return build_toggle(tn, parent, node);
@@ -3233,6 +4258,7 @@ static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(type, "heatmap") == 0) return build_heatmap(tn, parent, node);
     if (strcmp(type, "stepper") == 0) return build_stepper(tn, parent, node);
     if (strcmp(type, "segments") == 0) return build_segments(tn, parent, node);
+    if (strcmp(type, "hue") == 0) return build_hue(tn, parent, node);
     if (strcmp(type, "box") == 0) return build_box(tn, parent, node);
     if (strcmp(type, "line") == 0) return build_line(tn, parent, node);
     if (strcmp(type, "arc") == 0) return build_arc(tn, parent, node);
@@ -3241,9 +4267,36 @@ static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     return NULL;
 }
 
+static void accent_changed(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)b; (void)value;
+    if (!first) tn_rebuild_soon(tn);
+}
+
 lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
+    /* "accent": "#RRGGBB" on a node: it and what is in it are built with that
+     * accent, and the page's own is back for what follows. Paper keeps its inks. */
+    const char *own = tn_str(node, "accent", NULL);
+    const lv_color_t accent = tn->theme.accent, on_accent = tn->theme.on_accent;
+    /* "@key": the colour held under that value, a lamp's own say. The tile is
+     * built in it, and the page is built again when it changes; with no colour
+     * there (the lamp is off) the page's accent stands. */
+    const bool follows = own && own[0] == '@' && !tn->theme.ink;
+    lv_color_t held = accent;
+    const bool tinted = !tn->theme.ink && own &&
+                        (own[0] == '#' ? hex_of(cJSON_GetObjectItemCaseSensitive(node, "accent"), NULL, &held)
+                                       : follows && hex_of(tn_value(tn, own + 1), NULL, &held));
+    if (tinted) {
+        tn->theme.accent = held;
+        tn->theme.on_accent = tn_color_on(tn->theme.accent);
+    }
     lv_obj_t *made = build_one(tn, parent, node);
+    if (made && follows) tn_bind(tn, own + 1, made, accent_changed, NULL);
+    if (tinted) {
+        tn->theme.accent = accent;
+        tn->theme.on_accent = on_accent;
+    }
     if (!made) return NULL;
     if (tn->built_count == tn->built_cap) {
         const int cap = tn->built_cap ? tn->built_cap * 2 : 64;
@@ -3260,6 +4313,7 @@ lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         if (!(put && strcmp(tn_str(node, "type", ""), "list") == 0))
             goes(tn, made, tn_str(node, "opens", NULL), put, tn_str(node, "from", NULL));
     }
+    holds(tn, made, node);
     /* What a scene may say of any node: its text's face and colour, when it is
      * there at all, and, in a free box, where it stands. */
     const char *type = tn_str(node, "type", "");

@@ -17,6 +17,7 @@ This is the spike's format. It will change; `"scene": 0` says so.
 | `pixel_type` | `false` sets the os7 look in Outfit and the plain text face instead of its pixel faces. The windows, menu bar and desktop stay. |
 | `scale` | Optional multiplier on every size. `1` suits a glass 480 pixels on its short side. |
 | `pad` | Space around a page, in design pixels. Default 16. |
+| `icons` | `"regular"` draws every icon in the lighter weight; `"bold"` (default) suits paper and small sizes. |
 | `dots` | `false` leaves out the row of dots that says which page this is, for a scene that draws tabs of its own (a node with `"opens": "<page id>"` turns to any page). |
 | `pages` | A list of pages. Each has an `id`, a `root` node, and optionally a `title` (its name in the os7 menu bar and at the top of a detail page), `title_bind` (a detail page named by a value), `detail: true`, a `pad` of its own and a `background`. |
 | `background` | Optional key of a picture every page stands on; a page may name its own. |
@@ -36,6 +37,8 @@ Every node has a `type`. A type the renderer does not know is left out, so an ol
 | `grid` | `cols`, `rows`, `gap`, `children` | Equal cells. A child may carry `span: [cols, rows]`, and `at: [col, row]` to name its cells; without `at` it takes the first free cells it fits. |
 | `row`, `col` | `gap`, `align`, `cross`, `children` | Children side by side, or stacked. A child may carry `grow`. |
 | `card` | `label`, `icon`, `gap`, `align`, `cross`, `children` | A plain card around other nodes. |
+
+| `stack` | `children` | A live stack: several nodes in one place, of which one is seen. A child may carry `"while": "<key>"` (with `is`): it is in the running only while that value is on. The first child in the running is shown; a child with no `while` is always in the running, so the last of them is what the place shows when nothing is going on. Nothing around the stack moves when it changes. With several going on at once, dots at the side say so and a tap on them turns to the next. |
 
 `align` places the children along the container's flow and `cross` across it: `start`, `center`, `end`, and for
 `align` also `between`, `around` and `evenly`.
@@ -57,10 +60,19 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 | `heatmap` | `bind`, `rows` (7), `gap`, `radius`, `color`, `empty` | A grid of squares, each as dark as its number is large: a year of days. Bound to a list of numbers, or a list of lists (weeks of days), read column by column. Five tones between `empty` and `color`. |
 | `stepper` | `bind`, `action`, `min`, `max`, `step`, `unit`, `precision`, `size`, `style` | A number with a large key either side. A tap shows the new number at once and sends it. |
 | `segments` | `bind`, `action`, `size`, `options` | A few choices side by side, the one in force filled. An option is a string or `{label, value, icon}`. |
+| `hue` | `bind`, `action`, `size`, `saturation` (100), and `kind: "warmth"` with `min`, `max` (kelvin) | A strip of every hue with a knob to drag. Bound to a hue in degrees or to `[hue, saturation]`; where the finger lifts it sends `[hue, saturation]`. As a warmth it runs from warm light to cool and sends a number of kelvin. |
 
 A bound `text` shows a number with `precision`, `prefix` and `unit`. A `text` with `"time"` says the time or the day and keeps it:
 `"24"` or `"12"` (the time), `"date"` (Wednesday 2 December), `"weekday"`, `"day"` (2 December). A `key` with `label` carries a word under its icon
 and is a rounded bar; `hold: true` on a `key` or a `box` sends its action on a long press only.
+
+### A hold
+
+What a tap does belongs to each component. Any node may also say what a finger that stays on it does:
+`"hold": {...}` with any of `action` (and a `value`), `put` with `from`, and `opens`, done in that order. The tap
+that would follow as the finger lifts is not sent. `"hold": {"opens": "lamp"}` on a light's tile shows the page with
+its colours. With `"mark": true` the node carries a small grip at its foot, so it can be seen that there is more
+under it. (`"hold": true` on a `key` or a `box` is the older form: its own action, on a long press only.)
 
 ### One for each item
 
@@ -105,7 +117,8 @@ Any node, anywhere, also takes:
 
 | Key | Meaning |
 |---|---|
-| `font`, `font_size`, `letter_space`, `color` | The face (`regular`, `semibold`, `display`, `outfit`, `pixel`, `pixel-bold`, `dot`, `condensed`), its size in design pixels, and the colour of its text. The pixel faces are sharp at multiples of 16. |
+| `font`, `font_size`, `letter_space`, `color` | The face (`regular`, `semibold`, `display`, `outfit`, `pixel`, `pixel-bold`, `dot`, `condensed`, `chicago`), its size in design pixels, and the colour of its text. The pixel faces are sharp at multiples of 16. `chicago` is the old Macintosh's system face, pixel for pixel: set it at 15 (or 30, 45) on a glass at a whole multiple of the design size, and with `"scale"` chosen so that it is, every pixel of it is whole. |
+| `accent` | `"#RRGGBB"`, or `"@key"` for a colour held as a value (a lamp's own colour; the page's accent stands while there is none): this node, and what is in it, drawn with an accent of its own instead of the page's. What is written on the accent turns black or white to be read on it. Paper keeps its inks. |
 | `when`, `unless` | A key: the node is there only while its value is on (or equals the node's `is`), or only while it is not. |
 
 `blink` on any node flashes it: `{"period": ms, "on": ms, "delay": ms, "low": percent, "bind": key}` shows it for `on`
@@ -140,11 +153,12 @@ the nearest of them and a gradient becomes bands, so a page for paper is best dr
 | `slider` | `label`, `icon`, `bind`, `unit`, `min`, `max`, `step`, `action` | A level and a bar to drag. Sends `action` with the new number where the finger lifts. |
 | `climate` | `label`, `icon`, `bind`, `target`, `unit`, `step`, `min`, `max`, `action` | The temperature now, and a setpoint with a key either side. Sends `action` with the new setpoint. |
 | `media` | `label`, `icon`, `bind`, `title`, `artist`, `art`, `action`, `action_next`, `action_previous` | What is playing, and three keys. `bind` is the state (`"playing"` or true). |
-| `weather` | `label`, `icon`, `bind`, `unit`, `condition`, `forecast` | Temperature, the condition as Home Assistant words it, and up to four days of `{day, condition, high}`. |
+| `weather` | `label`, `icon`, `bind`, `unit`, `condition`, `forecast`, `sky` | Temperature, the condition as Home Assistant words it, and up to four days of `{day, condition, high}`. With `"sky": true` the weather itself is drawn across the whole card behind them, and moves on a lit glass: a sun that glows, clouds that drift, rain, snow, fog, stars, lightning. Paper keeps the plain card. |
 | `light` | `label`, `icon`, `bind`, `action`, `level`, `action_level`, `min`, `max`, `step` | A switch whose card fills when on, with a bar under its name for how much when `level` is given. Sends `action` with the new state and `action_level` with the new number. |
 | `state` | `label`, `icon`, `bind`, `caption_bind` | What something is, as a word: `not_home` reads "Not home". |
 | `actions` | `label`, `icon`, `bind`, `caption_bind`, `keys` | A word of state and up to five keys under it. A key is `{icon, action}`. For a cover, a vacuum, an alarm, a timer. |
 | `chips` | `label`, `icon`, `bind`, `options` or `options_bind`, `action` | A few choices as tiles, the one in force filled. A tap sends `action` with the choice. |
+| `print` | `label`, `icon`, `bind` (how far, 0 to 100), `state`, `remaining` (with `remaining_in`: `min`, `h` or `s`), `layer`, `layers`, `nozzle`, `bed`, `title`, `art` | A print job: how far it is as a figure and a bar, what the printer says of itself, how long is left, which layer of how many, how hot, and what is being made. Any key left out is left off the card. |
 | `image` | `label`, `icon`, `bind`, `frame` | A picture, in a card or (`frame: false`) bare. The host supplies it; see "Pictures". |
 
 `icon` is a Phosphor icon name from the embedded set (`assets/fonts/build_icons.py`).

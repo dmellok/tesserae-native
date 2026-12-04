@@ -6,12 +6,12 @@
 #include "tn_internal.h"
 
 extern const unsigned char tn_font_regular[], tn_font_semibold[], tn_font_display[];
-extern const unsigned char tn_font_outfit[], tn_font_pixel[], tn_font_pixel_bold[], tn_font_dot[], tn_font_condensed[];
-extern const size_t tn_font_condensed_len;
+extern const unsigned char tn_font_outfit[], tn_font_pixel[], tn_font_pixel_bold[], tn_font_dot[], tn_font_condensed[], tn_font_chicago[];
+extern const size_t tn_font_condensed_len, tn_font_chicago_len;
 extern const size_t tn_font_regular_len, tn_font_semibold_len, tn_font_display_len;
 extern const size_t tn_font_outfit_len, tn_font_pixel_len, tn_font_pixel_bold_len, tn_font_dot_len;
 
-enum { FACE_REGULAR = 0, FACE_SEMIBOLD, FACE_DISPLAY, FACE_ICONS, FACE_OUTFIT, FACE_PIXEL, FACE_PIXEL_BOLD, FACE_DOT, FACE_CONDENSED };
+enum { FACE_REGULAR = 0, FACE_SEMIBOLD, FACE_DISPLAY, FACE_ICONS, FACE_OUTFIT, FACE_PIXEL, FACE_PIXEL_BOLD, FACE_DOT, FACE_CONDENSED, FACE_ICONS_REGULAR, FACE_CHICAGO };
 
 /* ---- JSON helpers -------------------------------------------------------- */
 
@@ -31,6 +31,15 @@ bool tn_flag(const cJSON *node, const char *key, bool fallback)
 {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(node, key);
     return cJSON_IsBool(v) ? cJSON_IsTrue(v) : fallback;
+}
+
+/* Black or white, whichever reads on a colour. */
+lv_color_t tn_color_on(lv_color_t c)
+{
+    /* By how light the eye finds it (green counts most, blue least). LVGL's own
+     * brightness weighs blue heaviest, which put white on amber and black on violet. */
+    const int light = (299 * c.red + 587 * c.green + 114 * c.blue) / 1000;
+    return light > 150 ? lv_color_hex(0x15120C) : lv_color_white();
 }
 
 /* ---- sizes and fonts ----------------------------------------------------- */
@@ -53,11 +62,13 @@ static const lv_font_t *font_get(tn_t *tn, int face, int32_t px)
     if (face == FACE_SEMIBOLD) { data = tn_font_semibold; len = tn_font_semibold_len; }
     if (face == FACE_DISPLAY) { data = tn_font_display; len = tn_font_display_len; }
     if (face == FACE_ICONS) { data = tn_icons_ttf; len = tn_icons_ttf_len; }
+    if (face == FACE_ICONS_REGULAR) { data = tn_icons_regular_ttf; len = tn_icons_regular_ttf_len; }
     if (face == FACE_OUTFIT) { data = tn_font_outfit; len = tn_font_outfit_len; }
     if (face == FACE_PIXEL) { data = tn_font_pixel; len = tn_font_pixel_len; }
     if (face == FACE_PIXEL_BOLD) { data = tn_font_pixel_bold; len = tn_font_pixel_bold_len; }
     if (face == FACE_DOT) { data = tn_font_dot; len = tn_font_dot_len; }
     if (face == FACE_CONDENSED) { data = tn_font_condensed; len = tn_font_condensed_len; }
+    if (face == FACE_CHICAGO) { data = tn_font_chicago; len = tn_font_chicago_len; }
     lv_font_t *font = lv_tiny_ttf_create_data_ex(data, len, px,
                                                  LV_FONT_KERNING_NONE, /* the faces carry no pair table (assets/fonts/build_fonts.sh) */
                                                  LV_TINY_TTF_CACHE_GLYPH_CNT);
@@ -125,7 +136,7 @@ const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px)
 {
     static const struct { const char *name; int face; } FACES[] = {
         {"regular", FACE_REGULAR}, {"semibold", FACE_SEMIBOLD}, {"display", FACE_DISPLAY}, {"outfit", FACE_OUTFIT},
-        {"pixel", FACE_PIXEL}, {"pixel-bold", FACE_PIXEL_BOLD}, {"dot", FACE_DOT}, {"condensed", FACE_CONDENSED},
+        {"pixel", FACE_PIXEL}, {"pixel-bold", FACE_PIXEL_BOLD}, {"dot", FACE_DOT}, {"condensed", FACE_CONDENSED}, {"chicago", FACE_CHICAGO},
     };
     int face = FACE_REGULAR;
     for (size_t i = 0; i < sizeof FACES / sizeof *FACES; i++)
@@ -133,7 +144,10 @@ const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px)
     return font_get(tn, face, tn_px(tn, design_px));
 }
 
-const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px) { return font_get(tn, FACE_ICONS, tn_px(tn, design_px)); }
+const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px)
+{
+    return font_get(tn, tn->theme.fine_icons ? FACE_ICONS_REGULAR : FACE_ICONS, tn_px(tn, design_px));
+}
 
 bool tn_icon_utf8(const char *name, char *buf)
 {
@@ -226,6 +240,16 @@ static void retheme(lv_timer_t *timer)
     lv_timer_delete(timer);
     tn->retheme_timer = NULL;
     tn_show_page(tn, tn->page, false);
+}
+
+/* The page built again in a moment: for something that changes how its parts
+ * are built (a tile whose accent is a value), and not what they show. */
+void tn_rebuild_soon(tn_t *tn)
+{
+    if (tn->retheme_timer) return;
+    tn->retheme_timer = lv_timer_create(retheme, 1, tn);
+    lv_timer_set_repeat_count(tn->retheme_timer, 1);
+    lv_timer_set_auto_delete(tn->retheme_timer, false);
 }
 
 /* The colours a palette names, into the theme. */
@@ -510,7 +534,15 @@ void tn_show_page(tn_t *tn, int index, bool animate)
         lv_screen_load_anim(screen, forward ? LV_SCREEN_LOAD_ANIM_MOVE_LEFT : LV_SCREEN_LOAD_ANIM_MOVE_RIGHT,
                             340, 0, true);
     } else {
-        lv_obj_t *old = lv_display_get_screen_active(tn->display);
+        /* Which page is the one to delete depends on whether another was still
+         * sliding in. If none was, it is the page on the glass. If one was,
+         * loading this page finishes that slide first, and LVGL itself deletes
+         * the page the slide was leaving (every slide here is started with
+         * auto-delete); what is left over is the page that was sliding in.
+         * Deleting the page on the glass in that case deleted it twice. */
+        lv_obj_t *on_glass = lv_display_get_screen_active(tn->display);
+        lv_obj_t *arriving = lv_display_get_screen_loading(tn->display);
+        lv_obj_t *old = arriving && arriving != on_glass ? arriving : on_glass;
         lv_screen_load(screen);
         if (old && old != screen) lv_obj_delete(old);
         if (animate && tn->theme.motion && root) entrance(tn, root);
@@ -711,6 +743,7 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
 
     tn_theme_pick(&tn->theme, tn_str(scene, "theme", NULL), tn->glass);
     tn->theme.plain_type = !tn_flag(scene, "pixel_type", true);
+    tn->theme.fine_icons = strcmp(tn_str(scene, "icons", "bold"), "regular") == 0;
     if (!tn->theme.ink) {
         /* A palette names the colours of a lit glass one by one ("#RRGGBB").
          * Paper keeps its inks. "accent" alone is the older, shorter form. */
@@ -721,7 +754,11 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
         const char *bound = tn_str(scene, "palette_bind", NULL);
         if (bound) take_palette(tn, cJSON_GetObjectItemCaseSensitive(tn->data, bound));
         const char *accent = tn_str(scene, "accent", NULL);
-        if (accent && accent[0] == '#') tn->theme.accent = lv_color_hex((uint32_t)strtoul(accent + 1, NULL, 16));
+        if (accent && accent[0] == '#') {
+            tn->theme.accent = lv_color_hex((uint32_t)strtoul(accent + 1, NULL, 16));
+            /* What is written on it has to be read on it: unless the palette says. */
+            if (!cJSON_GetObjectItemCaseSensitive(palette, "on_accent")) tn->theme.on_accent = tn_color_on(tn->theme.accent);
+        }
     }
     const char *look = tn_str(scene, "look", "soft");
     if (strcmp(look, "os7") == 0 && !tn->theme.ink && !tn_str(scene, "theme", NULL) &&

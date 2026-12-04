@@ -29,3 +29,6 @@ Icons, embedded as a subset in core/fonts/tn_icons.c (built by assets/fonts/buil
   Phosphor Icons 2.1.2 (https://github.com/phosphor-icons/core). MIT License (assets/fonts/src/LICENSE.phosphor).
 
 The os7 look follows the look of that name in Mosaic (https://github.com/dmellok/tesserae-mosaic), MIT.
+
+The "chicago" face (core/fonts/tn_font_chicago.c) is drawn from ChicagoFLF by Robin Casady,
+which its author placed in the public domain (assets/fonts/src/PUBLIC-DOMAIN-chicagoflf.txt).
