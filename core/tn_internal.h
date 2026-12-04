@@ -28,6 +28,8 @@ typedef struct {
     int32_t unit;         /* os7: one pixel of the old Mac on this glass (short side / 240) */
     bool ink;             /* a paper glass */
     bool motion;          /* things may animate */
+    bool plain_type;      /* os7 without its pixel faces: "pixel_type": false on the scene */
+    bool fine_icons;      /* icons in the regular weight, not bold: "icons": "regular" on the scene */
 } tn_theme_t;
 
 void tn_theme_pick(tn_theme_t *out, const char *name, tn_glass_t glass);
@@ -53,6 +55,8 @@ extern const tn_icon_t tn_icons[];
 extern const size_t tn_icons_count;
 extern const unsigned char tn_icons_ttf[];
 extern const size_t tn_icons_ttf_len;
+extern const unsigned char tn_icons_regular_ttf[];
+extern const size_t tn_icons_regular_ttf_len;
 
 /* ---- the instance -------------------------------------------------------- */
 
@@ -110,6 +114,11 @@ struct tn {
     lv_image_dsc_t checker, stripes;
     uint8_t *checker_px, *stripes_px;
 };
+
+/* Build the page again in a moment (once, however often it is asked). */
+void tn_rebuild_soon(tn_t *tn);
+/* Black or white, whichever reads on a colour. */
+lv_color_t tn_color_on(lv_color_t c);
 
 /* Design pixels to glass pixels. */
 int32_t tn_px(const tn_t *tn, int32_t design);

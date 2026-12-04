@@ -94,6 +94,8 @@ int32_t tn_scale_pct(const tn_t *tn);
  * A paper glass renders in 8-bit luma and prints in inks. Level 0 is black,
  * the highest level white. */
 uint8_t tn_ink_level(uint8_t luma, int inks);
+/* The same for the pixel at x, y, dithered: for a glass of sixteen greys, where a soft shadow should not band. */
+uint8_t tn_ink_dither(uint8_t luma, int inks, int x, int y);
 /* One row of luma to the 2bpp wire layout (4 px a byte, first pixel highest,
  * 0 black to 3 white). `w` must be a multiple of 4. */
 void tn_ink4_pack_row(const uint8_t *luma, uint8_t *out, int w);

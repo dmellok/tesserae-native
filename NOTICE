@@ -23,8 +23,12 @@ License 1.1; the licence texts are in assets/fonts/src:
   Outfit         Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
   Pixelify Sans  Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
   DotGothic16    Copyright 2020 The DotGothic16 Project Authors (https://github.com/fontworks-fonts/DotGothic16)
+  Antonio        Copyright 2013 The Antonio Project Authors (https://github.com/googlefonts/antonioFont)
 
 Icons, embedded as a subset in core/fonts/tn_icons.c (built by assets/fonts/build_icons.py)
   Phosphor Icons 2.1.2 (https://github.com/phosphor-icons/core). MIT License (assets/fonts/src/LICENSE.phosphor).
 
 The os7 look follows the look of that name in Mosaic (https://github.com/dmellok/tesserae-mosaic), MIT.
+
+The "chicago" face (core/fonts/tn_font_chicago.c) is drawn from ChicagoFLF by Robin Casady,
+which its author placed in the public domain (assets/fonts/src/PUBLIC-DOMAIN-chicagoflf.txt).

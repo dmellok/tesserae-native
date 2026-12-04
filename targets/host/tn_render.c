@@ -1,8 +1,9 @@
 /* Headless render: a scene to PNG, with simulated time, values and taps.
  *
- *   tn-render scene.json out.png [--glass lcd|ink4|ink2] [--size 800x480]
+ *   tn-render scene.json out.png [--glass lcd|ink16|ink4|ink2] [--size 800x480]
  *             [--at ms] [--time HH:MM] [--set key=json@ms]... [--tap x,y@ms]...
- *             [--frames n --every ms]
+ *             [--hold x,y@ms]... [--swipe x,y,x2,y2@ms]... [--reload ms]
+ *             [--frames n --every ms] [--image key=picture.ppm]...
  *
  * --at is how long the scene runs before the picture is taken (animations
  * included). With --frames, out.png becomes out-000.png, out-001.png, ...
@@ -18,12 +19,13 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
-typedef struct { uint32_t at; int kind; char key[64]; char json[512]; int x, y; } event_t;
+typedef struct { uint32_t at; int kind; char key[64]; char json[512]; int x, y, x2, y2; } event_t;   /* kind: 0 set, 1 tap, 2 hold, 4 swipe */
 
 static uint32_t now_ms;
 static uint32_t tick(void) { return now_ms; }
 
 static int W = 800, H = 480;
+static int greys = 4;   /* of a paper glass with greys */
 static tn_glass_t glass = TN_GLASS_LCD;
 static uint8_t *frame;
 static int fixed_hour = -1, fixed_minute;
@@ -51,8 +53,32 @@ static bool local_time(struct tm *out, void *ctx)
     return true;
 }
 
-/* The host render has no server to ask: a picture is a ramp, so its place
- * and size can be seen. No border: a rounded frame would cut it at the corners. */
+/* Pictures given on the command line (--image key=file.ppm, a binary PPM):
+ * the host render has no server to ask, so a mock-up brings its own. */
+typedef struct { char key[64]; int w, h; uint8_t *rgb; } given_t;
+static given_t given[16];
+static int given_count;
+
+static void give(const char *arg)
+{
+    const char *eq = strchr(arg, '=');
+    if (!eq || given_count == 16) return;
+    FILE *f = fopen(eq + 1, "rb");
+    int w = 0, h = 0, max = 0;
+    if (!f || fscanf(f, "P6 %d %d %d", &w, &h, &max) != 3 || max != 255 || w < 1 || h < 1) { fprintf(stderr, "--image wants key=file.ppm (binary, 8 bit): %s\n", arg); if (f) fclose(f); return; }
+    fgetc(f);
+    given_t *g = &given[given_count];
+    g->rgb = malloc((size_t)w * h * 3);
+    if (g->rgb && fread(g->rgb, 3, (size_t)w * h, f) == (size_t)w * h) {
+        snprintf(g->key, sizeof g->key, "%.*s", (int)(eq - arg), arg);
+        g->w = w; g->h = h;
+        given_count++;
+    }
+    fclose(f);
+}
+
+/* Without one, a picture is a ramp, so its place and size can be seen. No
+ * border: a rounded frame would cut it at the corners. */
 static tn_t *the_tn;
 static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
 {
@@ -60,6 +86,35 @@ static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
     const int bytes = tn_image_bytes_per_pixel(the_tn);
     uint8_t *px = malloc((size_t)w * h * bytes);
     if (!px) return;
+    for (int i = 0; i < given_count; i++) {
+        const given_t *g = &given[i];
+        if (strcmp(g->key, key) != 0) continue;
+        /* Filled and cropped to the place, each pixel the mean of what it covers. */
+        const double scale = (double)g->w / w < (double)g->h / h ? (double)g->w / w : (double)g->h / h;
+        const double ox = (g->w - w * scale) / 2, oy = (g->h - h * scale) / 2;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int x0 = (int)(ox + x * scale), x1 = (int)(ox + (x + 1) * scale), y0 = (int)(oy + y * scale), y1 = (int)(oy + (y + 1) * scale);
+                if (x1 <= x0) x1 = x0 + 1;
+                if (y1 <= y0) y1 = y0 + 1;
+                if (x1 > g->w) x1 = g->w;
+                if (y1 > g->h) y1 = g->h;
+                long r = 0, gr = 0, b = 0, n = 0;
+                for (int sy = y0; sy < y1; sy++)
+                    for (int sx = x0; sx < x1; sx++) { const uint8_t *q = g->rgb + ((size_t)sy * g->w + sx) * 3; r += q[0]; gr += q[1]; b += q[2]; n++; }
+                if (n == 0) n = 1;
+                r /= n; gr /= n; b /= n;
+                if (bytes == 1) px[y * w + x] = (uint8_t)((r * 299 + gr * 587 + b * 114) / 1000);
+                else {
+                    const uint16_t c = (uint16_t)(((r >> 3) << 11) | ((gr >> 2) << 5) | (b >> 3));
+                    memcpy(px + (size_t)(y * w + x) * 2, &c, 2);
+                }
+            }
+        }
+        tn_set_image(the_tn, key, w, h, px);
+        free(px);
+        return;
+    }
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             const uint8_t luma = (uint8_t)(60 + 180 * (x + y) / (w + h));
@@ -91,8 +146,9 @@ static void save(const char *path)
             g = (uint8_t)(((p >> 5) & 63) * 255 / 63);
             b = (uint8_t)((p & 31) * 255 / 31);
         } else {
-            int inks = glass == TN_GLASS_INK4 ? 4 : 2;
-            r = g = b = (uint8_t)(tn_ink_level(frame[i], inks) * 255 / (inks - 1));
+            int inks = glass == TN_GLASS_INK4 ? greys : 2;
+            const uint8_t level = inks == 16 ? tn_ink_dither(frame[i], 16, i % W, i / W) : tn_ink_level(frame[i], inks);
+            r = g = b = (uint8_t)(level * 255 / (inks - 1));
         }
         rgb[3 * i] = r; rgb[3 * i + 1] = g; rgb[3 * i + 2] = b;
     }
@@ -117,22 +173,31 @@ static char *slurp(const char *path)
 int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: tn-render scene.json out.png [options]\n"); return 2; }
-    uint32_t at = 2000, every = 0;
+    uint32_t at = 2000, every = 0, reload_every = 0;
     int frames = 0, event_count = 0;
     static event_t events[64];
     for (int i = 3; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
-        if (!strcmp(a, "--glass")) { glass = !strcmp(v, "ink4") ? TN_GLASS_INK4 : !strcmp(v, "ink2") ? TN_GLASS_INK2 : TN_GLASS_LCD; i++; }
+        if (!strcmp(a, "--glass")) {
+            /* ink16: paper that prints sixteen greys. The renderer draws it as it does four; only what comes out differs. */
+            glass = !strcmp(v, "ink4") || !strcmp(v, "ink16") ? TN_GLASS_INK4 : !strcmp(v, "ink2") ? TN_GLASS_INK2 : TN_GLASS_LCD;
+            greys = !strcmp(v, "ink16") ? 16 : 4;
+            i++;
+        }
         else if (!strcmp(a, "--size")) { sscanf(v, "%dx%d", &W, &H); i++; }
         else if (!strcmp(a, "--at")) { at = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--time")) { sscanf(v, "%d:%d", &fixed_hour, &fixed_minute); i++; }
         else if (!strcmp(a, "--frames")) { frames = atoi(v); i++; }
         else if (!strcmp(a, "--every")) { every = (uint32_t)atoi(v); i++; }
-        else if ((!strcmp(a, "--set") || !strcmp(a, "--tap")) && event_count < 64) {
+        else if (!strcmp(a, "--image")) { give(v); i++; }
+        else if (!strcmp(a, "--reload")) { reload_every = (uint32_t)atoi(v); i++; }   /* load the scene again every so many ms: for finding what a page leaves behind */
+        else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe")) && event_count < 64) {
             event_t *e = &events[event_count++];
             const char *when = strrchr(v, '@');
             e->at = when ? (uint32_t)atoi(when + 1) : 0;
             if (!strcmp(a, "--tap")) { e->kind = 1; sscanf(v, "%d,%d", &e->x, &e->y); }
+            else if (!strcmp(a, "--hold")) { e->kind = 2; sscanf(v, "%d,%d", &e->x, &e->y); }
+            else if (!strcmp(a, "--swipe")) { e->kind = 4; sscanf(v, "%d,%d,%d,%d", &e->x, &e->y, &e->x2, &e->y2); }
             else {
                 const char *eq = strchr(v, '=');
                 if (!eq) { fprintf(stderr, "--set wants key=json@ms\n"); return 2; }
@@ -165,16 +230,27 @@ int main(int argc, char **argv)
 
     uint32_t end = frames > 0 ? (uint32_t)(frames - 1) * every : at;
     int shot = 0;
-    uint32_t tap_up = 0;
+    uint32_t tap_up = 0, stroke_from = 0;
+    int stroke[4] = {0};
     for (;; now_ms += 8) {
         for (int i = 0; i < event_count; i++) {
             event_t *e = &events[i];
             if (e->kind < 0 || e->at > now_ms) continue;
-            if (e->kind == 1) { finger_x = e->x; finger_y = e->y; finger_down = true; tap_up = now_ms + 80; }
+            if (e->kind >= 1) {
+                finger_x = e->x; finger_y = e->y; finger_down = true;
+                tap_up = now_ms + (e->kind == 2 ? 700 : e->kind == 4 ? 160 : 80);
+                if (e->kind == 4) { stroke_from = now_ms; stroke[0] = e->x; stroke[1] = e->y; stroke[2] = e->x2; stroke[3] = e->y2; }
+            }
             else if (!tn_set(tn, e->key, e->json)) fprintf(stderr, "--set %s: not JSON: %s\n", e->key, e->json);
             e->kind = -1;
         }
-        if (finger_down && now_ms >= tap_up) finger_down = false;
+        if (reload_every && now_ms && now_ms % reload_every == 0 && !tn_load(tn, json, err, sizeof err)) fprintf(stderr, "%s\n", err);
+        if (finger_down && stroke_from && now_ms < tap_up) {
+            const int done = (int)(now_ms - stroke_from);
+            finger_x = stroke[0] + (stroke[2] - stroke[0]) * done / 160;
+            finger_y = stroke[1] + (stroke[3] - stroke[1]) * done / 160;
+        }
+        if (finger_down && now_ms >= tap_up) { finger_down = false; stroke_from = 0; }
         lv_timer_handler();
         if (frames > 0 && every > 0 && now_ms % every == 0 && shot < frames) {
             char path[512];
