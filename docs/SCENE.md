@@ -22,6 +22,8 @@ This is the spike's format. It will change; `"scene": 0` says so.
 | `pages` | A list of pages. Each has an `id`, a `root` node, and optionally a `title` (its name in the os7 menu bar and at the top of a detail page), `title_bind` (a detail page named by a value), `detail: true`, a `pad` of its own and a `background`. |
 | `background` | Optional key of a picture every page stands on; a page may name its own. |
 | `data` | Values shown until the host sets a key. Also what the preview's value controls are made from. |
+| `rest` | When a lit glass goes dim; see "Rest". |
+| `alerts` | What is shown over every page while a value is on; see "Alerts". |
 
 Sizes are design pixels: one design pixel is one glass pixel when the glass is 480 pixels on its short side, and
 scales with it otherwise.
@@ -38,7 +40,7 @@ Every node has a `type`. A type the renderer does not know is left out, so an ol
 | `row`, `col` | `gap`, `align`, `cross`, `children` | Children side by side, or stacked. A child may carry `grow`. |
 | `card` | `label`, `icon`, `gap`, `align`, `cross`, `children` | A plain card around other nodes. |
 
-| `stack` | `children` | A live stack: several nodes in one place, of which one is seen. A child may carry `"while": "<key>"` (with `is`): it is in the running only while that value is on. The first child in the running is shown; a child with no `while` is always in the running, so the last of them is what the place shows when nothing is going on. Nothing around the stack moves when it changes. With several going on at once, dots at the side say so and a tap on them turns to the next. |
+| `stack` | `children` | A live stack: several nodes in one place, of which one is seen. A child may carry `"while": "<key>"` (with `is`): it is in the running only while that value is on. The first child in the running is shown; a child with no `while` is always in the running, so the last of them is what the place shows when nothing is going on. Nothing around the stack moves when it changes. With several going on at once, dots at the side say so and a tap on them turns to the next. `"settle"` is how many seconds a tile stays once it is shown (30 on paper, 0 on a lit glass), so values that come and go do not make paper print again and again; a tap on the dots is not kept waiting. |
 
 `align` places the children along the container's flow and `cross` across it: `start`, `center`, `end`, and for
 `align` also `between`, `around` and `evenly`.
@@ -54,16 +56,17 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 | `text` | `text` or `bind`, `style`, `muted`, `align` (`left`, `center`, `right`) | A line of text. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. |
 | `icon` | `icon`, `size`, `muted` | An icon. |
 | `key` | `icon`, `size`, `action`, and `bind` with `icon_on` | A round key that sends `action`. With `bind`, it shows `icon_on` while the value is on or `"playing"`. |
-| `bar` | `bind`, `min`, `max`, `size`, and `action` with `step` | A bar filled to a value. With `action` it takes a finger and sends the new number. |
+| `bar` | `bind`, `min`, `max`, `size`, and `action` with `step` | A bar filled to a value. With `action` it takes a finger and sends the new number. With `of` it goes on by itself: `bind` is how far something was, in seconds, when it was read, `of` a key holding the whole, `since` a key holding when it was read (unix seconds or an ISO 8601 time) and `running` a key that is on (or `"playing"`) while it goes on. Between the house's words a lit glass counts a second at a time; paper shows where it stood. A record's progress is `{"type": "bar", "bind": "pos", "of": "length", "since": "pos_at", "running": "playing"}`. |
 | `space` | `grow` | Empty room that takes what is left. |
 | `graph` | `history`, `history2`, `kind` (`line`, `bars`), `range`, `unit`, `precision`, `base` | History as a line or bars. `history2` is a second series drawn behind the first; `range` writes the highest and lowest beside it; `base` draws a line under it. The `chart` card takes `kind`, `history2` and `range` too. |
 | `heatmap` | `bind`, `rows` (7), `gap`, `radius`, `color`, `empty` | A grid of squares, each as dark as its number is large: a year of days. Bound to a list of numbers, or a list of lists (weeks of days), read column by column. Five tones between `empty` and `color`. |
 | `stepper` | `bind`, `action`, `min`, `max`, `step`, `unit`, `precision`, `size`, `style` | A number with a large key either side. A tap shows the new number at once and sends it. |
 | `segments` | `bind`, `action`, `size`, `options` | A few choices side by side, the one in force filled. An option is a string or `{label, value, icon}`. |
 | `hue` | `bind`, `action`, `size`, `saturation` (100), and `kind: "warmth"` with `min`, `max` (kelvin) | A strip of every hue with a knob to drag. Bound to a hue in degrees or to `[hue, saturation]`; where the finger lifts it sends `[hue, saturation]`. As a warmth it runs from warm light to cool and sends a number of kelvin. |
+| `dial` | `bind`, `action`, `min`, `max`, `step`, `precision`, `start` (135), `end` (45), `width` (12), `color`, `track`, `knob` | A ring with a knob a finger takes round: a thermostat, a volume, a dimmer. Whatever else shows the value follows the finger; where it lifts the number is sent. |
 
 A bound `text` shows a number with `precision`, `prefix` and `unit`. A `text` with `"time"` says the time or the day and keeps it:
-`"24"` or `"12"` (the time), `"date"` (Wednesday 2 December), `"weekday"`, `"day"` (2 December). A `key` with `label` carries a word under its icon
+`"24"` or `"12"` (the time), `"date"` (Wednesday 2 December), `"weekday"`, `"day"` (2 December), and the parts by themselves for a clock of cards: `"hour"`, `"minute"`, `"day-number"`, `"weekday-short"` (Wed), `"month-short"` (Dec). With `"flip": ms` such a text closes to its middle and opens again on the new figure when it changes, as the leaves of a flip clock fall. When the page comes up each such card turns through a few earlier figures to the one it should show (`"flip_start"`: how many, 4 by default). A `key` with `label` carries a word under its icon
 and is a rounded bar; `hold: true` on a `key` or a `box` sends its action on a long press only.
 
 ### A hold
@@ -73,6 +76,35 @@ What a tap does belongs to each component. Any node may also say what a finger t
 that would follow as the finger lifts is not sent. `"hold": {"opens": "lamp"}` on a light's tile shows the page with
 its colours. With `"mark": true` the node carries a small grip at its foot, so it can be seen that there is more
 under it. (`"hold": true` on a `key` or a `box` is the older form: its own action, on a long press only.)
+
+### Done on the glass
+
+`"do"` on any node is what a tap changes at once, without waiting for the house to answer: a source selector, a plus
+and a minus, tabs of the scene's own. It is one of these or a list of them, each naming a value with `set`:
+
+| Form | Does |
+|---|---|
+| `{"set": key, "to": value}` | Sets that value. |
+| `{"set": key, "by": n, "min", "max", "wrap"}` | A step up or down, kept between `min` and `max`, or round again with `wrap`. |
+| `{"set": key, "cycle": [a, b, c]}` | The next of a few, and the first after the last. |
+| `{"set": key}` | On to off, off to on. |
+
+On a `box` or a `polygon` with an `action` and no `value` of its own, the action is sent with the new value, so the
+house hears what the glass already shows; its next value for the key confirms or corrects it. `do` may stand inside a
+`hold` as well.
+
+### Said by a value
+
+`"map"` on a node looks what it says up from a value, where two nodes with `when` and `unless` would otherwise be
+needed for every ON and OFF:
+
+```json
+{"type": "text", "map": {"bind": "door", "text": {"on": "LOCKED", "off": "OPEN"}, "color": {"on": "accent", "off": "muted"}}}
+```
+
+`text` is for a `text`, `icon` for an `icon`, `color` for the colour of either (or of a `line` or an `arc`) and
+`fill` for the ground of a `box`. A value is looked up as it is written (`"playing"`, `"42"`, `"true"`); failing that
+as `on` or `off`; failing that under `else`. `bind` may be left out where the node has one of its own.
 
 ### One for each item
 
@@ -98,12 +130,17 @@ four greys.
 | Type | Keys | Is |
 |---|---|---|
 | `box` | `children`, `pad`, `clip`, `layout` (`free`, `row`, `col`), the look below, and `action` with `value`, `bind` with `is`, `down`, `on` | A rectangle, a circle (`radius: "full"`), a key, or nothing to see at all: with an `action` and no fill it is a place to tap over a picture. |
-| `line` | `points` (`[[x, y], ...]`), `width`, `color`, `rounded`, `spin` | A line through points. |
-| `arc` | `start`, `end` (degrees, 0 to the right, clockwise), `width`, `color`, `rounded`, `track`, `bind` with `min`, `max`, `spin` | Part of a ring. With `bind` it fills as far as the value, over `track`. |
+| `line` | `points` (`[[x, y], ...]`), `width`, `color`, `rounded`, `spin`, `turn` | A line through points. |
+| `arc` | `start`, `end` (degrees, 0 to the right, clockwise), `width`, `color`, `rounded`, `track`, `bind` with `min`, `max`, `spin`, `turn` | Part of a ring. With `bind` it fills as far as the value, over `track`. |
+| `polygon` | `points` (up to 24), `fill`, `fill_opa`, `border`, `border_width`, `down` (`{fill}`), `action`, `value`, `do` | A filled outline through points, in design pixels from its own corner: a pointer, a tab, a chevron. It may turn inward. Filled flat. |
 
-The look of a box: `fill`, `fill_to` with `grad` (`v` or `h`) for a gradient, `fill_opa` (percent), `border` with
-`border_width`, `radius`, `color` (of the text and icons in it), and `shadow` (a colour) with `shadow_x`, `shadow_y`,
-`shadow_blur`, `shadow_opa`. `down` is an object of the same keys for while a finger is on it, and `on` for while the
+The look of a box: `fill`, `fill_to` with `grad` (`v`, `h`, or `radial`: from the middle out, with `grad_at: [x, y]`
+in percent for where the middle is and `grad_size` for how far it spreads) for a gradient, `fill_opa` (percent),
+`border` with `border_width` and `border_opa` (percent), `radius`, `color` (of the text and icons in it), `shadow` (a colour) with `shadow_x`,
+`shadow_y`, `shadow_blur`, `shadow_opa`, and `glow` (a colour) with `glow_size`, `glow_opa`, `glow_spread` for light
+around it. `cut` cuts the corners instead of rounding them: a number for all four, or `[top-left, top-right,
+bottom-right, bottom-left]`; a cut box is filled flat, throws no shadow or glow, and does not clip what is in it to
+the cut. `down` is an object of the same keys for while a finger is on it, and `on` for while the
 value of `bind` is on (or equals `is`); both also take `move: [x, y]`, so a key can go down. `"ease": ms` on the box makes those
 changes of look take that long on a lit glass. With `toggle: true` a
 box with `bind` and `action` is a switch: a tap flips the value at once and sends `action` with the new state. A colour is `"#RRGGBB"` or
@@ -129,6 +166,13 @@ runs on paper.
 
 `spin` on a `line` or an `arc` turns it while a value is on: `{"bind": key, "period": ms, "origin": [x, y],
 "reverse": false}`. A line turns about `origin`, an arc about its centre. Nothing turns on paper.
+
+`turn` stands a node at an angle instead of spinning it. By a value: `{"bind": key, "min": 0, "max": 100, "from":
+-135, "to": 135}` (degrees, clockwise, added to how it is drawn), for the needle of a dial or a knob that turns with
+its level; `"wrap": true` for a compass, which then goes the short way round. By the clock: `{"time": "hour"}`,
+`"minute"` or `"second"`, for a hand drawn pointing at twelve; with `"sweep": true` the second hand glides and does
+not tick. A `line` turns about `origin`, an `arc` about its centre, and any other node (an icon, a box, a picture)
+about its middle. On paper it is set where it belongs and does not swing.
 
 A colour may also be a value: `"@cover.accent"` is the `accent` of the value held under `cover` (any path will do), and `"@key"` a value
 that is itself a colour. It is followed as the value changes, with a short fade on a lit glass, so a page can take the
@@ -159,7 +203,7 @@ the nearest of them and a gradient becomes bands, so a page for paper is best dr
 | `actions` | `label`, `icon`, `bind`, `caption_bind`, `keys` | A word of state and up to five keys under it. A key is `{icon, action}`. For a cover, a vacuum, an alarm, a timer. |
 | `chips` | `label`, `icon`, `bind`, `options` or `options_bind`, `action` | A few choices as tiles, the one in force filled. A tap sends `action` with the choice. |
 | `print` | `label`, `icon`, `bind` (how far, 0 to 100), `state`, `remaining` (with `remaining_in`: `min`, `h` or `s`), `layer`, `layers`, `nozzle`, `bed`, `title`, `art` | A print job: how far it is as a figure and a bar, what the printer says of itself, how long is left, which layer of how many, how hot, and what is being made. Any key left out is left off the card. |
-| `image` | `label`, `icon`, `bind`, `frame` | A picture, in a card or (`frame: false`) bare. The host supplies it; see "Pictures". |
+| `image` | `label`, `icon`, `bind`, `frame`, `every` | A picture, in a card or (`frame: false`) bare. The host supplies it; see "Pictures". With `every` (seconds) it is asked for again that often: a camera's still. |
 
 `icon` is a Phosphor icon name from the embedded set (`assets/fonts/build_icons.py`).
 
@@ -176,6 +220,42 @@ tap copies that value under the key before the page opens. In an `each`, `"put":
 be named by it with `"title_bind": "picked.title"`. The copy is the screen's own; nothing is sent.
 
 A `list` card takes `put` and `opens` too: each row then opens the page with its own item.
+
+## Rest
+
+`"rest"` on the scene dims a lit glass nobody is touching:
+
+```json
+"rest": {"after": 60, "level": 30, "off_after": 900, "wake": "hall_motion",
+         "night": {"from": "22:00", "to": "07:00", "level": 5, "awake": 60}}
+```
+
+After `after` seconds without a touch the glass goes to `level` percent, and after `off_after` to dark. Between
+`night.from` and `night.to` the night's own `level`, `after` and `off_after` stand in their place, and `awake` is as
+bright as it gets while in use. A touch wakes it, and that touch does nothing else: a finger that finds the glass in
+the dark does not also turn a lamp on. While the value under `wake` is on (somebody is in the room) it stays awake,
+and an alert wakes it. A host with a backlight is told the level (`brightness` in `tn.h`); without one the picture
+itself is darkened, which looks the same and saves no power. Paper does not rest.
+
+## Alerts
+
+`"alerts"` on the scene is a list of things shown over whatever page is on the glass while a value is on:
+
+```json
+"alerts": [{"while": "doorbell", "icon": "bell", "title": "Someone is at the door", "text_bind": "doorbell_where",
+            "accent": "#F2A000", "for": 20, "opens": "porch"}]
+```
+
+| Key | Meaning |
+|---|---|
+| `while`, `is` | The value: the alert is there while it is on, or equals `is`. |
+| `kind` | `"banner"` (default) across the top, or `"page"` over the whole glass. |
+| `icon`, `title`, `text` or `text_bind`, `accent` | What it shows. |
+| `for` | Seconds until it leaves by itself. Left out, it stays while the value is on. |
+| `action`, `opens` | A tap puts the alert away, and also sends this action and turns to this page. |
+| `node` | A node of the scene's own drawing, in place of the icon and the words. |
+
+An alert that was put away comes back when its value has been off and is on again.
 
 ## Pictures
 

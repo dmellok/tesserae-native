@@ -1,0 +1,55 @@
+{
+ "scene": 0,
+ "pages": [
+  {
+   "id": "progress",
+   "root": {
+    "type": "col",
+    "children": [
+     {
+      "type": "card",
+      "label": "A third through, standing",
+      "children": [
+       {
+        "type": "bar",
+        "bind": "pos",
+        "of": "length"
+       }
+      ]
+     },
+     {
+      "type": "card",
+      "label": "Paused: where it was read",
+      "children": [
+       {
+        "type": "bar",
+        "bind": "pos2",
+        "of": "length",
+        "since": "read_at",
+        "running": "going"
+       }
+      ]
+     },
+     {
+      "type": "card",
+      "label": "No whole yet",
+      "children": [
+       {
+        "type": "bar",
+        "bind": "pos",
+        "of": "unknown"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "pos": 85,
+  "pos2": 200,
+  "length": 255,
+  "read_at": "2026-12-05T07:15:25.614444+00:00",
+  "going": false
+ }
+}

@@ -682,6 +682,100 @@ static uint8_t *pattern(tn_t *tn, lv_image_dsc_t *dsc, int w, int h, bool (*ink_
 static bool checker_at(int x, int y, int unit) { return ((x / unit) + (y / unit)) % 2 == 0; }
 static bool stripe_at(int x, int y, int unit) { (void)x; return (y / unit) % 2 == 0; }
 
+/* ---- rest ------------------------------------------------------------------
+ *
+ * "rest" on the scene: a lit glass nobody has touched for a while goes dim, and
+ * darker at night. {"after": seconds, "level": percent, "off_after": seconds,
+ * "wake": key, "night": {"from": "22:00", "to": "07:00", "level", "after",
+ * "off_after", "awake"}}. A touch wakes it, and that touch does nothing else:
+ * a finger that finds the glass in the dark does not also turn a lamp on.
+ * While the value under "wake" is on (somebody is in the room) it stays awake.
+ * Paper does not rest; it has no light to save. */
+static void veil_opa(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
+static void rest_tick(lv_timer_t *timer);
+static void veil_touched(lv_event_t *e) { rest_tick(((tn_t *)lv_event_get_user_data(e))->rest_timer); }
+
+static void rest_set(tn_t *tn, int level)
+{
+    if (level < 0) level = 0;
+    if (level > 100) level = 100;
+    if (level == tn->rest_level) return;
+    const bool waking = level > tn->rest_level;
+    tn->rest_level = level;
+    if (!tn->veil) {
+        tn->veil = lv_obj_create(lv_display_get_layer_top(tn->display));
+        lv_obj_remove_style_all(tn->veil);
+        lv_obj_remove_flag(tn->veil, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(tn->veil, lv_pct(100), lv_pct(100));
+        lv_obj_set_style_bg_color(tn->veil, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(tn->veil, LV_OPA_TRANSP, 0);
+        lv_obj_add_event_cb(tn->veil, veil_touched, LV_EVENT_PRESSED, tn);
+    }
+    lv_obj_move_foreground(tn->veil);
+    /* While it rests the veil takes the touch that wakes it. */
+    if (level < 100) lv_obj_add_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
+    else lv_obj_remove_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
+    if (tn->host.brightness) { tn->host.brightness(level, tn->host.ctx); return; }
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, tn->veil);
+    lv_anim_set_exec_cb(&a, veil_opa);
+    lv_anim_set_values(&a, lv_obj_get_style_bg_opa(tn->veil, 0), (100 - level) * 255 / 100);
+    lv_anim_set_duration(&a, waking ? 180 : 900);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+}
+
+static int clock_minutes(const char *s)
+{
+    int h = 0, m = 0;
+    return s && sscanf(s, "%d:%d", &h, &m) >= 1 ? h * 60 + m : -1;
+}
+
+static bool is_night(tn_t *tn, const cJSON *night)
+{
+    const int from = clock_minutes(tn_str(night, "from", NULL)), to = clock_minutes(tn_str(night, "to", NULL));
+    if (from < 0 || to < 0 || from == to) return false;
+    struct tm now;
+    if (tn->host.local_time) {
+        if (!tn->host.local_time(&now, tn->host.ctx)) return false;
+    } else {
+        time_t t = time(NULL);
+        struct tm *lt = localtime(&t);
+        if (!lt) return false;
+        now = *lt;
+    }
+    const int at = now.tm_hour * 60 + now.tm_min;
+    return from < to ? (at >= from && at < to) : (at >= from || at < to);
+}
+
+static void rest_tick(lv_timer_t *timer)
+{
+    tn_t *tn = lv_timer_get_user_data(timer);
+    const cJSON *rest = tn->scene ? cJSON_GetObjectItemCaseSensitive(tn->scene, "rest") : NULL;
+    int level = 100;
+    if (cJSON_IsObject(rest) && !tn->theme.ink) {
+        const cJSON *held = tn_value(tn, tn_str(rest, "wake", NULL));
+        if (cJSON_IsTrue(held) || (cJSON_IsNumber(held) && held->valuedouble != 0) ||
+            (cJSON_IsString(held) && (strcmp(held->valuestring, "on") == 0 || strcmp(held->valuestring, "home") == 0)))
+            lv_display_trigger_activity(tn->display);
+        const double idle = lv_display_get_inactive_time(tn->display) / 1000.0;
+        const cJSON *night = cJSON_GetObjectItemCaseSensitive(rest, "night");
+        const bool dark = cJSON_IsObject(night) && is_night(tn, night);
+        const double after = dark ? tn_num(night, "after", tn_num(rest, "after", 0)) : tn_num(rest, "after", 0);
+        const double off = dark ? tn_num(night, "off_after", tn_num(rest, "off_after", 0)) : tn_num(rest, "off_after", 0);
+        if (dark) level = (int)tn_num(night, "awake", 100);
+        if (after > 0 && idle >= after) {
+            const int dim = (int)(dark ? tn_num(night, "level", 5) : tn_num(rest, "level", 30));
+            if (dim < level) level = dim;
+        }
+        if (off > 0 && idle >= off) level = 0;
+    }
+    rest_set(tn, level);
+}
+
+int tn_brightness(const tn_t *tn) { return tn->rest_level; }
+
 /* ---- scene --------------------------------------------------------------- */
 
 static void clock_timer(lv_timer_t *t) { tn_clock_tick(lv_timer_get_user_data(t)); }
@@ -697,6 +791,8 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     tn->data = cJSON_CreateObject();
     tn_theme_pick(&tn->theme, NULL, glass);
     tn->clock_timer = lv_timer_create(clock_timer, 1000, tn);
+    tn->rest_level = 100;
+    tn->rest_timer = lv_timer_create(rest_tick, 250, tn);
     return tn;
 }
 
@@ -705,6 +801,9 @@ void tn_destroy(tn_t *tn)
     if (!tn) return;
     lv_timer_delete(tn->clock_timer);
     if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
+    lv_timer_delete(tn->rest_timer);
+    if (tn->alerts) lv_obj_delete(tn->alerts);
+    if (tn->veil) lv_obj_delete(tn->veil);
     tn->root = NULL;
     lv_obj_t *blank = lv_obj_create(NULL);
     lv_obj_t *old = lv_display_get_screen_active(tn->display);
@@ -735,6 +834,8 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
         return false;
     }
     bool first = tn->scene == NULL;
+    /* The alerts of the scene that is leaving hold on to its nodes: they go first. */
+    if (tn->alerts) { lv_obj_delete(tn->alerts); tn->alerts = NULL; }
     cJSON_Delete(tn->scene);
     tn->scene = scene;
 
@@ -793,6 +894,7 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     int page = tn->page < cJSON_GetArraySize(list) ? tn->page : 0;
     tn->page = page;
     tn_show_page(tn, page, first);
+    tn_build_alerts(tn);
     free(old_checker);
     free(old_stripes);
     return true;

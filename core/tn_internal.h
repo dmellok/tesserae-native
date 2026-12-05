@@ -113,6 +113,11 @@ struct tn {
     /* os7: the desktop's 50% pattern and a title bar's pinstripes, as tiles. */
     lv_image_dsc_t checker, stripes;
     uint8_t *checker_px, *stripes_px;
+
+    lv_obj_t *alerts;            /* over every page: what the scene's "alerts" are built in */
+    lv_obj_t *veil;              /* over that: the dark of a glass that is resting */
+    lv_timer_t *rest_timer;
+    int rest_level;              /* how bright the glass is meant to be, percent */
 };
 
 /* Build the page again in a moment (once, however often it is asked). */
@@ -146,6 +151,8 @@ lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page);
 lv_obj_t *tn_build_back_header(tn_t *tn, lv_obj_t *parent, const char *title);
 lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node);
 void tn_clock_tick(tn_t *tn);
+/* The scene's "alerts", built over every page; called when a scene is loaded. */
+void tn_build_alerts(tn_t *tn);
 
 /* JSON helpers. */
 const char *tn_str(const cJSON *node, const char *key, const char *fallback);
