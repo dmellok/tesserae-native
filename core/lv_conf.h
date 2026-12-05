@@ -20,10 +20,16 @@
 /* A fill that spreads from a point ("grad": "radial"). */
 #define LV_USE_DRAW_SW_COMPLEX_GRADIENTS 1
 #define LV_DRAW_LAYER_SIMPLE_BUF_SIZE (48 * 1024)
-/* The blur of the last shadow drawn is kept: tiles of one page share a corner
- * and a blur, and working it out afresh for each is most of what a soft
- * shadow costs on a device. */
-#define LV_DRAW_SW_SHADOW_CACHE_SIZE 128
+/* No kept shadow blur. LVGL 9.4 copies a kept blur into a buffer of exactly
+ * corner x corner bytes, then reads a whole row of it from wherever the clip
+ * starts (lv_draw_sw_box_shadow.c: lv_memcpy(mask_buf, sh_buf_tmp,
+ * corner_size)), so the last row of a corner that is cut on its left runs up
+ * to a corner's width past the end of the buffer. A blur worked out afresh
+ * sits in a buffer twice that size and the same read stays inside it. Any
+ * card narrower than two corners is enough to set it off, so there is nothing
+ * the renderer can hold back. Turn this on again only with an LVGL that copies
+ * no more than the clipped width. */
+#define LV_DRAW_SW_SHADOW_CACHE_SIZE 0
 
 #define LV_USE_LOG 0
 #define LV_USE_ASSERT_NULL 1
