@@ -28,7 +28,7 @@ static int W = 800, H = 480;
 static int greys = 4;   /* of a paper glass with greys */
 static tn_glass_t glass = TN_GLASS_LCD;
 static uint8_t *frame;
-static int fixed_hour = -1, fixed_minute;
+static int fixed_hour = -1, fixed_minute, fixed_second;
 static bool finger_down;
 static int finger_x, finger_y;
 
@@ -47,8 +47,11 @@ static bool local_time(struct tm *out, void *ctx)
     (void)ctx;
     if (fixed_hour < 0) return false;
     memset(out, 0, sizeof *out);
-    out->tm_hour = fixed_hour;
-    out->tm_min = fixed_minute;
+    /* The clock runs on from the time given, so a second hand moves in a run of frames. */
+    const uint32_t run = (uint32_t)fixed_hour * 3600u + (uint32_t)fixed_minute * 60u + (uint32_t)fixed_second + now_ms / 1000u;
+    out->tm_hour = (int)(run / 3600u % 24u);
+    out->tm_min = (int)(run / 60u % 60u);
+    out->tm_sec = (int)(run % 60u);
     out->tm_mday = 2; out->tm_mon = 11; out->tm_year = 126; out->tm_wday = 3;
     return true;
 }
@@ -186,7 +189,7 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(a, "--size")) { sscanf(v, "%dx%d", &W, &H); i++; }
         else if (!strcmp(a, "--at")) { at = (uint32_t)atoi(v); i++; }
-        else if (!strcmp(a, "--time")) { sscanf(v, "%d:%d", &fixed_hour, &fixed_minute); i++; }
+        else if (!strcmp(a, "--time")) { sscanf(v, "%d:%d:%d", &fixed_hour, &fixed_minute, &fixed_second); i++; }
         else if (!strcmp(a, "--frames")) { frames = atoi(v); i++; }
         else if (!strcmp(a, "--every")) { every = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--image")) { give(v); i++; }

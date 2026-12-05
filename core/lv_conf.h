@@ -17,6 +17,8 @@
 #define LV_DRAW_SW_COMPLEX 1
 #define LV_USE_DRAW_SW_ASM LV_DRAW_SW_ASM_NONE
 #define LV_DRAW_SW_SUPPORT_L8 1
+/* A fill that spreads from a point ("grad": "radial"). */
+#define LV_USE_DRAW_SW_COMPLEX_GRADIENTS 1
 #define LV_DRAW_LAYER_SIMPLE_BUF_SIZE (48 * 1024)
 /* The blur of the last shadow drawn is kept: tiles of one page share a corner
  * and a blur, and working it out afresh for each is most of what a soft

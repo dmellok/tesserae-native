@@ -39,6 +39,11 @@ typedef struct {
      * and when the value bound to `key` changes, which is how a host says a
      * picture is a new one. NULL: no pictures. */
     void (*image_wanted)(const char *key, int32_t w, int32_t h, void *ctx);
+    /* How bright the glass should be, 0 to 100: a scene with "rest" dims a
+     * glass nobody is touching and darkens it at night. A host with a
+     * backlight sets it. NULL: the renderer darkens the picture itself, which
+     * looks the same and saves no power. */
+    void (*brightness)(int percent, void *ctx);
     void *ctx;
 } tn_host_t;
 
@@ -65,6 +70,9 @@ bool tn_set_values_json(tn_t *tn, const char *object_json);
 bool tn_set_image(tn_t *tn, const char *key, int32_t w, int32_t h, const uint8_t *pixels);
 /* 1 for a glass that takes luma, 2 for one that takes RGB565. */
 int tn_image_bytes_per_pixel(const tn_t *tn);
+
+/* How bright the scene's "rest" has the glass just now, 0 to 100. */
+int tn_brightness(const tn_t *tn);
 
 /* Pages. */
 int tn_page_count(const tn_t *tn);
