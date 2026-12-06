@@ -146,7 +146,11 @@ const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px)
 
 const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px)
 {
-    return font_get(tn, tn->theme.fine_icons ? FACE_ICONS_REGULAR : FACE_ICONS, tn_px(tn, design_px));
+    if (!tn->theme.fine_icons) return font_get(tn, FACE_ICONS, tn_px(tn, design_px));
+    /* The regular face has a few of the icons; what it lacks it takes from the bold, which has them all. */
+    lv_font_t *fine = (lv_font_t *)font_get(tn, FACE_ICONS_REGULAR, tn_px(tn, design_px));
+    if (fine != LV_FONT_DEFAULT && !fine->fallback) fine->fallback = font_get(tn, FACE_ICONS, tn_px(tn, design_px));
+    return fine;
 }
 
 bool tn_icon_utf8(const char *name, char *buf)
@@ -268,6 +272,52 @@ static void take_palette(tn_t *tn, const cJSON *palette)
     if (!tn_str(palette, "border", NULL)) tn->theme.border_color = tn->theme.line;
 }
 
+/* ---- a page that follows a value ----------------------------------------------
+ *
+ * "page_bind" on the document: the glass turns to the page a value names, when
+ * the value changes. As a key, the value is a page's id (or its number). As
+ * {"bind": key, "pages": {"<value>": "<page id>", ..., "else": "<page id>"}}
+ * the value is looked up: as it is written, then as "on" or "off", then under
+ * "else". A value that names no page leaves the glass where it is, and a
+ * finger may still turn the page afterwards. */
+static int page_of(const tn_t *tn, const cJSON *v)
+{
+    const cJSON *list = cJSON_GetObjectItemCaseSensitive(tn->scene, "pages");
+    if (cJSON_IsNumber(v)) return v->valuedouble >= 0 && v->valuedouble < cJSON_GetArraySize(list) ? (int)v->valuedouble : -1;
+    if (!cJSON_IsString(v)) return -1;
+    int index = 0;
+    const cJSON *p;
+    cJSON_ArrayForEach(p, list) {
+        if (strcmp(tn_str(p, "id", ""), v->valuestring) == 0) return index;
+        index++;
+    }
+    return -1;
+}
+
+static const char *page_bind_key(const tn_t *tn)
+{
+    const cJSON *spec = tn->scene ? cJSON_GetObjectItemCaseSensitive(tn->scene, "page_bind") : NULL;
+    return cJSON_IsString(spec) ? spec->valuestring : tn_str(spec, "bind", NULL);
+}
+
+static int page_bound(const tn_t *tn, const cJSON *value)
+{
+    const cJSON *map = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(tn->scene, "page_bind"), "pages");
+    if (!cJSON_IsObject(map)) return page_of(tn, value);
+    char word[48] = "";
+    if (cJSON_IsString(value)) snprintf(word, sizeof word, "%s", value->valuestring);
+    else if (cJSON_IsNumber(value)) snprintf(word, sizeof word, "%g", value->valuedouble);
+    else if (cJSON_IsBool(value)) snprintf(word, sizeof word, "%s", cJSON_IsTrue(value) ? "true" : "false");
+    const cJSON *to = word[0] ? cJSON_GetObjectItemCaseSensitive(map, word) : NULL;
+    if (!to) {
+        const bool on = cJSON_IsTrue(value) || (cJSON_IsNumber(value) && value->valuedouble != 0) ||
+                        (cJSON_IsString(value) && (strcmp(value->valuestring, "on") == 0 || strcmp(value->valuestring, "true") == 0));
+        to = cJSON_GetObjectItemCaseSensitive(map, on ? "on" : "off");
+    }
+    if (!to) to = cJSON_GetObjectItemCaseSensitive(map, "else");
+    return page_of(tn, to);
+}
+
 bool tn_set(tn_t *tn, const char *key, const char *value_json)
 {
     cJSON *value = cJSON_Parse(value_json);
@@ -299,6 +349,11 @@ bool tn_set(tn_t *tn, const char *key, const char *value_json)
         tn->retheme_timer = lv_timer_create(retheme, tn->theme.motion ? 650 : 1, tn);
         lv_timer_set_repeat_count(tn->retheme_timer, 1);
         lv_timer_set_auto_delete(tn->retheme_timer, false);
+    }
+    const char *follows = page_bind_key(tn);
+    if (follows && strcmp(follows, key) == 0) {
+        const int to = page_bound(tn, value);
+        if (to >= 0 && to != tn->page) tn_show_page(tn, to, true);
     }
     return true;
 }
@@ -378,11 +433,19 @@ static bool is_detail(const tn_t *tn, int index)
     return tn_flag(cJSON_GetArrayItem(pages(tn), index), "detail", false);
 }
 
+/* A hidden page has no dot and no swipe lands on it either, and it has no way
+ * back drawn on it: the page a resting glass shows, or one only a value or a
+ * tile turns to. */
+static bool off_rail(const tn_t *tn, int index)
+{
+    return is_detail(tn, index) || tn_flag(cJSON_GetArrayItem(pages(tn), index), "hidden", false);
+}
+
 /* The next page a swipe lands on in a direction, or -1. */
 static int neighbour(const tn_t *tn, int from, int step)
 {
     for (int i = from + step; i >= 0 && i < tn_page_count(tn); i += step)
-        if (!is_detail(tn, i)) return i;
+        if (!off_rail(tn, i)) return i;
     return -1;
 }
 
@@ -511,10 +574,10 @@ void tn_show_page(tn_t *tn, int index, bool animate)
     tn->root = root;
 
     int regular = 0;
-    for (int i = 0; i < count; i++) regular += !is_detail(tn, i);
+    for (int i = 0; i < count; i++) regular += !off_rail(tn, i);
     /* One dot a page; os7 has them in its menu bar, and a scene with tabs of
      * its own drawing says "dots": false. */
-    if (regular > 1 && !os7 && !detail && tn_flag(tn->scene, "dots", true)) {
+    if (regular > 1 && !os7 && !off_rail(tn, index) && tn_flag(tn->scene, "dots", true)) {
         lv_obj_t *dots = lv_obj_create(screen);
         lv_obj_remove_style_all(dots);
         lv_obj_set_size(dots, lv_pct(100), tn_px(tn, 8));
@@ -522,7 +585,7 @@ void tn_show_page(tn_t *tn, int index, bool animate)
         lv_obj_set_flex_align(dots, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(dots, tn_px(tn, 8), 0);
         for (int i = 0; i < count; i++) {
-            if (is_detail(tn, i)) continue;
+            if (off_rail(tn, i)) continue;
             lv_obj_t *dot = lv_obj_create(dots);
             lv_obj_remove_style_all(dot);
             lv_obj_set_size(dot, tn_px(tn, i == index ? 20 : 8), tn_px(tn, 8));
@@ -693,7 +756,16 @@ static bool stripe_at(int x, int y, int unit) { (void)x; return (y / unit) % 2 =
  * "off_after", "awake"}}. A touch wakes it, and that touch does nothing else:
  * a finger that finds the glass in the dark does not also turn a lamp on.
  * While the value under "wake" is on (somebody is in the room) it stays awake.
- * Paper does not rest; it has no light to save. */
+ * Paper does not rest; it has no light to save.
+ *
+ * What a resting glass shows: "page": id, or "pages": [ids] turned every
+ * "every" seconds (30), in "rest" or in its "night". The page that was up
+ * comes back at a touch. "night" may also say "bind": key, and is then the
+ * night while that value is on, whatever the clock says. "switch": key is the
+ * house's own switch for the glass: while its value is off the glass is dark,
+ * and a touch lights it for a moment. "now": key rests the glass at once while
+ * its value is on. "shift": true moves the whole page a pixel or two every
+ * minute, so nothing burns into a glass that stays lit. */
 static void veil_opa(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
 static void rest_tick(lv_timer_t *timer);
 static void veil_touched(lv_event_t *e) { rest_tick(((tn_t *)lv_event_get_user_data(e))->rest_timer); }
@@ -752,29 +824,89 @@ static bool is_night(tn_t *tn, const cJSON *night)
     return from < to ? (at >= from && at < to) : (at >= from || at < to);
 }
 
+static bool rest_on(const cJSON *v)
+{
+    return cJSON_IsTrue(v) || (cJSON_IsNumber(v) && v->valuedouble != 0) ||
+           (cJSON_IsString(v) && (strcmp(v->valuestring, "on") == 0 || strcmp(v->valuestring, "home") == 0 || strcmp(v->valuestring, "true") == 0));
+}
+
+static int page_by_id(const tn_t *tn, const char *id)
+{
+    int index = 0;
+    const cJSON *p;
+    if (!id) return -1;
+    cJSON_ArrayForEach(p, pages(tn)) {
+        if (strcmp(tn_str(p, "id", ""), id) == 0) return index;
+        index++;
+    }
+    return -1;
+}
+
+/* The page a resting glass shows, as `from` (the rest, or its night) says, or -1. */
+static int rest_page(const tn_t *tn, const cJSON *from)
+{
+    const cJSON *several = cJSON_GetObjectItemCaseSensitive(from, "pages");
+    const int n = cJSON_IsArray(several) ? cJSON_GetArraySize(several) : 0;
+    if (n > 0) {
+        double every = tn_num(from, "every", 30);
+        if (every < 2) every = 2;
+        const cJSON *id = cJSON_GetArrayItem(several, (int)((lv_tick_get() / (uint32_t)(every * 1000)) % (uint32_t)n));
+        return cJSON_IsString(id) ? page_by_id(tn, id->valuestring) : -1;
+    }
+    return page_by_id(tn, tn_str(from, "page", NULL));
+}
+
 static void rest_tick(lv_timer_t *timer)
 {
     tn_t *tn = lv_timer_get_user_data(timer);
     const cJSON *rest = tn->scene ? cJSON_GetObjectItemCaseSensitive(tn->scene, "rest") : NULL;
-    int level = 100;
+    int level = 100, show = -1;
     if (cJSON_IsObject(rest) && !tn->theme.ink) {
-        const cJSON *held = tn_value(tn, tn_str(rest, "wake", NULL));
-        if (cJSON_IsTrue(held) || (cJSON_IsNumber(held) && held->valuedouble != 0) ||
-            (cJSON_IsString(held) && (strcmp(held->valuestring, "on") == 0 || strcmp(held->valuestring, "home") == 0)))
-            lv_display_trigger_activity(tn->display);
+        if (rest_on(tn_value(tn, tn_str(rest, "wake", NULL)))) lv_display_trigger_activity(tn->display);
         const double idle = lv_display_get_inactive_time(tn->display) / 1000.0;
         const cJSON *night = cJSON_GetObjectItemCaseSensitive(rest, "night");
-        const bool dark = cJSON_IsObject(night) && is_night(tn, night);
-        const double after = dark ? tn_num(night, "after", tn_num(rest, "after", 0)) : tn_num(rest, "after", 0);
+        const char *night_key = tn_str(night, "bind", NULL);
+        const bool dark = cJSON_IsObject(night) && (night_key ? rest_on(tn_value(tn, night_key)) : is_night(tn, night));
+        double after = dark ? tn_num(night, "after", tn_num(rest, "after", 0)) : tn_num(rest, "after", 0);
         const double off = dark ? tn_num(night, "off_after", tn_num(rest, "off_after", 0)) : tn_num(rest, "off_after", 0);
+        /* Told to rest now: as soon as the finger that last touched it has been gone a moment. */
+        if (rest_on(tn_value(tn, tn_str(rest, "now", NULL))) && (after <= 0 || after > 3)) after = 3;
+        const bool resting = after > 0 && idle >= after;
         if (dark) level = (int)tn_num(night, "awake", 100);
-        if (after > 0 && idle >= after) {
-            const int dim = (int)(dark ? tn_num(night, "level", 5) : tn_num(rest, "level", 30));
+        if (resting) {
+            const int dim = (int)(dark ? tn_num(night, "level", 5) : tn_num(rest, "level", cJSON_GetObjectItemCaseSensitive(rest, "page") || cJSON_GetObjectItemCaseSensitive(rest, "pages") ? 100 : 30));
             if (dim < level) level = dim;
+            show = dark && (cJSON_GetObjectItemCaseSensitive(night, "page") || cJSON_GetObjectItemCaseSensitive(night, "pages")) ? rest_page(tn, night) : rest_page(tn, rest);
         }
         if (off > 0 && idle >= off) level = 0;
+        /* The house's switch for the glass: off is dark, but for a few seconds after a touch. */
+        const cJSON *sw = tn_value(tn, tn_str(rest, "switch", NULL));
+        if (sw && !rest_on(sw) && idle >= 8) level = 0;
+        /* Nothing burns in: the page sits a pixel or two elsewhere each minute. */
+        if (tn_flag(rest, "shift", false)) {
+            static const int8_t AT[4][2] = {{0, 0}, {2, 0}, {2, 2}, {0, 2}};
+            const int8_t *at = AT[(lv_tick_get() / 60000) % 4];
+            lv_obj_t *screen = lv_display_get_screen_active(tn->display);
+            if (screen && lv_obj_get_style_translate_x(screen, 0) != at[0]) lv_obj_set_style_translate_x(screen, at[0], 0);
+            if (screen && lv_obj_get_style_translate_y(screen, 0) != at[1]) lv_obj_set_style_translate_y(screen, at[1], 0);
+        }
+    }
+    /* The page a resting glass shows, and the one that was up before it. */
+    if (show >= 0) {
+        if (!tn->saving) { tn->saving = true; tn->save_back = tn->page; }
+        if (tn->page != show) tn_show_page(tn, show, true);
+    } else if (tn->saving) {
+        tn->saving = false;
+        if (tn->save_back != tn->page) tn_show_page(tn, tn->save_back, true);
     }
     rest_set(tn, level);
+    /* While it rests the veil takes the touch that wakes it, dimmed or not. */
+    if (tn->saving && !tn->veil) { tn->rest_level = 101; rest_set(tn, level); }
+    if (tn->veil) {
+        if (level < 100 || tn->saving) lv_obj_add_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
+        else lv_obj_remove_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
+    }
+    tn_lock_tick(tn);
 }
 
 int tn_brightness(const tn_t *tn) { return tn->rest_level; }
@@ -795,6 +927,7 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     tn_theme_pick(&tn->theme, NULL, glass);
     tn->clock_timer = lv_timer_create(clock_timer, 1000, tn);
     tn->rest_level = 100;
+    tn->alarm_rang = tn->alarm_again = -1;
     tn->rest_timer = lv_timer_create(rest_tick, 250, tn);
     return tn;
 }
@@ -806,6 +939,8 @@ void tn_destroy(tn_t *tn)
     if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
     lv_timer_delete(tn->rest_timer);
     tn_keys_close(tn);
+    if (tn->lock) lv_obj_delete(tn->lock);
+    if (tn->ringing) lv_obj_delete(tn->ringing);
     if (tn->alerts) lv_obj_delete(tn->alerts);
     if (tn->veil) lv_obj_delete(tn->veil);
     tn->root = NULL;
@@ -897,6 +1032,10 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     }
 
     int page = tn->page < cJSON_GetArraySize(list) ? tn->page : 0;
+    if (first && page_bind_key(tn)) {   /* a glass that has just come up opens on the page its value names */
+        const int named = page_bound(tn, tn_value(tn, page_bind_key(tn)));
+        if (named >= 0) page = named;
+    }
     tn->page = page;
     tn_show_page(tn, page, first);
     tn_build_alerts(tn);

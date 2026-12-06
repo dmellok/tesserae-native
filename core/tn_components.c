@@ -1032,8 +1032,13 @@ static void time_text_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool 
 
 static void turn_time_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first);
 
+static void timers_tick(tn_t *tn);
+static void alarm_tick(tn_t *tn);
+
 void tn_clock_tick(tn_t *tn)
 {
+    timers_tick(tn);
+    alarm_tick(tn);
     for (int i = 0; i < tn->binding_count; i++) {
         tn_binding_t *b = &tn->bindings[i];
         if (b->apply == clock_apply) clock_apply(tn, b, NULL, false);
@@ -1368,6 +1373,13 @@ static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     const char *align = tn_str(node, "align", "left");
     lv_obj_set_style_text_align(l, strcmp(align, "center") == 0 ? LV_TEXT_ALIGN_CENTER
                                        : strcmp(align, "right") == 0 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+    /* "roll": true keeps a long line to one line: on a lit glass it rolls
+     * round, on paper it ends in dots. */
+    if (tn_flag(node, "roll", false)) {
+        lv_label_set_long_mode(l, tn->theme.motion ? LV_LABEL_LONG_MODE_SCROLL_CIRCULAR : LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, 0)));
+        lv_obj_set_style_anim_duration(l, 9000, 0);
+    }
     const char *says = tn_str(node, "time", NULL);
     if (says) {
         static const char *KINDS[] = {"24", "12", "date", "weekday", "day", "hour", "minute", "day-number", "weekday-short", "month-short"};
@@ -3173,7 +3185,7 @@ lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page)
 
 static bool is_part(const char *type)
 {
-    static const char *PARTS[] = {"text", "icon", "key", "bar", "space", "box", "line", "arc", "stepper", "segments", "heatmap", "entry"};
+    static const char *PARTS[] = {"text", "icon", "key", "bar", "space", "box", "line", "arc", "stepper", "segments", "heatmap", "entry", "picker"};
     for (size_t i = 0; i < sizeof PARTS / sizeof *PARTS; i++)
         if (strcmp(type, PARTS[i]) == 0) return true;
     return false;
@@ -5687,7 +5699,14 @@ typedef struct {
     char caps[40][2];      /* a key of one letter, as a string */
     const char *map[48];
     uint32_t done_id;
+    /* A pad that asks for a code the scene holds: nothing is sent, and what
+     * the right code does is to press `target` or to open the lock. */
+    char code[24];
+    lv_obj_t *target;
+    bool unlocks;
 } keys_t;
+
+static void lock_opened(tn_t *tn);
 
 /* \1 shift, \2 back, \3 done, \4 to the figures and back. */
 static const char *const KEY_ROWS[3][4] = {
@@ -5787,9 +5806,35 @@ static void keys_away(lv_event_t *e)
     if (k->tn->keys == k->sheet) tn_keys_close(k->tn);
 }
 
+static void keys_wrong(void *o, int32_t v) { lv_obj_set_style_translate_x(o, v, 0); }
+
 static void keys_done(keys_t *k)
 {
     tn_t *tn = k->tn;
+    if (k->code[0]) {
+        if (strcmp(k->typed, k->code) != 0) {
+            /* Not it: the figures go, and on a lit glass the row shakes its head. */
+            k->typed[0] = 0;
+            keys_show(k);
+            if (tn->theme.motion && k->dots) {
+                lv_anim_t a;
+                lv_anim_init(&a);
+                lv_anim_set_var(&a, k->dots);
+                lv_anim_set_exec_cb(&a, keys_wrong);
+                lv_anim_set_values(&a, tn_px(tn, 12), 0);
+                lv_anim_set_duration(&a, 320);
+                lv_anim_set_path_cb(&a, lv_anim_path_bounce);
+                lv_anim_start(&a);
+            }
+            return;
+        }
+        lv_obj_t *target = k->target;
+        const bool unlocks = k->unlocks;
+        if (tn->keys == k->sheet) tn_keys_close(tn);
+        if (unlocks) lock_opened(tn);
+        else if (target && lv_obj_is_valid(target)) lv_obj_send_event(target, LV_EVENT_CLICKED, NULL);
+        return;
+    }
     char *json = NULL;
     if (k->kind == ENTRY_NUMBER) {
         char *end;
@@ -5863,13 +5908,13 @@ static void keys_rise(void *o, int32_t v) { lv_obj_set_style_translate_y(o, v, 0
 static void keys_fade(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
 static void keys_blink(void *o, int32_t v) { lv_obj_set_style_opa(o, v < 550 ? LV_OPA_COVER : LV_OPA_TRANSP, 0); }
 
-static void keys_open(entry_t *en)
+static keys_t *keys_open(entry_t *en)
 {
     tn_t *tn = en->tn;
     const tn_theme_t *t = &tn->theme;
     tn_keys_close(tn);
     keys_t *k = calloc(1, sizeof *k);
-    if (!k) return;
+    if (!k) return NULL;
     k->tn = tn;
     k->kind = en->kind;
     k->max = en->max;
@@ -6013,9 +6058,9 @@ static void keys_open(entry_t *en)
 
     if (tn->alerts) lv_obj_move_foreground(tn->alerts);   /* the door bell is still seen over them */
     if (tn->veil) lv_obj_move_foreground(tn->veil);
-    if (t->ink) return;   /* paper: no shade over the page, and nothing rises */
+    if (t->ink) return k;   /* paper: no shade over the page, and nothing rises */
     lv_obj_set_style_bg_opa(sheet, 120, 0);
-    if (!t->motion) return;
+    if (!t->motion) return k;
     lv_anim_t a;
     lv_anim_init(&a);
     lv_anim_set_var(&a, panel);
@@ -6029,9 +6074,234 @@ static void keys_open(entry_t *en)
     lv_anim_set_exec_cb(&a, keys_fade);
     lv_anim_set_values(&a, 0, 120);
     lv_anim_start(&a);
+    return k;
 }
 
 static void entry_tap(lv_event_t *e) { keys_open(lv_event_get_user_data(e)); }
+
+/* The pad, asking for a code the scene holds. */
+static keys_t *keys_ask(tn_t *tn, const char *code, const char *title)
+{
+    entry_t ask = {.tn = tn, .kind = ENTRY_PIN, .max = (int)strlen(code)};
+    snprintf(ask.title, sizeof ask.title, "%s", title);
+    keys_t *k = keys_open(&ask);
+    if (k) snprintf(k->code, sizeof k->code, "%s", code);
+    return k;
+}
+
+/* The scene's code: "pin" on the document, a string or a number. */
+static bool scene_pin(const tn_t *tn, const cJSON *own, char *out, size_t len)
+{
+    const cJSON *v = own ? own : cJSON_GetObjectItemCaseSensitive(tn->scene, "pin");
+    if (cJSON_IsString(v) && v->valuestring[0]) { snprintf(out, len, "%s", v->valuestring); return true; }
+    if (cJSON_IsNumber(v)) { snprintf(out, len, "%.0f", v->valuedouble); return true; }
+    return false;
+}
+
+/* ---- a guard: a tap that is asked about before it counts ---------------------------
+ *
+ * "guard" on a node that a tap acts on (a toggle, a button, a key, a box with
+ * an action, anything with "do" or "opens"): "confirm" asks first, with two
+ * keys; "pin" asks for the scene's code ("pin" on the document, or "code" in
+ * the guard). As an object: {"kind", "title", "text", "yes", "no", "code"}.
+ * Only when the answer is yes, or the code is right, does the node get its
+ * tap. A guard covers the whole node, so it is for things that are tapped: a
+ * bar or a dial under one cannot be dragged, and a hold does nothing.
+ *
+ * The code is in the scene, which the device and the server both keep as it
+ * is written. That makes a guard a fence against a child's finger or a slip,
+ * not a safe: what must be secret (an alarm's own code) is typed into an
+ * "entry" and checked by the house. */
+typedef struct { tn_t *tn; lv_obj_t *target, *sheet; } confirm_t;
+
+static void confirm_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+static void confirm_no(lv_event_t *e)
+{
+    confirm_t *c = lv_event_get_user_data(e);
+    if (c->tn->keys == c->sheet) tn_keys_close(c->tn);
+}
+static void confirm_yes(lv_event_t *e)
+{
+    confirm_t *c = lv_event_get_user_data(e);
+    tn_t *tn = c->tn;
+    lv_obj_t *target = c->target;
+    if (tn->keys == c->sheet) tn_keys_close(tn);
+    if (target && lv_obj_is_valid(target)) lv_obj_send_event(target, LV_EVENT_CLICKED, NULL);
+}
+
+static lv_obj_t *confirm_key(tn_t *tn, lv_obj_t *row, const char *word, bool strong)
+{
+    const tn_theme_t *t = &tn->theme;
+    const bool grey = t->ink && !t->colour;   /* paper with no colour: the strong key is ink */
+    lv_obj_t *key = box(row);
+    lv_obj_set_height(key, tn_px(tn, 56));
+    lv_obj_set_flex_grow(key, 1);
+    lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_radius(key, OS7 ? 0 : tn_px(tn, 16), 0);
+    lv_obj_set_style_bg_opa(key, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(key, strong ? (grey ? t->text : t->accent) : (t->ink ? t->card : t->page), 0);
+    if (!strong && (t->ink || OS7)) {
+        lv_obj_set_style_border_width(key, OS7 ? t->unit : tn_px(tn, 2), 0);
+        lv_obj_set_style_border_color(key, t->text, 0);
+    }
+    lv_obj_t *l = text(tn, key, word, TN_TYPE_STRONG, false);
+    lv_obj_set_style_text_color(l, strong ? (grey ? t->card : t->on_accent) : t->text, 0);
+    lv_obj_center(l);
+    return key;
+}
+
+static void confirm_open(tn_t *tn, lv_obj_t *target, const cJSON *spec)
+{
+    const tn_theme_t *t = &tn->theme;
+    tn_keys_close(tn);
+    confirm_t *c = calloc(1, sizeof *c);
+    if (!c) return;
+    c->tn = tn;
+    c->target = target;
+    const int32_t W = lv_display_get_horizontal_resolution(tn->display), H = lv_display_get_vertical_resolution(tn->display);
+    lv_obj_t *sheet = box(lv_display_get_layer_top(tn->display));
+    c->sheet = sheet;
+    tn->keys = sheet;
+    lv_obj_set_size(sheet, W, H);
+    lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(sheet, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(sheet, t->ink ? LV_OPA_TRANSP : 120, 0);
+    lv_obj_set_style_text_color(sheet, t->text, 0);
+    lv_obj_add_event_cb(sheet, confirm_no, LV_EVENT_CLICKED, c);
+    lv_obj_add_event_cb(sheet, confirm_gone, LV_EVENT_DELETE, c);
+    lv_obj_t *panel = box(sheet);
+    lv_obj_add_flag(panel, LV_OBJ_FLAG_CLICKABLE);
+    int32_t w = tn_px(tn, 380);
+    if (w > W - tn_px(tn, 24)) w = W - tn_px(tn, 24);
+    lv_obj_set_size(panel, w, LV_SIZE_CONTENT);
+    lv_obj_center(panel);
+    lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(panel, tn_px(tn, 22), 0);
+    lv_obj_set_style_pad_row(panel, tn_px(tn, 10), 0);
+    lv_obj_set_style_radius(panel, OS7 ? 0 : tn_px(tn, 22), 0);
+    lv_obj_set_style_bg_color(panel, t->card, 0);
+    lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
+    if (t->ink || OS7) {
+        lv_obj_set_style_border_width(panel, OS7 ? t->unit : tn_px(tn, 2), 0);
+        lv_obj_set_style_border_color(panel, t->text, 0);
+    }
+    lv_obj_t *title = text(tn, panel, tn_str(spec, "title", "Are you sure?"), TN_TYPE_TITLE, false);
+    lv_obj_set_width(title, lv_pct(100));
+    const char *more = tn_str(spec, "text", NULL);
+    if (more) {
+        lv_obj_t *l = text(tn, panel, more, TN_TYPE_BODY, true);
+        lv_obj_set_width(l, lv_pct(100));
+    }
+    lv_obj_t *row = flex(panel, true);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 12), 0);
+    lv_obj_set_style_pad_top(row, tn_px(tn, 10), 0);
+    lv_obj_add_event_cb(confirm_key(tn, row, tn_str(spec, "no", "Cancel"), false), confirm_no, LV_EVENT_CLICKED, c);
+    lv_obj_add_event_cb(confirm_key(tn, row, tn_str(spec, "yes", "Yes"), true), confirm_yes, LV_EVENT_CLICKED, c);
+    if (tn->alerts) lv_obj_move_foreground(tn->alerts);
+    if (tn->veil) lv_obj_move_foreground(tn->veil);
+}
+
+typedef struct { tn_t *tn; lv_obj_t *target; const cJSON *spec; } guard_t;
+
+static void guard_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+static void guard_tap(lv_event_t *e)
+{
+    guard_t *g = lv_event_get_user_data(e);
+    tn_t *tn = g->tn;
+    const char *kind = cJSON_IsString(g->spec) ? g->spec->valuestring : tn_str(g->spec, "kind", "confirm");
+    char code[24];
+    if (strcmp(kind, "pin") == 0 && scene_pin(tn, cJSON_GetObjectItemCaseSensitive(g->spec, "code"), code, sizeof code)) {
+        keys_t *k = keys_ask(tn, code, tn_str(g->spec, "title", "Code"));
+        if (k) k->target = g->target;
+        return;
+    }
+    confirm_open(tn, g->target, g->spec);   /* a pin with no code to check is asked about instead */
+}
+
+static void guards(tn_t *tn, lv_obj_t *o, const cJSON *node)
+{
+    const cJSON *spec = cJSON_GetObjectItemCaseSensitive(node, "guard");
+    if (!cJSON_IsString(spec) && !cJSON_IsObject(spec)) return;
+    guard_t *g = calloc(1, sizeof *g);
+    if (!g) return;
+    g->tn = tn;
+    g->target = o;
+    g->spec = spec;
+    /* A sheet of nothing over the node: it takes the tap the node would have had. */
+    lv_obj_t *over = box(o);
+    lv_obj_add_flag(over, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(over, lv_pct(100), lv_pct(100));
+    lv_obj_set_pos(over, -lv_obj_get_style_pad_left(o, 0), -lv_obj_get_style_pad_top(o, 0));
+    lv_obj_add_event_cb(over, guard_tap, LV_EVENT_CLICKED, g);
+    lv_obj_add_event_cb(over, guard_gone, LV_EVENT_DELETE, g);
+}
+
+/* ---- the lock ------------------------------------------------------------------------
+ *
+ * "lock" on the document: {"after": seconds, "bind": key, "pin": code}. The
+ * glass locks when nobody has touched it for "after" seconds, and while the
+ * value under "bind" is on (the house says so: somebody is cleaning, the
+ * children are up). Locked, the page is still seen and still follows its
+ * values, and no touch reaches it; a small lock at the corner says why. With
+ * a code (the lock's own "pin", or the document's) a touch brings the pad and
+ * the right code opens it, until it is next left alone, or the value has been
+ * off and comes on again. Without a code only the value opens it, and being
+ * left alone does not lock it: there would be no way back in. */
+static void lock_tap(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    const cJSON *spec = cJSON_GetObjectItemCaseSensitive(tn->scene, "lock");
+    char code[24];
+    if (!scene_pin(tn, cJSON_GetObjectItemCaseSensitive(spec, "pin"), code, sizeof code)) return;
+    keys_t *k = keys_ask(tn, code, tn_str(spec, "title", "Locked"));
+    if (k) k->unlocks = true;
+}
+
+static void lock_opened(tn_t *tn)
+{
+    tn->locked = false;
+    tn->lock_passed = true;   /* until the value that locked it has been off */
+    lv_display_trigger_activity(tn->display);
+    if (tn->lock) { lv_obj_delete(tn->lock); tn->lock = NULL; }
+}
+
+void tn_lock_tick(tn_t *tn)
+{
+    const cJSON *spec = tn->scene ? cJSON_GetObjectItemCaseSensitive(tn->scene, "lock") : NULL;
+    bool want = false;
+    if (cJSON_IsObject(spec)) {
+        char code[24];
+        const bool has_code = scene_pin(tn, cJSON_GetObjectItemCaseSensitive(spec, "pin"), code, sizeof code);
+        const char *key = tn_str(spec, "bind", NULL);
+        const bool told = key && truthy(tn_value(tn, key));
+        if (!told) tn->lock_passed = false;
+        const double after = tn_num(spec, "after", 0);
+        const bool idle = has_code && after > 0 && lv_display_get_inactive_time(tn->display) >= (uint32_t)(after * 1000);
+        if (!tn->locked) want = idle || (told && !tn->lock_passed);
+        else if (has_code) want = told || after > 0;   /* it stays locked until the code, unless the value was its only lock and let go */
+        else want = told;
+    }
+    tn->locked = want;
+    if (want == (tn->lock != NULL)) return;
+    if (!want) { lv_obj_delete(tn->lock); tn->lock = NULL; return; }
+    tn_keys_close(tn);
+    lv_obj_t *over = box(lv_display_get_layer_top(tn->display));
+    tn->lock = over;
+    lv_obj_set_size(over, lv_pct(100), lv_pct(100));
+    lv_obj_add_flag(over, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(over, lock_tap, LV_EVENT_CLICKED, tn);
+    const tn_theme_t *t = &tn->theme;
+    lv_obj_t *badge = box(over);
+    lv_obj_set_size(badge, tn_px(tn, 40), tn_px(tn, 40));
+    lv_obj_align(badge, LV_ALIGN_TOP_RIGHT, -tn_px(tn, 10), tn_px(tn, 10));
+    lv_obj_set_style_radius(badge, OS7 ? 0 : LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(badge, t->text, 0);
+    lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
+    lv_obj_t *glyph = icon(tn, badge, "lock", 22);
+    if (glyph) { lv_obj_set_style_text_color(glyph, t->card, 0); lv_obj_center(glyph); }
+    lv_obj_move_background(over);   /* under an alert and under the keys: the door bell is still answered */
+}
+
 
 static void entry_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
 {
@@ -6087,6 +6357,356 @@ static lv_obj_t *build_entry(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_add_event_cb(o, entry_tap, LV_EVENT_CLICKED, en);
     tn_bind(tn, en->key, o, entry_apply, en);   /* the binding owns en */
     return o;
+}
+
+/* ---- a timer that counts down on the glass ----------------------------------------
+ *
+ * {"type": "timer", "key", "label", "icon", "presets": [1, 5, 10], "action",
+ * "action_done"}. A kitchen timer: the keys add minutes, the round key starts
+ * and holds it, the cross clears it. It is kept as a value under "key"
+ * ({"left": seconds, "running", "done"}), so it goes on counting whatever page
+ * is up, a scene can show "<key>.left" anywhere, and an alert with
+ * "while": "<key>.done" tells the whole house it has run out. "action" is sent
+ * with the seconds it was started with (0 when cleared), "action_done" when it
+ * runs out. It counts by the glass's own clock and does not outlast a restart. */
+#define TIMER_SLOTS 4
+
+static double timer_num(const cJSON *state, const char *field) { return tn_num(state, field, 0); }
+
+/* Write the timer's value: what is left, whether it runs, whether it has run out. */
+static void timer_put(tn_t *tn, const char *key, double left, bool running, bool done, double ends)
+{
+    char json[160];
+    snprintf(json, sizeof json, "{\"left\":%d,\"running\":%s,\"done\":%s,\"ends\":%.0f}", (int)(left + 0.5), running ? "true" : "false",
+             done ? "true" : "false", ends);
+    tn_set(tn, key, json);
+}
+
+/* Once a second, for every timer the scene has shown: count, and say so when one runs out. */
+static void timers_tick(tn_t *tn)
+{
+    for (int i = 0; i < TIMER_SLOTS; i++) {
+        if (!tn->timers[i].key[0]) continue;
+        const cJSON *state = tn_value(tn, tn->timers[i].key);
+        if (!cJSON_IsObject(state) || !tn_flag(state, "running", false)) continue;
+        const double left = (timer_num(state, "ends") - (double)lv_tick_get()) / 1000.0;
+        if (left > 0) { timer_put(tn, tn->timers[i].key, left, true, false, timer_num(state, "ends")); continue; }
+        timer_put(tn, tn->timers[i].key, 0, false, true, 0);
+        if (tn->timers[i].done[0]) tn_emit(tn, tn->timers[i].done, "null");
+    }
+}
+
+typedef struct { tn_t *tn; lv_obj_t *card, *figure, *word, *go; char key[40], action[48]; int presets[4], preset_count; } countdown_t;
+
+static void timer_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)first;
+    countdown_t *t = b->state;
+    const int left = (int)timer_num(value, "left");
+    const bool running = tn_flag(value, "running", false), done = tn_flag(value, "done", false);
+    lv_label_set_text_fmt(t->figure, "%02d:%02d", left / 60, left % 60);
+    lv_label_set_text(t->word, done ? "Time is up" : running ? "Running" : left > 0 ? "Held" : "Ready");
+    char glyph[5];
+    if (tn_icon_utf8(running ? "pause" : "play", glyph)) lv_label_set_text(lv_obj_get_child(t->go, 0), glyph);
+    /* Run out: the card turns to the accent until it is touched. */
+    const tn_theme_t *th = &tn->theme;
+    const bool grey = th->ink && !th->colour;
+    lv_obj_set_style_bg_color(t->card, done ? (grey ? th->text : th->accent) : th->card, 0);
+    lv_obj_set_style_text_color(t->card, done ? (grey ? th->card : th->on_accent) : th->text, 0);
+}
+
+static void timer_add(lv_event_t *e)
+{
+    countdown_t *t = lv_event_get_user_data(e);
+    tn_t *tn = t->tn;
+    const cJSON *state = tn_value(tn, t->key);
+    const bool running = tn_flag(state, "running", false);
+    const int minutes = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_current_target_obj(e));
+    double left = running ? (timer_num(state, "ends") - (double)lv_tick_get()) / 1000.0 : tn_flag(state, "done", false) ? 0 : timer_num(state, "left");
+    if (left < 0) left = 0;
+    left += minutes * 60;
+    if (left > 99 * 60 + 59) left = 99 * 60 + 59;
+    timer_put(tn, t->key, left, running, false, running ? (double)lv_tick_get() + left * 1000 : 0);
+}
+
+static void timer_go(lv_event_t *e)
+{
+    countdown_t *t = lv_event_get_user_data(e);
+    tn_t *tn = t->tn;
+    const cJSON *state = tn_value(tn, t->key);
+    if (tn_flag(state, "running", false)) {   /* hold it where it is */
+        double left = (timer_num(state, "ends") - (double)lv_tick_get()) / 1000.0;
+        timer_put(tn, t->key, left < 0 ? 0 : left, false, false, 0);
+        return;
+    }
+    const double left = tn_flag(state, "done", false) ? 0 : timer_num(state, "left");
+    if (left <= 0) { timer_put(tn, t->key, 0, false, false, 0); return; }   /* nothing to count: a touch only puts "time is up" away */
+    timer_put(tn, t->key, left, true, false, (double)lv_tick_get() + left * 1000);
+    if (t->action[0]) {
+        char seconds[16];
+        snprintf(seconds, sizeof seconds, "%d", (int)(left + 0.5));
+        tn_emit(tn, t->action, seconds);
+    }
+}
+
+static void timer_clear(lv_event_t *e)
+{
+    countdown_t *t = lv_event_get_user_data(e);
+    timer_put(t->tn, t->key, 0, false, false, 0);
+    if (t->action[0]) tn_emit(t->tn, t->action, "0");
+}
+
+static lv_obj_t *build_timer(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const tn_theme_t *th = &tn->theme;
+    countdown_t *t = calloc(1, sizeof *t);
+    if (!t) return NULL;
+    t->tn = tn;
+    snprintf(t->key, sizeof t->key, "%s", tn_str(node, "key", "timer"));
+    snprintf(t->action, sizeof t->action, "%s", tn_str(node, "action", ""));
+    const cJSON *presets = cJSON_GetObjectItemCaseSensitive(node, "presets"), *p;
+    cJSON_ArrayForEach(p, presets) if (t->preset_count < 4 && cJSON_IsNumber(p) && p->valuedouble > 0) t->presets[t->preset_count++] = (int)p->valuedouble;
+    if (t->preset_count == 0) { t->presets[0] = 1; t->presets[1] = 5; t->presets[2] = 10; t->preset_count = 3; }
+    /* The scene's timers are counted whatever page is up: this one is told to the glass. */
+    int slot = -1;
+    for (int i = 0; i < TIMER_SLOTS; i++) {
+        if (strcmp(tn->timers[i].key, t->key) == 0) { slot = i; break; }
+        if (slot < 0 && !tn->timers[i].key[0]) slot = i;
+    }
+    if (slot >= 0) {
+        snprintf(tn->timers[slot].key, sizeof tn->timers[slot].key, "%s", t->key);
+        snprintf(tn->timers[slot].done, sizeof tn->timers[slot].done, "%s", tn_str(node, "action_done", ""));
+    }
+    if (!cJSON_IsObject(tn_value(tn, t->key))) timer_put(tn, t->key, 0, false, false, 0);
+
+    lv_obj_t *c = card(tn, parent);
+    t->card = c;
+    header(tn, c, node);
+    lv_obj_t *top = flex(c, true);
+    lv_obj_set_flex_grow(top, 1);
+    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_t *words = flex(top, false);
+    lv_obj_set_flex_grow(words, 1);
+    t->figure = text(tn, words, "00:00", TN_TYPE_NUMBER, false);
+    t->word = text(tn, words, "", TN_TYPE_CAPTION, true);
+    lv_obj_t *keys = flex(c, true);
+    lv_obj_set_flex_align(keys, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(keys, tn_px(tn, 8), 0);
+    lv_obj_set_style_pad_top(keys, tn_px(tn, 8), 0);
+    for (int i = 0; i < t->preset_count; i++) {
+        lv_obj_t *k = box(keys);
+        lv_obj_set_size(k, LV_SIZE_CONTENT, tn_px(tn, 44));
+        lv_obj_set_style_pad_hor(k, tn_px(tn, 12), 0);
+        lv_obj_add_flag(k, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_radius(k, OS7 ? 0 : LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(k, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(k, th->ink ? th->card : th->line, 0);
+        lv_obj_set_style_text_color(k, th->text, 0);
+        if (th->ink || OS7) {
+            lv_obj_set_style_border_width(k, OS7 ? th->unit : tn_px(tn, 2), 0);
+            lv_obj_set_style_border_color(k, th->text, 0);
+        }
+        char word[12];
+        snprintf(word, sizeof word, "+%d", t->presets[i]);
+        lv_obj_center(text(tn, k, word, TN_TYPE_STRONG, false));
+        lv_obj_set_user_data(k, (void *)(intptr_t)t->presets[i]);
+        lv_obj_add_event_cb(k, timer_add, LV_EVENT_CLICKED, t);
+    }
+    spacer(keys);
+    lv_obj_add_event_cb(round_key(tn, keys, "x", 44, NULL), timer_clear, LV_EVENT_CLICKED, t);
+    t->go = round_key(tn, keys, "play", 52, NULL);
+    lv_obj_add_event_cb(t->go, timer_go, LV_EVENT_CLICKED, t);
+    tn_bind(tn, t->key, c, timer_apply, t);
+    return c;
+}
+
+/* ---- picker: a time, set an hour and a few minutes at a touch ----------------------
+ *
+ * {"type": "picker", "bind", "action", "step": 5}. The value under "bind" is a
+ * time of day, "07:30" (seconds after it are kept off). A key above and below
+ * each of the two figures moves it; the new time is written at once and sent
+ * with "action", as "HH:MM". */
+typedef struct { tn_t *tn; lv_obj_t *hour, *minute; char key[64], action[48]; int step; } picker_t;
+
+static void picker_read(const tn_t *tn, const picker_t *p, int *h, int *m)
+{
+    const cJSON *v = tn_value(tn, p->key);
+    *h = 7; *m = 0;
+    if (cJSON_IsString(v)) sscanf(v->valuestring, "%d:%d", h, m);
+    *h = ((*h % 24) + 24) % 24;
+    *m = ((*m % 60) + 60) % 60;
+}
+
+static void picker_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)value; (void)first;
+    picker_t *p = b->state;
+    int h, m;
+    picker_read(tn, p, &h, &m);
+    lv_label_set_text_fmt(p->hour, "%02d", h);
+    lv_label_set_text_fmt(p->minute, "%02d", m);
+}
+
+static void picker_tap(lv_event_t *e)
+{
+    picker_t *p = lv_event_get_user_data(e);
+    const int by = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_current_target_obj(e));   /* 1, -1 an hour; 2, -2 the minutes */
+    int h, m;
+    picker_read(p->tn, p, &h, &m);
+    if (by == 1 || by == -1) h = (h + by + 24) % 24;
+    else {
+        /* To the next step up or down, so 07:32 goes to 07:35 and not 07:37. */
+        m = by > 0 ? (m / p->step + 1) * p->step : ((m + p->step - 1) / p->step - 1) * p->step;
+        m = ((m % 60) + 60) % 60;
+    }
+    char json[16];
+    snprintf(json, sizeof json, "\"%02d:%02d\"", h, m);
+    tn_set(p->tn, p->key, json);
+    if (p->action[0]) tn_emit(p->tn, p->action, json);
+}
+
+static lv_obj_t *picker_column(tn_t *tn, lv_obj_t *row, picker_t *p, int by, int32_t size, lv_obj_t **figure_out)
+{
+    lv_obj_t *col = box(row);
+    lv_obj_set_size(col, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(col, tn_px(tn, 4), 0);
+    lv_obj_t *up = round_key(tn, col, "plus", size, NULL);
+    lv_obj_set_user_data(up, (void *)(intptr_t)by);
+    lv_obj_add_event_cb(up, picker_tap, LV_EVENT_CLICKED, p);
+    *figure_out = text(tn, col, "00", TN_TYPE_NUMBER, false);
+    lv_obj_t *down = round_key(tn, col, "minus", size, NULL);
+    lv_obj_set_user_data(down, (void *)(intptr_t)-by);
+    lv_obj_add_event_cb(down, picker_tap, LV_EVENT_CLICKED, p);
+    return col;
+}
+
+static lv_obj_t *build_picker(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    picker_t *p = calloc(1, sizeof *p);
+    if (!p) return NULL;
+    p->tn = tn;
+    snprintf(p->key, sizeof p->key, "%s", tn_str(node, "bind", "time"));
+    snprintf(p->action, sizeof p->action, "%s", tn_str(node, "action", ""));
+    p->step = (int)tn_num(node, "step", 5);
+    if (p->step < 1 || p->step > 30) p->step = 5;
+    lv_obj_t *row = box(parent);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 10), 0);
+    lv_obj_set_style_text_color(row, tn->theme.text, 0);
+    const int32_t size = (int32_t)tn_num(node, "size", 44);
+    picker_column(tn, row, p, 1, size, &p->hour);
+    text(tn, row, ":", TN_TYPE_NUMBER, true);
+    picker_column(tn, row, p, 2, size, &p->minute);
+    tn_bind(tn, p->key, row, picker_apply, p);
+    return row;
+}
+
+/* ---- the alarm ------------------------------------------------------------------------
+ *
+ * "alarm" on the document: {"at": key, "on": key, "title", "action",
+ * "snooze": minutes}. When the glass's clock reaches the time held under "at"
+ * ("07:30") and the value under "on" is on (or there is no "on"), the glass
+ * rings: over every page and over a locked glass, the time large, and two
+ * keys. "Stop" puts it away; "Snooze" brings it back in "snooze" minutes (9).
+ * "action" is sent with "ringing", "snoozed" or "stopped", so the house can
+ * make the noise. A glass that sleeps between its wakes does not ring. */
+static void ring_close(tn_t *tn, const char *why, bool snooze)
+{
+    const cJSON *spec = cJSON_GetObjectItemCaseSensitive(tn->scene, "alarm");
+    if (tn->ringing) { lv_obj_delete_async(tn->ringing); tn->ringing = NULL; }
+    struct tm now;
+    if (snooze && time_now(tn, &now)) tn->alarm_again = (now.tm_hour * 60 + now.tm_min + (int)tn_num(spec, "snooze", 9)) % 1440;
+    else tn->alarm_again = -1;
+    const char *action = tn_str(spec, "action", NULL);
+    if (action) {
+        char json[16];
+        snprintf(json, sizeof json, "\"%s\"", why);
+        tn_emit(tn, action, json);
+    }
+}
+static void ring_stop(lv_event_t *e) { ring_close(lv_event_get_user_data(e), "stopped", false); }
+static void ring_snooze(lv_event_t *e) { ring_close(lv_event_get_user_data(e), "snoozed", true); }
+static void ring_blink(void *o, int32_t v) { lv_obj_set_style_opa(o, (lv_opa_t)v, 0); }
+
+static void ring_open(tn_t *tn, const cJSON *spec, const struct tm *now)
+{
+    if (tn->ringing) return;
+    const tn_theme_t *t = &tn->theme;
+    const bool grey = t->ink && !t->colour;
+    tn_keys_close(tn);
+    lv_obj_t *sheet = box(lv_display_get_layer_top(tn->display));
+    tn->ringing = sheet;
+    lv_obj_set_size(sheet, lv_pct(100), lv_pct(100));
+    lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(sheet, grey ? t->card : t->accent, 0);
+    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(sheet, grey ? t->text : t->on_accent, 0);
+    lv_obj_set_flex_flow(sheet, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(sheet, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(sheet, tn_px(tn, 14), 0);
+    lv_obj_t *bell = icon(tn, sheet, "alarm", 56);
+    if (bell && t->motion) {
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, bell);
+        lv_anim_set_exec_cb(&a, ring_blink);
+        lv_anim_set_values(&a, 255, 70);
+        lv_anim_set_duration(&a, 500);
+        lv_anim_set_playback_duration(&a, 500);
+        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+        lv_anim_start(&a);
+    }
+    text(tn, sheet, tn_str(spec, "title", "Alarm"), TN_TYPE_TITLE, false);
+    lv_obj_t *figure = text(tn, sheet, "", TN_TYPE_HERO, false);
+    lv_label_set_text_fmt(figure, "%02d:%02d", now->tm_hour, now->tm_min);
+    lv_obj_t *row = box(sheet);
+    lv_obj_set_size(row, tn_px(tn, 420) < lv_display_get_horizontal_resolution(tn->display) - tn_px(tn, 32) ? tn_px(tn, 420) : lv_pct(90), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, tn_px(tn, 14), 0);
+    lv_obj_set_style_pad_top(row, tn_px(tn, 10), 0);
+    const struct { const char *word; lv_event_cb_t does; bool strong; } KEYS[2] = {{"Snooze", ring_snooze, false}, {"Stop", ring_stop, true}};
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *key = box(row);
+        lv_obj_set_height(key, tn_px(tn, 64));
+        lv_obj_set_flex_grow(key, 1);
+        lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_radius(key, OS7 ? 0 : tn_px(tn, 18), 0);
+        lv_obj_set_style_bg_opa(key, LV_OPA_COVER, 0);
+        /* On the accent the keys are the page's own two tones; on grey paper, ink and paper. */
+        lv_obj_set_style_bg_color(key, KEYS[i].strong ? (grey ? t->text : t->on_accent) : (grey ? t->card : t->accent), 0);
+        lv_obj_set_style_border_width(key, tn_px(tn, 2), 0);
+        lv_obj_set_style_border_color(key, grey ? t->text : t->on_accent, 0);
+        lv_obj_t *l = text(tn, key, KEYS[i].word, TN_TYPE_STRONG, false);
+        lv_obj_set_style_text_color(l, KEYS[i].strong ? (grey ? t->card : t->accent) : (grey ? t->text : t->on_accent), 0);
+        lv_obj_center(l);
+        lv_obj_add_event_cb(key, KEYS[i].does, LV_EVENT_CLICKED, tn);
+    }
+    if (tn->veil) lv_obj_move_foreground(tn->veil);
+    lv_display_trigger_activity(tn->display);   /* a resting glass wakes to ring */
+    const char *action = tn_str(spec, "action", NULL);
+    if (action) tn_emit(tn, action, "\"ringing\"");
+}
+
+static void alarm_tick(tn_t *tn)
+{
+    const cJSON *spec = tn->scene ? cJSON_GetObjectItemCaseSensitive(tn->scene, "alarm") : NULL;
+    struct tm now;
+    if (!cJSON_IsObject(spec) || !time_now(tn, &now)) return;
+    const int minute = now.tm_hour * 60 + now.tm_min;
+    if (minute == tn->alarm_rang) return;   /* this minute has had its ring */
+    const char *on_key = tn_str(spec, "on", NULL);
+    int h = -1, m = 0;
+    const cJSON *at = tn_value(tn, tn_str(spec, "at", NULL));
+    if (cJSON_IsString(at)) sscanf(at->valuestring, "%d:%d", &h, &m);
+    const bool due = h >= 0 && h * 60 + m == minute && (!on_key || truthy(tn_value(tn, on_key)));
+    if (!due && minute != tn->alarm_again) return;
+    tn->alarm_rang = minute;
+    tn->alarm_again = -1;
+    ring_open(tn, spec, &now);
 }
 
 /* ---- containers ----------------------------------------------------------- */
@@ -6273,6 +6893,8 @@ static lv_obj_t *build_one(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(type, "polygon") == 0) return build_polygon(tn, parent, node);
     if (strcmp(type, "dial") == 0) return build_dial(tn, parent, node);
     if (strcmp(type, "entry") == 0) return build_entry(tn, parent, node);
+    if (strcmp(type, "timer") == 0) return build_timer(tn, parent, node);
+    if (strcmp(type, "picker") == 0) return build_picker(tn, parent, node);
     /* A type this build does not know is left out, so an older device still
      * draws the rest of a newer scene. */
     return NULL;
@@ -6344,6 +6966,7 @@ lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     shown_when(tn, made, node);
     moves(tn, made, node);
     lively(tn, made, node);
-    maps(tn, made, node);   /* after its own colour is set: what a value says of it has the last word */
+    maps(tn, made, node);
+    guards(tn, made, node);   /* after its own colour is set: what a value says of it has the last word */
     return made;
 }

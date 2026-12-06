@@ -1,0 +1,17 @@
+{
+  "theme": "dark",
+  "pin": "2580",
+  "lock": {"bind": "cleaning", "title": "Locked for cleaning"},
+  "page_bind": {"bind": "mode", "pages": {"night": "night", "else": "home"}},
+  "data": {"garage": false, "lamp": true, "mode": "day", "cleaning": false},
+  "pages": [
+    {"id": "home", "root": {"type": "row", "children": [
+      {"type": "toggle", "label": "Garage door", "icon": "garage", "bind": "garage", "action": "garage.toggle",
+       "guard": {"kind": "pin", "title": "Code for the garage"}},
+      {"type": "button", "label": "Everything off", "icon": "power", "action": "all.off",
+       "guard": {"title": "Turn everything off?", "text": "Lamps, music and the heating.", "yes": "Turn off"}},
+      {"type": "toggle", "label": "Lamp", "icon": "lightbulb", "bind": "lamp", "action": "lamp.toggle"}
+    ]}},
+    {"id": "night", "root": {"type": "clock", "label": "Night", "icon": "moon"}}
+  ]
+}
