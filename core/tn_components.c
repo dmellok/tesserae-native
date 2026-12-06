@@ -4144,6 +4144,58 @@ static void does(tn_t *tn, lv_obj_t *made, const cJSON *node)
     lv_obj_add_event_cb(made, do_gone, LV_EVENT_DELETE, t);
 }
 
+/* ---- the device's keys ------------------------------------------------------------
+ *
+ * "keys" on the scene: what a press of each of the device's own keys does.
+ * {"left": {...}, "right": {...}, "refresh": {...}}, each one or more of
+ *   "page":   "prev", "next", "home", a page's id, or its number
+ *   "action": an action id, sent to the host like a button's ("value": what with)
+ *   "do":     what it changes at once, as on a node
+ * or false for a key that does nothing. A key the scene does not name keeps
+ * what it always did: left the page before, right the next. */
+bool tn_key(tn_t *tn, const char *name)
+{
+    if (!tn || !name || !tn->scene) return false;
+    const cJSON *keys = cJSON_GetObjectItemCaseSensitive(tn->scene, "keys");
+    const cJSON *spec = cJSON_IsObject(keys) ? cJSON_GetObjectItemCaseSensitive(keys, name) : NULL;
+    if (!spec) {
+        const int step = strcmp(name, "left") == 0 ? -1 : strcmp(name, "right") == 0 ? 1 : 0;
+        if (!step || tn_page_count(tn) < 2) return false;
+        tn_show_page(tn, tn_page(tn) + step, true);
+        return true;
+    }
+    if (!cJSON_IsObject(spec)) return false;   /* false or null: this key does nothing */
+
+    bool did = false;
+    char *made = cJSON_GetObjectItemCaseSensitive(spec, "do") ? do_run(tn, spec) : NULL;
+    if (cJSON_GetObjectItemCaseSensitive(spec, "do")) did = true;
+    const char *action = tn_str(spec, "action", "");
+    if (action[0]) {
+        const cJSON *with = cJSON_GetObjectItemCaseSensitive(spec, "value");
+        char *said = !made && with ? cJSON_PrintUnformatted(with) : NULL;
+        tn_emit(tn, action, made ? made : said ? said : "null");
+        free(said);
+        did = true;
+    }
+    free(made);
+
+    const cJSON *page = cJSON_GetObjectItemCaseSensitive(spec, "page");
+    int go = -1;
+    if (cJSON_IsNumber(page)) go = page->valueint;
+    else if (cJSON_IsString(page)) {
+        const char *to = page->valuestring;
+        if (strcmp(to, "prev") == 0) go = tn_page(tn) > 0 ? tn_page(tn) - 1 : -1;
+        else if (strcmp(to, "next") == 0) go = tn_page(tn) + 1 < tn_page_count(tn) ? tn_page(tn) + 1 : -1;
+        else if (strcmp(to, "home") == 0) go = 0;
+        else go = page_named(tn, to);
+    }
+    if (go >= 0 && go < tn_page_count(tn) && go != tn_page(tn)) {
+        tn_show_page(tn, go, true);
+        did = true;
+    }
+    return did;
+}
+
 /* ---- said by a value -------------------------------------------------------------
  *
  * "map" on a node: what it says, shows or is coloured follows a value, looked up
@@ -5147,8 +5199,13 @@ static void turns(tn_t *tn, lv_obj_t *o, const cJSON *node, lv_point_precise_t *
  * "text_bind", "accent", "for": seconds, "kind": "banner" | "page", "action",
  * "opens", "node"}. A tap puts it away (and sends "action", and turns to
  * "opens"); it comes back when the value has been off and is on again. "node"
- * draws the alert as the scene likes instead of the icon and the words. */
-typedef struct { tn_t *tn; const cJSON *spec; lv_obj_t *holder, *shown; lv_timer_t *leave; bool on; } alert_t;
+ * draws the alert as the scene likes instead of the icon and the words.
+ * "close" says which touch puts it away: "tap" (as above), "double" (two taps
+ * within ALERT_DOUBLE_MS; one alone does nothing) or "none" (only its time
+ * does). "bare": true on a "page" leaves out the margin, for a picture that
+ * fills the glass. */
+#define ALERT_DOUBLE_MS 600
+typedef struct { tn_t *tn; const cJSON *spec; lv_obj_t *holder, *shown; lv_timer_t *leave; bool on; uint32_t tapped; bool tapped_once; } alert_t;
 
 static void alert_hide(alert_t *a)
 {
@@ -5161,6 +5218,15 @@ static void alert_tap(lv_event_t *e)
     alert_t *a = lv_event_get_user_data(e);
     tn_t *tn = a->tn;
     const cJSON *spec = a->spec;
+    const char *close = tn_str(spec, "close", "tap");
+    if (strcmp(close, "none") == 0) return;   /* it takes the touch, and stays */
+    if (strcmp(close, "double") == 0) {
+        const uint32_t now = lv_tick_get();
+        const bool second = a->tapped_once && now - a->tapped <= ALERT_DOUBLE_MS;
+        a->tapped = now;
+        a->tapped_once = !second;
+        if (!second) return;
+    }
     alert_hide(a);
     const char *action = tn_str(spec, "action", NULL);
     if (action) tn_emit(tn, action, "null");
@@ -5190,6 +5256,7 @@ static void alert_show(alert_t *a)
     const cJSON *spec = a->spec;
     if (a->leave) { lv_timer_delete(a->leave); a->leave = NULL; }
     if (a->shown) { lv_obj_delete(a->shown); a->shown = NULL; }
+    a->tapped_once = false;
     const lv_color_t accent = tn->theme.accent, on_accent = tn->theme.on_accent;
     lv_color_t own;
     if (!tn->theme.ink && hex_of(cJSON_GetObjectItemCaseSensitive(spec, "accent"), NULL, &own)) {
@@ -5211,7 +5278,8 @@ static void alert_show(alert_t *a)
         lv_obj_set_style_bg_color(o, t->page, 0);
         lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(o, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_all(o, tn_px(tn, 24), 0);
+        const bool bare = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(spec, "bare"));
+        lv_obj_set_style_pad_all(o, bare ? 0 : tn_px(tn, 24), 0);
         lv_obj_set_style_pad_row(o, tn_px(tn, 14), 0);
     } else {
         int32_t w = glass_w - tn_px(tn, 32);

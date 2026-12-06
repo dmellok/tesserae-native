@@ -1,0 +1,74 @@
+{
+  "scene": 0,
+  "keys": {
+    "left": {
+      "do": {
+        "set": "pressed",
+        "to": "Left was pressed"
+      }
+    },
+    "right": {
+      "page": "second"
+    },
+    "refresh": false
+  },
+  "pages": [
+    {
+      "id": "first",
+      "root": {
+        "type": "grid",
+        "cols": 2,
+        "rows": 1,
+        "children": [
+          {
+            "type": "card",
+            "label": "Keys",
+            "icon": "keyboard",
+            "children": [
+              {
+                "type": "text",
+                "style": "title",
+                "bind": "pressed"
+              },
+              {
+                "type": "text",
+                "muted": true,
+                "text": "Left says so here. Right turns the page."
+              }
+            ]
+          },
+          {
+            "type": "clock",
+            "label": "First page",
+            "icon": "house"
+          }
+        ]
+      }
+    },
+    {
+      "id": "second",
+      "root": {
+        "type": "grid",
+        "cols": 1,
+        "rows": 1,
+        "children": [
+          {
+            "type": "card",
+            "label": "Second page",
+            "icon": "arrow-right",
+            "children": [
+              {
+                "type": "text",
+                "style": "title",
+                "text": "The right key came here"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "data": {
+    "pressed": "Nothing pressed yet"
+  }
+}

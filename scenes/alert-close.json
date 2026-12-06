@@ -1,0 +1,58 @@
+{
+  "scene": 0,
+  "pages": [
+    {
+      "id": "home",
+      "root": {
+        "type": "grid",
+        "cols": 2,
+        "rows": 1,
+        "children": [
+          {
+            "type": "clock",
+            "label": "Under the alert",
+            "icon": "house"
+          },
+          {
+            "type": "card",
+            "label": "Taps",
+            "icon": "hand-tap",
+            "children": [
+              {
+                "type": "text",
+                "style": "title",
+                "text": "The page beneath"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "alerts": [
+    {
+      "while": "sent",
+      "kind": "page",
+      "bare": true,
+      "close": "double",
+      "node": {
+        "type": "col",
+        "children": [
+          {
+            "type": "text",
+            "style": "title",
+            "text": "Whole glass, no margin"
+          },
+          {
+            "type": "text",
+            "muted": true,
+            "text": "One tap leaves it. Two put it away."
+          }
+        ]
+      }
+    }
+  ],
+  "data": {
+    "sent": false
+  }
+}

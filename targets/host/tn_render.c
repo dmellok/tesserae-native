@@ -2,7 +2,7 @@
  *
  *   tn-render scene.json out.png [--glass lcd|ink16|ink4|ink2] [--size 800x480]
  *             [--at ms] [--time HH:MM] [--set key=json@ms]... [--tap x,y@ms]...
- *             [--hold x,y@ms]... [--swipe x,y,x2,y2@ms]... [--reload ms]
+ *             [--hold x,y@ms]... [--swipe x,y,x2,y2@ms]... [--key name@ms]... [--reload ms]
  *             [--frames n --every ms] [--image key=picture.ppm]...
  *
  * --at is how long the scene runs before the picture is taken (animations
@@ -19,7 +19,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
-typedef struct { uint32_t at; int kind; char key[64]; char json[512]; int x, y, x2, y2; } event_t;   /* kind: 0 set, 1 tap, 2 hold, 4 swipe */
+typedef struct { uint32_t at; int kind; char key[64]; char json[512]; int x, y, x2, y2; } event_t;   /* kind: 0 set, 1 tap, 2 hold, 4 swipe, 8 key */
 
 static uint32_t now_ms;
 static uint32_t tick(void) { return now_ms; }
@@ -194,13 +194,14 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--every")) { every = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--image")) { give(v); i++; }
         else if (!strcmp(a, "--reload")) { reload_every = (uint32_t)atoi(v); i++; }   /* load the scene again every so many ms: for finding what a page leaves behind */
-        else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe")) && event_count < 64) {
+        else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe") || !strcmp(a, "--key")) && event_count < 64) {
             event_t *e = &events[event_count++];
             const char *when = strrchr(v, '@');
             e->at = when ? (uint32_t)atoi(when + 1) : 0;
             if (!strcmp(a, "--tap")) { e->kind = 1; sscanf(v, "%d,%d", &e->x, &e->y); }
             else if (!strcmp(a, "--hold")) { e->kind = 2; sscanf(v, "%d,%d", &e->x, &e->y); }
             else if (!strcmp(a, "--swipe")) { e->kind = 4; sscanf(v, "%d,%d,%d,%d", &e->x, &e->y, &e->x2, &e->y2); }
+            else if (!strcmp(a, "--key")) { e->kind = 8; snprintf(e->key, sizeof e->key, "%.*s", (int)((when ? when : v + strlen(v)) - v), v); }
             else {
                 const char *eq = strchr(v, '=');
                 if (!eq) { fprintf(stderr, "--set wants key=json@ms\n"); return 2; }
@@ -239,7 +240,8 @@ int main(int argc, char **argv)
         for (int i = 0; i < event_count; i++) {
             event_t *e = &events[i];
             if (e->kind < 0 || e->at > now_ms) continue;
-            if (e->kind >= 1) {
+            if (e->kind == 8) tn_key(tn, e->key);
+            else if (e->kind >= 1) {
                 finger_x = e->x; finger_y = e->y; finger_down = true;
                 tap_up = now_ms + (e->kind == 2 ? 700 : e->kind == 4 ? 160 : 80);
                 if (e->kind == 4) { stroke_from = now_ms; stroke[0] = e->x; stroke[1] = e->y; stroke[2] = e->x2; stroke[3] = e->y2; }

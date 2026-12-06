@@ -254,8 +254,31 @@ itself is darkened, which looks the same and saves no power. Paper does not rest
 | `for` | Seconds until it leaves by itself. Left out, it stays while the value is on. |
 | `action`, `opens` | A tap puts the alert away, and also sends this action and turns to this page. |
 | `node` | A node of the scene's own drawing, in place of the icon and the words. |
+| `close` | Which touch puts it away: `"tap"` (default), `"double"` (two taps close together; one alone does nothing) or `"none"` (only `for` does). |
+| `bare` | On a `"page"`: `true` leaves out the margin, for a picture that fills the glass. |
 
 An alert that was put away comes back when its value has been off and is on again.
+
+## Keys
+
+`"keys"` on the scene says what a press of each of the device's own keys does. The names are the host's:
+`left`, `right` and `refresh` on the boards there are today.
+
+```json
+"keys": {"left": {"page": "home"}, "right": {"action": "lamp.toggle"},
+         "refresh": {"do": {"set": "mode", "cycle": ["day", "night"]}, "page": "next"}}
+```
+
+| Key | Meaning |
+|---|---|
+| `page` | Turn to a page: `"prev"`, `"next"`, `"home"` (the first), a page's `id`, or its number. |
+| `action` | An action id, sent to the host as a button sends its own. `value` is what it sends with it. |
+| `do` | What the press changes at once, as on a node (see "Done on the glass"). Its last value goes with `action`. |
+
+A key may have more than one of them. `false` in place of the object is a key that does nothing. A key the scene
+does not name does what it always did: `left` the page before, `right` the next, any other nothing. A host calls
+`tn_key()` (`tn.h`) for a press; one that holds a key back for itself (a long hold of `refresh` for setup) does not
+pass that on.
 
 ## Pictures
 

@@ -118,6 +118,7 @@ int tnw_set(const char *key, const char *json) { return tn && tn_set(tn, key, js
 int tnw_page(void) { return tn ? tn_page(tn) : 0; }
 int tnw_page_count(void) { return tn ? tn_page_count(tn) : 0; }
 void tnw_show_page(int index) { if (tn) tn_show_page(tn, index, true); }
+int tnw_key(const char *name) { return tn && tn_key(tn, name); }
 void tnw_pointer(int x, int y, int down) { finger_x = x; finger_y = y; finger_down = down != 0; }
 
 void tnw_set_time(int hour, int minute, int wday, int mday, int month)
