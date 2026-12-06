@@ -78,6 +78,12 @@ int tn_brightness(const tn_t *tn);
 int tn_page_count(const tn_t *tn);
 int tn_page(const tn_t *tn);
 void tn_show_page(tn_t *tn, int index, bool animate);
+/* A key on the device was pressed: "left", "right", "refresh", or whatever
+ * name a host gives one of its own. The scene says what each does ("keys",
+ * docs/SCENE.md); a key it does not name does what it always did: "left" the
+ * page before, "right" the next, any other nothing. False when the press did
+ * nothing. */
+bool tn_key(tn_t *tn, const char *name);
 
 /* ---- for an editor ---------------------------------------------------------
  * Where the nodes of the page on the glass are, in glass pixels, so an editor
