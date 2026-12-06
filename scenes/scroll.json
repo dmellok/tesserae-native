@@ -1,0 +1,218 @@
+{
+  "theme": "dark",
+  "data": {
+    "rooms": [
+      {
+        "name": "Living room",
+        "temp": 21.5,
+        "icon": "television"
+      },
+      {
+        "name": "Kitchen",
+        "temp": 22.0,
+        "icon": "fire"
+      },
+      {
+        "name": "Study",
+        "temp": 19.5,
+        "icon": "lightbulb"
+      },
+      {
+        "name": "Bedroom",
+        "temp": 18.0,
+        "icon": "moon"
+      },
+      {
+        "name": "Bathroom",
+        "temp": 23.5,
+        "icon": "drop"
+      },
+      {
+        "name": "Hall",
+        "temp": 20.0,
+        "icon": "door"
+      },
+      {
+        "name": "Garage",
+        "temp": 14.5,
+        "icon": "garage"
+      },
+      {
+        "name": "Attic",
+        "temp": 16.0,
+        "icon": "house"
+      },
+      {
+        "name": "Cellar",
+        "temp": 12.5,
+        "icon": "package"
+      },
+      {
+        "name": "Porch",
+        "temp": 9.0,
+        "icon": "leaf"
+      }
+    ],
+    "jobs": [
+      {
+        "text": "Water the plants",
+        "id": "a",
+        "done": true
+      },
+      {
+        "text": "Take the bins out",
+        "id": "b"
+      },
+      {
+        "text": "Book the dentist",
+        "id": "c"
+      },
+      {
+        "text": "Change the filter",
+        "id": "d"
+      },
+      {
+        "text": "Post the parcel",
+        "id": "e",
+        "done": true
+      },
+      {
+        "text": "Sweep the porch",
+        "id": "f"
+      },
+      {
+        "text": "Descale the kettle",
+        "id": "g"
+      },
+      {
+        "text": "Order more salt",
+        "id": "h"
+      },
+      {
+        "text": "Check the smoke alarm",
+        "id": "i"
+      },
+      {
+        "text": "Mend the gate",
+        "id": "j"
+      }
+    ],
+    "lamp": true,
+    "fan": false,
+    "heat": 21
+  },
+  "pages": [
+    {
+      "id": "rooms",
+      "root": {
+        "type": "row",
+        "children": [
+          {
+            "type": "card",
+            "label": "Rooms",
+            "icon": "house",
+            "children": [
+              {
+                "type": "each",
+                "bind": "rooms",
+                "scroll": true,
+                "gap": 6,
+                "item": {
+                  "type": "box",
+                  "layout": "row",
+                  "h": 44,
+                  "children": [
+                    {
+                      "type": "row",
+                      "cross": "center",
+                      "gap": 12,
+                      "children": [
+                        {
+                          "type": "icon",
+                          "icon": "map-pin",
+                          "size": 22,
+                          "muted": true
+                        },
+                        {
+                          "type": "text",
+                          "bind": "$.name",
+                          "style": "body",
+                          "grow": 1
+                        },
+                        {
+                          "type": "text",
+                          "bind": "$.temp",
+                          "precision": 1,
+                          "unit": "°",
+                          "style": "strong"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "col",
+            "children": [
+              {
+                "type": "list",
+                "label": "To do",
+                "icon": "list-checks",
+                "bind": "jobs",
+                "action": "job.tick",
+                "scroll": true,
+                "grow": 1
+              },
+              {
+                "type": "box",
+                "scroll": true,
+                "snap": "start",
+                "h": 150,
+                "children": [
+                  {
+                    "type": "toggle",
+                    "label": "Lamp",
+                    "icon": "lightbulb",
+                    "bind": "lamp",
+                    "action": "lamp.toggle"
+                  },
+                  {
+                    "type": "toggle",
+                    "label": "Fan",
+                    "icon": "fan",
+                    "bind": "fan",
+                    "action": "fan.toggle"
+                  },
+                  {
+                    "type": "value",
+                    "label": "Heat",
+                    "icon": "thermometer",
+                    "bind": "heat",
+                    "unit": "°"
+                  },
+                  {
+                    "type": "toggle",
+                    "label": "Porch",
+                    "icon": "sun",
+                    "bind": "porch",
+                    "action": "porch.toggle"
+                  },
+                  {
+                    "type": "button",
+                    "label": "Away",
+                    "icon": "lock",
+                    "action": "away"
+                  }
+                ],
+                "layout": "row",
+                "gap": 14
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

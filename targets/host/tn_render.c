@@ -1,6 +1,6 @@
 /* Headless render: a scene to PNG, with simulated time, values and taps.
  *
- *   tn-render scene.json out.png [--glass lcd|ink16|ink4|ink2] [--size 800x480]
+ *   tn-render scene.json out.png [--glass lcd|ink16|ink4|ink2|ink6] [--size 800x480]
  *             [--at ms] [--time HH:MM] [--set key=json@ms]... [--tap x,y@ms]...
  *             [--hold x,y@ms]... [--swipe x,y,x2,y2@ms]... [--key name@ms]... [--reload ms]
  *             [--frames n --every ms] [--image key=picture.ppm]...
@@ -118,9 +118,20 @@ static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
         free(px);
         return;
     }
+    /* A picture that is asked for again (a live one) carries a dark band that
+     * has moved on with every ask, so that it is being asked for can be seen. */
+    static struct { char key[64]; int asks; } asked[16];
+    static int asked_count;
+    int asks = 1;
+    for (int i = 0; i <= asked_count && i < 16; i++) {
+        if (i == asked_count) { snprintf(asked[i].key, sizeof asked[i].key, "%s", key); asked[i].asks = 0; asked_count++; }
+        if (strcmp(asked[i].key, key) == 0) { asks = ++asked[i].asks; break; }
+    }
+    const int band = asks > 1 ? ((asks - 1) * 24) % (w > 24 ? w - 24 : 1) : -100;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
-            const uint8_t luma = (uint8_t)(60 + 180 * (x + y) / (w + h));
+            uint8_t luma = (uint8_t)(60 + 180 * (x + y) / (w + h));
+            if (x >= band && x < band + 12) luma = 20;
             if (bytes == 1) px[y * w + x] = luma;
             else {
                 const uint16_t c = (uint16_t)(((luma >> 3) << 11) | ((luma >> 2) << 5) | (luma >> 3));
@@ -143,11 +154,17 @@ static void save(const char *path)
     uint8_t *rgb = malloc((size_t)W * H * 3);
     for (int i = 0; i < W * H; i++) {
         uint8_t r, g, b;
-        if (glass == TN_GLASS_LCD) {
+        if (glass == TN_GLASS_LCD || glass == TN_GLASS_INK6) {
             uint16_t p = (uint16_t)(frame[2 * i] | frame[2 * i + 1] << 8);
             r = (uint8_t)(((p >> 11) & 31) * 255 / 31);
             g = (uint8_t)(((p >> 5) & 63) * 255 / 63);
             b = (uint8_t)((p & 31) * 255 / 31);
+            if (glass == TN_GLASS_INK6) {   /* as the paper prints it */
+                uint8_t ink[3];
+                g = (uint8_t)(((p >> 6) & 31) * 255 / 31);   /* green at five bits, as tn_ink6_pack_row reads it */
+                tn_ink6_rgb(tn_ink6(r, g, b, i % W, i / W), ink);
+                r = ink[0]; g = ink[1]; b = ink[2];
+            }
         } else {
             int inks = glass == TN_GLASS_INK4 ? greys : 2;
             const uint8_t level = inks == 16 ? tn_ink_dither(frame[i], 16, i % W, i / W) : tn_ink_level(frame[i], inks);
@@ -183,7 +200,7 @@ int main(int argc, char **argv)
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
         if (!strcmp(a, "--glass")) {
             /* ink16: paper that prints sixteen greys. The renderer draws it as it does four; only what comes out differs. */
-            glass = !strcmp(v, "ink4") || !strcmp(v, "ink16") ? TN_GLASS_INK4 : !strcmp(v, "ink2") ? TN_GLASS_INK2 : TN_GLASS_LCD;
+            glass = !strcmp(v, "ink4") || !strcmp(v, "ink16") ? TN_GLASS_INK4 : !strcmp(v, "ink2") ? TN_GLASS_INK2 : !strcmp(v, "ink6") ? TN_GLASS_INK6 : TN_GLASS_LCD;
             greys = !strcmp(v, "ink16") ? 16 : 4;
             i++;
         }
@@ -217,9 +234,10 @@ int main(int argc, char **argv)
     lv_init();
     lv_tick_set_cb(tick);
     lv_display_t *display = lv_display_create(W, H);
-    size_t bytes = (size_t)W * H * (glass == TN_GLASS_LCD ? 2 : 1);
+    const bool colour = glass == TN_GLASS_LCD || glass == TN_GLASS_INK6;   /* drawn in RGB565 */
+    size_t bytes = (size_t)W * H * (colour ? 2 : 1);
     frame = calloc(1, bytes);
-    if (glass != TN_GLASS_LCD) lv_display_set_color_format(display, LV_COLOR_FORMAT_L8);
+    if (!colour) lv_display_set_color_format(display, LV_COLOR_FORMAT_L8);
     lv_display_set_buffers(display, frame, NULL, (uint32_t)bytes, LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(display, flush);
     lv_indev_t *indev = lv_indev_create();

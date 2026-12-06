@@ -291,7 +291,7 @@ bool tn_set(tn_t *tn, const char *key, const char *value_json)
      * the theme (bars, graphs, cards) is built again in the new colours. Parts
      * that name a colour of their own by "@key" fade to it without that. */
     const char *bound = tn->scene ? tn_str(tn->scene, "palette_bind", NULL) : NULL;
-    if (bound && strcmp(bound, key) == 0 && !tn->theme.ink && cJSON_IsObject(value)) {
+    if (bound && strcmp(bound, key) == 0 && (!tn->theme.ink || tn->theme.colour) && cJSON_IsObject(value)) {
         take_palette(tn, value);
         /* Not at once: the parts that follow a colour of their own are fading
          * to it, and the page is built again under them when they are there. */
@@ -435,6 +435,9 @@ void tn_show_page(tn_t *tn, int index, bool animate)
     if (count == 0) return;
     if (index < 0) index = 0;
     if (index >= count) index = count - 1;
+    /* Keys that are up go with their page. They stay over a page that is only
+     * built again (a new palette, a scene loaded again): they hold nothing of it. */
+    if (index != tn->page) tn_keys_close(tn);
     const cJSON *page = cJSON_GetArrayItem(pages(tn), index);
     bool forward = index >= tn->page;
     const bool detail = is_detail(tn, index);
@@ -802,6 +805,7 @@ void tn_destroy(tn_t *tn)
     lv_timer_delete(tn->clock_timer);
     if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
     lv_timer_delete(tn->rest_timer);
+    tn_keys_close(tn);
     if (tn->alerts) lv_obj_delete(tn->alerts);
     if (tn->veil) lv_obj_delete(tn->veil);
     tn->root = NULL;
@@ -845,9 +849,10 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     tn_theme_pick(&tn->theme, tn_str(scene, "theme", NULL), tn->glass);
     tn->theme.plain_type = !tn_flag(scene, "pixel_type", true);
     tn->theme.fine_icons = strcmp(tn_str(scene, "icons", "bold"), "regular") == 0;
-    if (!tn->theme.ink) {
+    if (!tn->theme.ink || tn->theme.colour) {
         /* A palette names the colours of a lit glass one by one ("#RRGGBB").
-         * Paper keeps its inks. "accent" alone is the older, shorter form. */
+         * Paper keeps its inks, unless it prints colour. "accent" alone is the
+         * older, shorter form. */
         const cJSON *palette = cJSON_GetObjectItemCaseSensitive(scene, "palette");
         take_palette(tn, palette);
         /* And over that, a palette that arrives as a value ("palette_bind"):

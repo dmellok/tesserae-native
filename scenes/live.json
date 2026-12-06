@@ -1,0 +1,30 @@
+{
+  "theme": "dark",
+  "data": {
+    "porch": "t1",
+    "drive": "t1"
+  },
+  "pages": [
+    {
+      "id": "cameras",
+      "root": {
+        "type": "row",
+        "children": [
+          {
+            "type": "image",
+            "label": "Porch, live",
+            "icon": "video-camera",
+            "bind": "porch",
+            "live": true
+          },
+          {
+            "type": "image",
+            "label": "Drive, a still",
+            "icon": "camera",
+            "bind": "drive"
+          }
+        ]
+      }
+    }
+  ]
+}

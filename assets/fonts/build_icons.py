@@ -9,7 +9,8 @@ house door lock lock-open key bell shield-check fan fire snowflake television sp
 play pause skip-forward skip-back music-notes calendar clock timer alarm check x plus minus warning info
 arrow-up arrow-down arrow-left arrow-right caret-right caret-left wifi-high wifi-slash gear user users
 car bicycle train package envelope chat-circle star heart camera garage washing-machine robot leaf gauge
-chart-line list-checks map-pin sliders sun-horizon thermometer-hot thermometer-cold""".split()
+chart-line list-checks map-pin sliders sun-horizon thermometer-hot thermometer-cold
+backspace arrow-fat-up keyboard magnifying-glass spinner circle-notch arrows-clockwise video-camera""".split()
 here = pathlib.Path(__file__).parent
 table = dict(re.findall(r'\{ "([a-z0-9-]+)", (0x[0-9A-F]+) \}', (here/'src/phosphor_codepoints.h').read_text()))
 missing = [i for i in ICONS if i not in table]

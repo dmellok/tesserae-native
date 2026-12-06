@@ -10,7 +10,7 @@ This is the spike's format. It will change; `"scene": 0` says so.
 | Key | Meaning |
 |---|---|
 | `scene` | Format version. `0`. |
-| `theme` | `"dark"` (default) or `"light"`. A paper glass ignores it and uses its own look. |
+| `theme` | `"dark"` (default) or `"light"`. A paper glass ignores it and uses its own look: white, with black text. |
 | `palette` | Optional colours for a lit glass, each `"#RRGGBB"`: `page`, `card`, `card_down`, `text`, `muted`, `line`, `accent`, `on_accent`, `border`. Paper keeps its inks. |
 | `accent` | Optional `"#RRGGBB"` accent for a lit glass; the short form of a palette with one colour. |
 | `look` | How the parts are drawn: `"soft"` (default, rounded cards) or `"os7"` (the classic Macintosh System 7, after Mosaic's look of that name: windows with title bars on the 50% desktop, and a menu bar whose titles are the pages). |
@@ -45,6 +45,16 @@ Every node has a `type`. A type the renderer does not know is left out, so an ol
 `align` places the children along the container's flow and `cross` across it: `start`, `center`, `end`, and for
 `align` also `between`, `around` and `evenly`.
 
+`"scroll": true` on a `row`, a `col`, an `each`, a `list`, or a `box` with a `layout` lets it hold more than fits:
+the rest is reached with a finger. On a lit glass it follows the finger, runs on when let go and springs back at its
+ends. Nothing moves on paper: there a swipe turns to the next windowful at once, and a mark at the edge says how far
+through one is. Nothing in it is squeezed to fit: a child is as long as it says (`w` in a row, `h` in a column), a
+card in a column as high as what it holds, and a card in a row that says nothing two fifths of the window, so the
+third shows there is more. `"snap": "start"` or `"center"` brings a child to rest there when the finger lets go. A
+scrolling `each` or `list` shows up to 30 items unless `max` says otherwise, and takes the room that is left where
+it stands (or its own `h`, in a row its `w`). A bar, a dial or a colour strip inside keeps the finger that starts on
+it. `scenes/scroll.json` has a list of rooms, a list of things to do and a strip of tiles.
+
 ### Parts
 
 The components below are whole cards with their layout fixed. A card can also be put together from parts, laid out
@@ -64,6 +74,7 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 | `segments` | `bind`, `action`, `size`, `options` | A few choices side by side, the one in force filled. An option is a string or `{label, value, icon}`. |
 | `hue` | `bind`, `action`, `size`, `saturation` (100), and `kind: "warmth"` with `min`, `max` (kelvin) | A strip of every hue with a knob to drag. Bound to a hue in degrees or to `[hue, saturation]`; where the finger lifts it sends `[hue, saturation]`. As a warmth it runs from warm light to cool and sends a number of kelvin. |
 | `dial` | `bind`, `action`, `min`, `max`, `step`, `precision`, `start` (135), `end` (45), `width` (12), `color`, `track`, `knob` | A ring with a knob a finger takes round: a thermostat, a volume, a dimmer. Whatever else shows the value follows the finger; where it lifts the number is sent. |
+| `entry` | `bind`, `action`, `kind` (`text`, `number`, `pin`), `hint`, `title`, `icon`, `max`, `size`, `w` | A field to type in. It shows the value under `bind`, or its `hint`. A tap brings keys up over the page: letters, with figures and signs behind `123`, or a pad of figures for a `number` or a `pin`. The key with the tick writes what was typed under `bind` and sends `action` with it (a string, or a number for `number`); the cross, or a touch beside the keys, puts them away with nothing sent. A `pin` is shown as dots, is sent with `action` and is never kept as a value; with `max` it is sent as its last figure goes in. `title` is what stands over the keys (the `hint` if there is none). |
 
 A bound `text` shows a number with `precision`, `prefix` and `unit`. A `text` with `"time"` says the time or the day and keeps it:
 `"24"` or `"12"` (the time), `"date"` (Wednesday 2 December), `"weekday"`, `"day"` (2 December), and the parts by themselves for a clock of cards: `"hour"`, `"minute"`, `"day-number"`, `"weekday-short"` (Wed), `"month-short"` (Dec). With `"flip": ms` such a text closes to its middle and opens again on the new figure when it changes, as the leaves of a flip clock fall. When the page comes up each such card turns through a few earlier figures to the one it should show (`"flip_start"`: how many, 4 by default). A `key` with `label` carries a word under its icon
@@ -164,6 +175,13 @@ them chases. `drift` moves a node to and fro: `{"x": px, "y": px, "period": ms, 
 with `"back": false` it starts again from where it began. With `bind` either runs only while the value is on. Neither
 runs on paper.
 
+`motion` on any node, an icon most of all, makes it move on a lit glass: `"spin"` (a fan, a wait), `"pulse"` (it
+swells and settles), `"beat"` (twice, as a heart), `"swing"` (to and fro about its middle), `"shake"` (a bell: a
+rattle, then still), `"bounce"` (up and down again, then still) or `"float"` (a slow rise and fall). As a word it
+runs always. As `{"kind": "spin", "bind": key, "is": value, "period": ms, "delay": ms}` it runs while the value is on
+(or equals `is`) and stands as it was drawn while it is not: a fan that turns while the fan is on. It stands still
+on paper. `scenes/motion.json` shows them all.
+
 `spin` on a `line` or an `arc` turns it while a value is on: `{"bind": key, "period": ms, "origin": [x, y],
 "reverse": false}`. A line turns about `origin`, an arc about its centre. Nothing turns on paper.
 
@@ -180,7 +198,16 @@ colours of an album's cover as each record starts (`scenes/lcd-cover.json`). A `
 this. `"palette_bind": "<key>"` on the document puts such a value's colours into the theme as well, for the parts that
 are built from it; the page is built again once the fade is over.
 
-Paper prints four inks: `#000000`, `#555555`, `#AAAAAA`, `#FFFFFF` (two on some glasses). Any other colour becomes
+Six-colour paper (the kind sold as Spectra 6) prints black, white, yellow `#FFFF00`, red `#FF0000`, blue `#0000FF`
+and green `#00FF00`. A colour that is one of those prints solid. Any other is a fine regular weave of the inks around
+it: an orange is red and yellow, a grey black and white. Large flat areas of a woven colour print well; small text and
+thin lines are best in a solid ink, black or white above all. On this paper a scene's `palette`, its `accent` and a
+node's own colours hold as they do on a lit glass (the page stays white and its text black unless the palette says
+otherwise; the accent is red unless the scene names one), muted text is plain ink, and nothing moves. Such a glass
+takes many seconds to print, so a page for it should need few changes. `scenes/colour-paper.json` shows the inks and
+some woven colours.
+
+Grey paper prints four inks: `#000000`, `#555555`, `#AAAAAA`, `#FFFFFF` (two on some glasses). Any other colour becomes
 the nearest of them and a gradient becomes bands, so a page for paper is best drawn in those four.
 
 ### Components
@@ -203,7 +230,7 @@ the nearest of them and a gradient becomes bands, so a page for paper is best dr
 | `actions` | `label`, `icon`, `bind`, `caption_bind`, `keys` | A word of state and up to five keys under it. A key is `{icon, action}`. For a cover, a vacuum, an alarm, a timer. |
 | `chips` | `label`, `icon`, `bind`, `options` or `options_bind`, `action` | A few choices as tiles, the one in force filled. A tap sends `action` with the choice. |
 | `print` | `label`, `icon`, `bind` (how far, 0 to 100), `state`, `remaining` (with `remaining_in`: `min`, `h` or `s`), `layer`, `layers`, `nozzle`, `bed`, `title`, `art` | A print job: how far it is as a figure and a bar, what the printer says of itself, how long is left, which layer of how many, how hot, and what is being made. Any key left out is left off the card. |
-| `image` | `label`, `icon`, `bind`, `frame`, `every` | A picture, in a card or (`frame: false`) bare. The host supplies it; see "Pictures". With `every` (seconds) it is asked for again that often: a camera's still. |
+| `image` | `label`, `icon`, `bind`, `frame`, `every` | A picture, in a card or (`frame: false`) bare. The host supplies it; see "Pictures". With `every` (seconds) it is asked for again that often: a camera's still. With `"live": true` (or a number, frames a second, 5 unless said and 15 at most) it is a camera as it is: the next picture is asked for as soon as the last has come, so the host and the road to it set the pace, and only while the picture is seen. Paper takes a still a minute instead. |
 
 `icon` is a Phosphor icon name from the embedded set (`assets/fonts/build_icons.py`).
 
