@@ -257,7 +257,9 @@ itself is darkened, which looks the same and saves no power. Paper does not rest
 | `close` | Which touch puts it away: `"tap"` (default), `"double"` (two taps close together; one alone does nothing) or `"none"` (only `for` does). |
 | `bare` | On a `"page"`: `true` leaves out the margin, for a picture that fills the glass. |
 
-An alert that was put away comes back when its value has been off and is on again.
+An alert that was put away comes back when its value has been off and is on again. The touch that puts it away
+is the alert's alone: for a moment afterwards, and until the finger has lifted, nothing under it answers, so the
+page it covered is not pressed by the same tap.
 
 ## Keys
 
