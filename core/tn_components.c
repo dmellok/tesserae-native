@@ -5203,8 +5203,18 @@ static void turns(tn_t *tn, lv_obj_t *o, const cJSON *node, lv_point_precise_t *
  * "close" says which touch puts it away: "tap" (as above), "double" (two taps
  * within ALERT_DOUBLE_MS; one alone does nothing) or "none" (only its time
  * does). "bare": true on a "page" leaves out the margin, for a picture that
- * fills the glass. */
+ * fills the glass.
+ *
+ * The touch that puts an alert away is the alert's alone: for ALERT_QUIET_MS
+ * afterwards, and until the finger has lifted, nothing under it answers, so a
+ * tap meant for the alert does not also press the page it was covering (which
+ * may be built again in that moment, when the host answers the alert's action
+ * with a new scene). Paper is given longer: the glass takes a second or more
+ * to show that the alert has gone, and a second tap in that time is still
+ * meant for the alert. */
 #define ALERT_DOUBLE_MS 600
+#define ALERT_QUIET_MS 700
+#define ALERT_QUIET_INK_MS 2500
 typedef struct { tn_t *tn; const cJSON *spec; lv_obj_t *holder, *shown; lv_timer_t *leave; bool on; uint32_t tapped; bool tapped_once; } alert_t;
 
 static void alert_hide(alert_t *a)
@@ -5228,6 +5238,18 @@ static void alert_tap(lv_event_t *e)
         if (!second) return;
     }
     alert_hide(a);
+    {
+        lv_indev_t *finger = lv_indev_active();
+        if (finger) lv_indev_wait_release(finger);
+        /* On the system layer, above every page and whatever a new scene
+         * builds: it takes the touches and is gone by itself. */
+        lv_obj_t *quiet = lv_obj_create(lv_display_get_layer_sys(tn->display));
+        lv_obj_remove_style_all(quiet);
+        lv_obj_set_size(quiet, lv_pct(100), lv_pct(100));
+        lv_obj_remove_flag(quiet, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(quiet, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_delete_delayed(quiet, tn->theme.ink ? ALERT_QUIET_INK_MS : ALERT_QUIET_MS);
+    }
     const char *action = tn_str(spec, "action", NULL);
     if (action) tn_emit(tn, action, "null");
     const int go = page_named(tn, tn_str(spec, "opens", NULL));

@@ -21,7 +21,16 @@
               {
                 "type": "text",
                 "style": "title",
-                "text": "The page beneath"
+                "bind": "under"
+              },
+              {
+                "type": "key",
+                "icon": "lightbulb",
+                "label": "Lamp",
+                "do": {
+                  "set": "under",
+                  "to": "The page beneath was pressed"
+                }
               }
             ]
           }
@@ -53,6 +62,7 @@
     }
   ],
   "data": {
-    "sent": false
+    "sent": false,
+    "under": "The page beneath"
   }
 }
