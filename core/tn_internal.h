@@ -27,6 +27,7 @@ typedef struct {
     tn_look_t look;
     int32_t unit;         /* os7: one pixel of the old Mac on this glass (short side / 240) */
     bool ink;             /* a paper glass */
+    bool colour;          /* a paper glass that prints colour: a scene's palette and accents hold on it */
     bool motion;          /* things may animate */
     bool plain_type;      /* os7 without its pixel faces: "pixel_type": false on the scene */
     bool fine_icons;      /* icons in the regular weight, not bold: "icons": "regular" on the scene */
@@ -114,6 +115,7 @@ struct tn {
     lv_image_dsc_t checker, stripes;
     uint8_t *checker_px, *stripes_px;
 
+    lv_obj_t *keys;              /* over the page: the keys of the entry that is being filled, or NULL */
     lv_obj_t *alerts;            /* over every page: what the scene's "alerts" are built in */
     lv_obj_t *veil;              /* over that: the dark of a glass that is resting */
     lv_timer_t *rest_timer;
@@ -151,6 +153,8 @@ lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page);
 lv_obj_t *tn_build_back_header(tn_t *tn, lv_obj_t *parent, const char *title);
 lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node);
 void tn_clock_tick(tn_t *tn);
+/* Put the keys of an entry away, with nothing sent. */
+void tn_keys_close(tn_t *tn);
 /* The scene's "alerts", built over every page; called when a scene is loaded. */
 void tn_build_alerts(tn_t *tn);
 

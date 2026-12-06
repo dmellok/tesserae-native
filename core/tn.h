@@ -23,6 +23,8 @@ typedef enum {
     TN_GLASS_LCD = 0, /* lit, colour, animated */
     TN_GLASS_INK4,    /* e-paper, four greys, nothing moves */
     TN_GLASS_INK2,    /* e-paper, black and white, nothing moves */
+    TN_GLASS_INK6,    /* e-paper, six inks (black, white, yellow, red, blue, green): colour, and nothing moves.
+                       * It is drawn in RGB565 like a lit glass; the host prints it with tn_ink6(). */
 } tn_glass_t;
 
 typedef struct tn tn_t;
@@ -115,6 +117,23 @@ uint8_t tn_ink_dither(uint8_t luma, int inks, int x, int y);
 void tn_ink4_pack_row(const uint8_t *luma, uint8_t *out, int w);
 /* One row of luma to 1bpp (8 px a byte, first pixel highest, 1 white). */
 void tn_ink2_pack_row(const uint8_t *luma, uint8_t *out, int w);
+
+/* Six-colour paper prints six inks and nothing between them. An ink is named
+ * by its place in this list: 0 black, 1 white, 2 yellow, 3 red, 4 blue,
+ * 5 green. */
+#define TN_INK6_COUNT 6
+/* The ink for the pixel at x, y. A colour that is one of the inks prints as
+ * itself everywhere; any other is a regular weave of the inks around it, the
+ * same on every row, so a glass may be printed a band at a time. */
+uint8_t tn_ink6(uint8_t r, uint8_t g, uint8_t b, int x, int y);
+/* What an ink is taken to be, for a picture of the glass: out = {r, g, b}. */
+void tn_ink6_rgb(uint8_t ink, uint8_t out[3]);
+/* The number a Spectra 6 panel knows an ink by: 0, 1, 2, 3, 5, 6. */
+uint8_t tn_ink6_wire(uint8_t ink);
+/* One row of RGB565 (low byte first) to the panel's 4 bits a pixel, two
+ * pixels a byte, the first in the high half. `y` is the row's place on the
+ * glass. `w` must be even. */
+void tn_ink6_pack_row(const uint8_t *rgb565, uint8_t *out, int w, int y);
 
 #ifdef __cplusplus
 }

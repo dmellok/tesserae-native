@@ -63,7 +63,7 @@
 #define LV_USE_ANIMIMG 0
 #define LV_USE_ARCLABEL 0
 #define LV_USE_BUTTON 0
-#define LV_USE_BUTTONMATRIX 0
+#define LV_USE_BUTTONMATRIX 1 /* the keys of an entry */
 #define LV_USE_CALENDAR 0
 #define LV_USE_CANVAS 0
 #define LV_USE_CHECKBOX 0

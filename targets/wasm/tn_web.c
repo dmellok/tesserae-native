@@ -83,20 +83,21 @@ static bool local_time(struct tm *out, void *ctx)
     return true;
 }
 
-/* glass: 0 lit, 1 four greys, 2 black and white. */
+/* glass: 0 lit, 1 four greys, 2 black and white, 3 six inks. */
 int tnw_create(int w, int h, int glass_kind)
 {
     if (display) return 0; /* one glass a module */
     W = w; H = h;
     glass = (tn_glass_t)glass_kind;
-    size_t bytes = (size_t)W * H * (glass == TN_GLASS_LCD ? 2 : 1);
+    const bool colour = glass == TN_GLASS_LCD || glass == TN_GLASS_INK6;   /* drawn in RGB565 */
+    size_t bytes = (size_t)W * H * (colour ? 2 : 1);
     frame = calloc(1, bytes);
     rgba = calloc(4, (size_t)W * H);
     if (!frame || !rgba) return 0;
     lv_init();
     lv_tick_set_cb(tick);
     display = lv_display_create(W, H);
-    if (glass != TN_GLASS_LCD) lv_display_set_color_format(display, LV_COLOR_FORMAT_L8);
+    if (!colour) lv_display_set_color_format(display, LV_COLOR_FORMAT_L8);
     lv_display_set_buffers(display, frame, NULL, (uint32_t)bytes, LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(display, flush);
     lv_indev_t *indev = lv_indev_create();
@@ -145,13 +146,15 @@ int tnw_step(int ms)
     if (!dirty) return 0;
     dirty = false;
     size_t n = (size_t)W * H;
-    if (glass == TN_GLASS_LCD) {
+    if (glass == TN_GLASS_LCD || glass == TN_GLASS_INK6) {
         for (size_t i = 0; i < n; i++) {
             uint16_t p = (uint16_t)(frame[2 * i] | frame[2 * i + 1] << 8);
             rgba[4 * i] = (uint8_t)(((p >> 11) & 31) * 255 / 31);
             rgba[4 * i + 1] = (uint8_t)(((p >> 5) & 63) * 255 / 63);
             rgba[4 * i + 2] = (uint8_t)((p & 31) * 255 / 31);
             rgba[4 * i + 3] = 255;
+            if (glass == TN_GLASS_INK6)   /* as the paper prints it */
+                tn_ink6_rgb(tn_ink6(rgba[4 * i], (uint8_t)(((p >> 6) & 31) * 255 / 31), rgba[4 * i + 2], (int)(i % (size_t)W), (int)(i / (size_t)W)), rgba + 4 * i);
         }
     } else {
         int inks = glass == TN_GLASS_INK4 ? 4 : 2;

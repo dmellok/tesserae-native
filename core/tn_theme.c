@@ -26,6 +26,13 @@ void tn_theme_pick(tn_theme_t *t, const char *name, tn_glass_t glass)
         t->on_accent = grey(255);
         t->border = 2;
         t->border_color = grey(0);
+        if (glass == TN_GLASS_INK6) {
+            /* Six inks. The page is still white and its text black; what has
+             * a colour of its own (an accent, a palette, a box's fill) keeps
+             * it. Left to itself the accent is the paper's red. */
+            t->colour = true;
+            t->accent = lv_color_make(255, 0, 0);
+        }
         return;
     }
     t->motion = true;

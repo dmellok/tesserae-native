@@ -1,0 +1,19 @@
+{
+  "theme": "dark",
+  "data": {"note": "", "limit": 21},
+  "pages": [
+    {"id": "entry", "root": {"type": "row", "children": [
+      {"type": "card", "label": "Front door", "icon": "lock", "gap": 12, "children": [
+        {"type": "text", "text": "Armed", "style": "title"},
+        {"type": "text", "text": "Type the code to open the door.", "style": "caption", "muted": true},
+        {"type": "space"},
+        {"type": "entry", "kind": "pin", "max": 4, "hint": "Code", "title": "Door code", "icon": "key", "action": "alarm.disarm"}
+      ]},
+      {"type": "card", "label": "Notes", "icon": "chat-circle", "gap": 12, "children": [
+        {"type": "entry", "bind": "note", "hint": "Leave a note", "icon": "envelope", "action": "note.set"},
+        {"type": "entry", "kind": "number", "bind": "limit", "hint": "Heating limit", "title": "Heating limit, in degrees", "icon": "thermometer", "action": "limit.set"},
+        {"type": "space"}
+      ]}
+    ]}}
+  ]
+}

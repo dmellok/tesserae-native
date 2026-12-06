@@ -1,0 +1,32 @@
+{
+  "theme": "dark",
+  "data": {"fan": true, "bell": true, "washing": false, "heart": 62},
+  "pages": [
+    {"id": "motion", "root": {"type": "grid", "cols": 4, "rows": 2, "children": [
+      {"type": "card", "align": "center", "cross": "center", "gap": 10, "children": [
+        {"type": "icon", "icon": "fan", "size": 56, "motion": {"kind": "spin", "bind": "fan"}},
+        {"type": "text", "text": "spin", "style": "caption", "muted": true}]},
+      {"type": "card", "align": "center", "cross": "center", "gap": 10, "children": [
+        {"type": "icon", "icon": "bell", "size": 56, "motion": {"kind": "shake", "bind": "bell"}},
+        {"type": "text", "text": "shake", "style": "caption", "muted": true}]},
+      {"type": "card", "align": "center", "cross": "center", "gap": 10, "children": [
+        {"type": "icon", "icon": "heart", "size": 56, "motion": "beat", "color": "#FF5A6E"},
+        {"type": "text", "text": "beat", "style": "caption", "muted": true}]},
+      {"type": "card", "align": "center", "cross": "center", "gap": 10, "children": [
+        {"type": "icon", "icon": "lightning", "size": 56, "motion": "pulse", "color": "accent"},
+        {"type": "text", "text": "pulse", "style": "caption", "muted": true}]},
+      {"type": "card", "align": "center", "cross": "center", "gap": 10, "children": [
+        {"type": "icon", "icon": "washing-machine", "size": 56, "motion": {"kind": "swing", "bind": "washing"}},
+        {"type": "text", "text": "swing (off)", "style": "caption", "muted": true}]},
+      {"type": "card", "align": "center", "cross": "center", "gap": 10, "children": [
+        {"type": "icon", "icon": "package", "size": 56, "motion": "bounce"},
+        {"type": "text", "text": "bounce", "style": "caption", "muted": true}]},
+      {"type": "card", "align": "center", "cross": "center", "gap": 10, "children": [
+        {"type": "icon", "icon": "cloud", "size": 56, "motion": "float"},
+        {"type": "text", "text": "float", "style": "caption", "muted": true}]},
+      {"type": "card", "align": "center", "cross": "center", "gap": 10, "children": [
+        {"type": "icon", "icon": "circle-notch", "size": 56, "motion": {"kind": "spin", "period": 900}},
+        {"type": "text", "text": "wait", "style": "caption", "muted": true}]}
+    ]}}
+  ]
+}
