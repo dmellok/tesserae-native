@@ -1,0 +1,20 @@
+{
+  "theme": "dark",
+  "rest": {"after": 2, "page": "saver", "level": 70, "switch": "screen",
+           "night": {"bind": "night", "page": "dark", "level": 12}},
+  "data": {"lamp": true, "night": false, "screen": true, "temp": 21.5},
+  "pages": [
+    {"id": "home", "root": {"type": "row", "children": [
+      {"type": "toggle", "label": "Lamp", "icon": "lightbulb", "bind": "lamp", "action": "lamp.toggle"},
+      {"type": "value", "label": "Living room", "icon": "thermometer", "bind": "temp", "unit": "°", "precision": 1}
+    ]}},
+    {"id": "second", "root": {"type": "state", "label": "Front door", "icon": "lock", "bind": "door"}},
+    {"id": "saver", "hidden": true, "pad": 40, "root": {"type": "box", "children": [
+      {"type": "text", "time": "24", "x": 0, "y": -30, "anchor": "center", "font": "outfit", "font_size": 190},
+      {"type": "text", "time": "date", "x": 0, "y": 110, "anchor": "center", "font_size": 26, "color": "muted"}
+    ]}},
+    {"id": "dark", "hidden": true, "root": {"type": "box", "fill": "#000000", "children": [
+      {"type": "text", "time": "24", "x": 0, "y": 0, "anchor": "center", "font": "outfit", "font_size": 120, "color": "#B03030"}
+    ]}}
+  ]
+}

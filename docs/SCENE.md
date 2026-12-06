@@ -19,10 +19,14 @@ This is the spike's format. It will change; `"scene": 0` says so.
 | `pad` | Space around a page, in design pixels. Default 16. |
 | `icons` | `"regular"` draws every icon in the lighter weight; `"bold"` (default) suits paper and small sizes. |
 | `dots` | `false` leaves out the row of dots that says which page this is, for a scene that draws tabs of its own (a node with `"opens": "<page id>"` turns to any page). |
-| `pages` | A list of pages. Each has an `id`, a `root` node, and optionally a `title` (its name in the os7 menu bar and at the top of a detail page), `title_bind` (a detail page named by a value), `detail: true`, a `pad` of its own and a `background`. |
+| `alarm` | A time at which the glass rings; see "Timers and the alarm". |
+| `pages` | A list of pages. Each has an `id`, a `root` node, `hidden: true` for a page with no dot that no swipe lands on (the page a resting glass shows, or one only a value or a tile turns to), and optionally a `title` (its name in the os7 menu bar and at the top of a detail page), `title_bind` (a detail page named by a value), `detail: true`, a `pad` of its own and a `background`. |
 | `background` | Optional key of a picture every page stands on; a page may name its own. |
 | `data` | Values shown until the host sets a key. Also what the preview's value controls are made from. |
 | `rest` | When a lit glass goes dim; see "Rest". |
+| `page_bind` | The page follows a value; see "A page that follows a value". |
+| `pin` | The scene's code, a string of figures: what a `guard` of kind `pin` and the `lock` ask for. See "Guards and the lock". |
+| `lock` | When the glass takes no touches; see "Guards and the lock". |
 | `alerts` | What is shown over every page while a value is on; see "Alerts". |
 
 Sizes are design pixels: one design pixel is one glass pixel when the glass is 480 pixels on its short side, and
@@ -63,7 +67,7 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 
 | Type | Keys | Shows |
 |---|---|---|
-| `text` | `text` or `bind`, `style`, `muted`, `align` (`left`, `center`, `right`) | A line of text. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. |
+| `text` | `text` or `bind`, `style`, `muted`, `align` (`left`, `center`, `right`), `roll` | A line of text. With `"roll": true` a line too long for its place rolls round on a lit glass and ends in dots on paper. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. |
 | `icon` | `icon`, `size`, `muted` | An icon. |
 | `key` | `icon`, `size`, `action`, and `bind` with `icon_on` | A round key that sends `action`. With `bind`, it shows `icon_on` while the value is on or `"playing"`. |
 | `bar` | `bind`, `min`, `max`, `size`, and `action` with `step` | A bar filled to a value. With `action` it takes a finger and sends the new number. With `of` it goes on by itself: `bind` is how far something was, in seconds, when it was read, `of` a key holding the whole, `since` a key holding when it was read (unix seconds or an ISO 8601 time) and `running` a key that is on (or `"playing"`) while it goes on. Between the house's words a lit glass counts a second at a time; paper shows where it stood. A record's progress is `{"type": "bar", "bind": "pos", "of": "length", "since": "pos_at", "running": "playing"}`. |
@@ -232,7 +236,7 @@ the nearest of them and a gradient becomes bands, so a page for paper is best dr
 | `print` | `label`, `icon`, `bind` (how far, 0 to 100), `state`, `remaining` (with `remaining_in`: `min`, `h` or `s`), `layer`, `layers`, `nozzle`, `bed`, `title`, `art` | A print job: how far it is as a figure and a bar, what the printer says of itself, how long is left, which layer of how many, how hot, and what is being made. Any key left out is left off the card. |
 | `image` | `label`, `icon`, `bind`, `frame`, `every` | A picture, in a card or (`frame: false`) bare. The host supplies it; see "Pictures". With `every` (seconds) it is asked for again that often: a camera's still. With `"live": true` (or a number, frames a second, 5 unless said and 15 at most) it is a camera as it is: the next picture is asked for as soon as the last has come, so the host and the road to it set the pace, and only while the picture is seen. Paper takes a still a minute instead. |
 
-`icon` is a Phosphor icon name from the embedded set (`assets/fonts/build_icons.py`).
+`icon` is the name of any Phosphor icon (phosphoricons.com, 1,530 of them); the renderer carries them all in the bold weight. A scene that says `"icons": "regular"` gets the lighter weight for the common ones and the bold for the rest.
 
 ## Pages that open from a card
 
@@ -247,6 +251,59 @@ tap copies that value under the key before the page opens. In an `each`, `"put":
 be named by it with `"title_bind": "picked.title"`. The copy is the screen's own; nothing is sent.
 
 A `list` card takes `put` and `opens` too: each row then opens the page with its own item.
+
+## A page that follows a value
+
+`"page_bind"` on the document turns the glass to the page a value names, whenever the value changes, and opens on it
+when the glass first comes up. As a key (`"page_bind": "room"`), the value is a page's `id` or its number. To look
+the page up from a value that is not a page's name:
+
+```json
+"page_bind": {"bind": "sun", "pages": {"below_horizon": "night", "else": "home"}}
+```
+
+The value is looked up as it is written, then as `on` or `off`, then under `else`. A value that names no page leaves
+the glass where it is. A finger may still turn the page afterwards; the value only acts when it changes.
+
+## Guards and the lock
+
+`"guard"` on a node that a tap acts on (a `toggle`, a `button`, a `key`, a `box` with an `action`, anything with
+`do` or `opens`) asks before the tap counts. `"guard": "confirm"` shows a question with two keys; `"guard": "pin"`
+brings up the pad of figures and wants the scene's code. As an object it takes `kind` (`confirm` or `pin`), `title`,
+`text`, `yes` and `no` (the words on the two keys), and `code` (a code of this node's own, in place of the
+document's `pin`). Only on a yes, or the right code, does the node get its tap. A guard covers the whole node, so a
+bar or a dial under it cannot be dragged and a hold does nothing: it is for things that are tapped.
+
+`"lock"` on the document stops every touch from reaching the page while the glass is locked. The page is still seen
+and still follows its values, and a small lock stands at the corner.
+
+| Key | Meaning |
+|---|---|
+| `bind` | A key: the glass is locked while its value is on. |
+| `after` | Seconds: the glass locks when nobody has touched it for that long. Only with a code, or there would be no way back in. |
+| `pin` | The code that opens it, in place of the document's `pin`. |
+| `title` | What stands over the pad. |
+
+With a code, a touch on a locked glass brings the pad, and the right code opens it until it is next left alone for
+`after`, or until the value under `bind` has been off and comes on again. Without a code only the value opens it.
+An alert still shows over a locked glass and still takes its tap.
+
+The code is written in the scene, which the device and the server both keep as it is. A guard and the lock are a
+fence against a child's finger or a slip, not a safe. What has to be secret, an alarm's own code, belongs in an
+`entry` of kind `pin`, which is sent to the house and checked there. `scenes/guard.json` shows all of this.
+
+## Timers and the alarm
+
+| Type | Keys | Is |
+|---|---|---|
+| `timer` | `key`, `label`, `icon`, `presets` (minutes, `[1, 5, 10]`), `action`, `action_done` | A kitchen timer on a card: keys that add minutes, a round key that starts and holds it, a cross that clears it. It is kept as a value under `key` (`{"left": seconds, "running", "done"}`), so it goes on counting whatever page is up, `"<key>.left"` can be shown anywhere, and an alert with `"while": "<key>.done"` says on every page that it has run out. `action` is sent with the seconds it was started with (0 when cleared), `action_done` when it runs out. It counts by the glass's own clock and does not outlast a restart. |
+| `picker` | `bind`, `action`, `step` (5), `size` | A time of day to set: a key above and below the hour and the minutes. The value is `"07:30"`; each touch writes the new time and sends `action` with it. |
+
+`"alarm"` on the document rings the glass at a time: `{"at": key, "on": key, "title", "action", "snooze": 9}`. When
+the glass's clock reaches the time held under `at` (`"07:30"`, as a `picker` writes it) and the value under `on` is
+on (or there is no `on`), the alarm is shown over every page, and over a locked or resting glass, with **Snooze** and
+**Stop**. `action` is sent with `"ringing"`, `"snoozed"` or `"stopped"`, so the house can make the noise and put the
+lights on. A paper glass that sleeps between its wakes does not ring. `scenes/timer.json` has all three.
 
 ## Rest
 
@@ -263,6 +320,21 @@ bright as it gets while in use. A touch wakes it, and that touch does nothing el
 the dark does not also turn a lamp on. While the value under `wake` is on (somebody is in the room) it stays awake,
 and an alert wakes it. A host with a backlight is told the level (`brightness` in `tn.h`); without one the picture
 itself is darkened, which looks the same and saves no power. Paper does not rest.
+
+
+What a resting glass shows, beyond going dim:
+
+| Key | Meaning |
+|---|---|
+| `page` | The `id` of a page to show while it rests: a clock, what is playing, a picture. The page that was up comes back at a touch, and that touch does nothing else. With a page and no `level`, the glass stays at full brightness. |
+| `pages`, `every` | Several page ids, turned every `every` seconds (30). |
+| `switch` | A key: the house's own switch for the glass. While its value is off the glass is dark; a touch lights it for a few seconds. |
+| `now` | A key: while its value is on the glass rests at once, without waiting for `after`. |
+| `shift` | `true` moves the whole page a pixel or two every minute, so nothing burns into a glass that is always lit. |
+
+`night` takes `page`, `pages` and `every` of its own, and `"bind": key` in place of `from` and `to`: it is then the
+night while that value is on, whatever the clock says. `scenes/rest.json` rests on a clock and has a dark page for
+the night.
 
 ## Alerts
 

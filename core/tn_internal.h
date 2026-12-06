@@ -116,10 +116,18 @@ struct tn {
     uint8_t *checker_px, *stripes_px;
 
     lv_obj_t *keys;              /* over the page: the keys of the entry that is being filled, or NULL */
+    lv_obj_t *lock;              /* over the page while the glass is locked: it takes every touch */
+    bool locked, lock_passed;    /* locked; and opened with the code while the value that locks it is still on */
     lv_obj_t *alerts;            /* over every page: what the scene's "alerts" are built in */
     lv_obj_t *veil;              /* over that: the dark of a glass that is resting */
     lv_timer_t *rest_timer;
     int rest_level;              /* how bright the glass is meant to be, percent */
+    /* The scene's timers, counted whatever page is up: the value each is kept under, and what is sent when it runs out. */
+    struct { char key[40], done[48]; } timers[4];
+    lv_obj_t *ringing;           /* over everything: the alarm, while it rings */
+    int alarm_rang, alarm_again; /* the minute of the day that has had its ring, and the one a snooze comes back at (-1: none) */
+    bool saving;                 /* the page a resting glass shows is up */
+    int save_back;               /* the page that was up before it */
 };
 
 /* Build the page again in a moment (once, however often it is asked). */
@@ -153,6 +161,8 @@ lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page);
 lv_obj_t *tn_build_back_header(tn_t *tn, lv_obj_t *parent, const char *title);
 lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node);
 void tn_clock_tick(tn_t *tn);
+/* Lock or open the glass as the scene's "lock" says; called a few times a second. */
+void tn_lock_tick(tn_t *tn);
 /* Put the keys of an entry away, with nothing sent. */
 void tn_keys_close(tn_t *tn);
 /* The scene's "alerts", built over every page; called when a scene is loaded. */
