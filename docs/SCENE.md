@@ -19,6 +19,7 @@ This is the spike's format. It will change; `"scene": 0` says so.
 | `pad` | Space around a page, in design pixels. Default 16. |
 | `icons` | `"regular"` draws every icon in the lighter weight; `"bold"` (default) suits paper and small sizes. |
 | `dots` | `false` leaves out the row of dots that says which page this is, for a scene that draws tabs of its own (a node with `"opens": "<page id>"` turns to any page). |
+| `slide` | `false` makes a page take the place of the last at once: no slide between pages and no rise as one comes up. For a scene with tabs of its own, where a tap is a jump and not a turn of the page, and for a small processor, which draws both pages for every step of a slide. Paper never slides. `scenes/cut.json` is two pages with tabs. |
 | `alarm` | A time at which the glass rings; see "Timers and the alarm". |
 | `pages` | A list of pages. Each has an `id`, a `root` node, `hidden: true` for a page with no dot that no swipe lands on (the page a resting glass shows, or one only a value or a tile turns to), and optionally a `title` (its name in the os7 menu bar and at the top of a detail page), `title_bind` (a detail page named by a value), `detail: true`, a `pad` of its own and a `background`. |
 | `background` | Optional key of a picture every page stands on; a page may name its own. |

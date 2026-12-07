@@ -595,7 +595,12 @@ void tn_show_page(tn_t *tn, int index, bool animate)
         }
     }
 
-    bool move = animate && tn->theme.motion && tn->shown;
+    /* "slide": false on the document: a page takes the place of the last at
+     * once, with no slide and no rise. For a scene whose pages are reached by
+     * tabs of its own, and for a glass that cannot draw two full pages many
+     * times in a third of a second. */
+    const bool slides = tn_flag(tn->scene, "slide", true);
+    bool move = animate && slides && tn->theme.motion && tn->shown;
     if (move) {
         lv_screen_load_anim(screen, forward ? LV_SCREEN_LOAD_ANIM_MOVE_LEFT : LV_SCREEN_LOAD_ANIM_MOVE_RIGHT,
                             340, 0, true);
@@ -611,7 +616,7 @@ void tn_show_page(tn_t *tn, int index, bool animate)
         lv_obj_t *old = arriving && arriving != on_glass ? arriving : on_glass;
         lv_screen_load(screen);
         if (old && old != screen) lv_obj_delete(old);
-        if (animate && tn->theme.motion && root) entrance(tn, root);
+        if (animate && slides && tn->theme.motion && root) entrance(tn, root);
     }
     tn->shown = true;
     tn_clock_tick(tn);

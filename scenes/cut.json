@@ -1,0 +1,152 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "dots": false,
+ "slide": false,
+ "pages": [
+  {
+   "id": "one",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "children": [
+     {
+      "type": "text",
+      "text": "One",
+      "x": 0,
+      "y": -40,
+      "anchor": "center",
+      "font": "display",
+      "font_size": 96
+     },
+     {
+      "type": "box",
+      "x": 0,
+      "y": 0,
+      "anchor": "bottom-left",
+      "w": "100%",
+      "h": 80,
+      "children": [
+       {
+        "type": "box",
+        "x": 0,
+        "y": 0,
+        "w": "50%",
+        "h": "100%",
+        "fill": "card",
+        "children": [
+         {
+          "type": "text",
+          "text": "one",
+          "x": 0,
+          "y": 0,
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 20,
+          "color": "text"
+         }
+        ]
+       },
+       {
+        "type": "box",
+        "x": "50%",
+        "y": 0,
+        "w": "50%",
+        "h": "100%",
+        "fill": "page",
+        "children": [
+         {
+          "type": "text",
+          "text": "two",
+          "x": 0,
+          "y": 0,
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 20,
+          "color": "muted"
+         }
+        ],
+        "opens": "two"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "two",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "children": [
+     {
+      "type": "text",
+      "text": "Two",
+      "x": 0,
+      "y": -40,
+      "anchor": "center",
+      "font": "display",
+      "font_size": 96
+     },
+     {
+      "type": "box",
+      "x": 0,
+      "y": 0,
+      "anchor": "bottom-left",
+      "w": "100%",
+      "h": 80,
+      "children": [
+       {
+        "type": "box",
+        "x": 0,
+        "y": 0,
+        "w": "50%",
+        "h": "100%",
+        "fill": "page",
+        "children": [
+         {
+          "type": "text",
+          "text": "one",
+          "x": 0,
+          "y": 0,
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 20,
+          "color": "muted"
+         }
+        ],
+        "opens": "one"
+       },
+       {
+        "type": "box",
+        "x": "50%",
+        "y": 0,
+        "w": "50%",
+        "h": "100%",
+        "fill": "card",
+        "children": [
+         {
+          "type": "text",
+          "text": "two",
+          "x": 0,
+          "y": 0,
+          "anchor": "center",
+          "font": "semibold",
+          "font_size": 20,
+          "color": "text"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
