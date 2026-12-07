@@ -126,6 +126,9 @@ struct tn {
     struct { char key[40], done[48]; } timers[4];
     lv_obj_t *ringing;           /* over everything: the alarm, while it rings */
     int alarm_rang, alarm_again; /* the minute of the day that has had its ring, and the one a snooze comes back at (-1: none) */
+    lv_obj_t *mark;              /* over everything: where the glass is being touched, when a host asks to have it shown */
+    lv_timer_t *mark_timer;
+    bool mark_down;
     bool saving;                 /* the page a resting glass shows is up */
     int save_back;               /* the page that was up before it */
 };

@@ -111,6 +111,13 @@ int tn_image_bytes_per_pixel(const tn_t *tn);
 /* How bright the scene's "rest" has the glass just now, 0 to 100. */
 int tn_brightness(const tn_t *tn);
 
+/* Show where the glass is touched: a ring under the finger while it is down,
+ * gone a moment after it lifts. For a host whose touches are played to it (a
+ * demonstration being filmed, with no hand in the picture), so that a page
+ * which answers a touch is seen to have been touched. Off unless asked for;
+ * a paper glass has none. */
+void tn_touch_mark(tn_t *tn, bool on);
+
 /* Pages. */
 int tn_page_count(const tn_t *tn);
 int tn_page(const tn_t *tn);

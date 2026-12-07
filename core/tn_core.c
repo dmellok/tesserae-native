@@ -948,9 +948,79 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     return tn;
 }
 
+/* ---- the mark where the glass is touched -------------------------------------- */
+
+#define MARK_SIZE 46
+
+static void mark_opa(void *obj, int32_t v) { lv_obj_set_style_opa(obj, (lv_opa_t)v, 0); }
+
+static void mark_tick(lv_timer_t *timer)
+{
+    tn_t *tn = lv_timer_get_user_data(timer);
+    lv_indev_t *indev = NULL;
+    while ((indev = lv_indev_get_next(indev)) != NULL)
+        if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER && lv_indev_get_display(indev) == tn->display) break;
+    if (!indev) return;
+    const bool down = lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED;
+    if (down) {
+        lv_point_t at;
+        lv_indev_get_point(indev, &at);
+        lv_obj_set_pos(tn->mark, at.x - MARK_SIZE / 2, at.y - MARK_SIZE / 2);
+        if (!tn->mark_down) {
+            lv_anim_delete(tn->mark, mark_opa);
+            lv_obj_set_style_opa(tn->mark, LV_OPA_COVER, 0);
+            lv_obj_remove_flag(tn->mark, LV_OBJ_FLAG_HIDDEN);
+        }
+    } else if (tn->mark_down) {
+        /* It stays a moment after the finger lifts: a tap is over in less
+         * time than it takes to see. */
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, tn->mark);
+        lv_anim_set_exec_cb(&a, mark_opa);
+        lv_anim_set_values(&a, LV_OPA_COVER, LV_OPA_TRANSP);
+        lv_anim_set_delay(&a, 120);
+        lv_anim_set_duration(&a, 260);
+        lv_anim_start(&a);
+    }
+    tn->mark_down = down;
+}
+
+void tn_touch_mark(tn_t *tn, bool on)
+{
+    if (!tn || tn->theme.ink || on == (tn->mark != NULL)) return;
+    if (!on) {
+        lv_timer_delete(tn->mark_timer);
+        lv_anim_delete(tn->mark, mark_opa);
+        lv_obj_delete(tn->mark);
+        tn->mark = NULL;
+        tn->mark_timer = NULL;
+        tn->mark_down = false;
+        return;
+    }
+    /* A ring, light inside a dark edge, so it shows on a light page and a
+     * dark one. On the layer over every page, and never in a touch's way. */
+    tn->mark = lv_obj_create(lv_display_get_layer_sys(tn->display));
+    lv_obj_remove_style_all(tn->mark);
+    lv_obj_set_size(tn->mark, MARK_SIZE, MARK_SIZE);
+    lv_obj_set_style_radius(tn->mark, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(tn->mark, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(tn->mark, LV_OPA_40, 0);
+    lv_obj_set_style_border_color(tn->mark, lv_color_white(), 0);
+    lv_obj_set_style_border_width(tn->mark, 3, 0);
+    lv_obj_set_style_border_opa(tn->mark, LV_OPA_90, 0);
+    lv_obj_set_style_outline_color(tn->mark, lv_color_black(), 0);
+    lv_obj_set_style_outline_width(tn->mark, 2, 0);
+    lv_obj_set_style_outline_opa(tn->mark, LV_OPA_50, 0);
+    lv_obj_remove_flag(tn->mark, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(tn->mark, LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_FLOATING);
+    tn->mark_timer = lv_timer_create(mark_tick, 16, tn);
+}
+
 void tn_destroy(tn_t *tn)
 {
     if (!tn) return;
+    tn_touch_mark(tn, false);
     lv_timer_delete(tn->clock_timer);
     if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
     lv_timer_delete(tn->rest_timer);

@@ -4,6 +4,7 @@
 
 ### Added
 
+- `tn_touch_mark()`: a ring where the glass is touched, while the finger is down and for a moment after. For a host whose touches are played to it, a demonstration being filmed with no hand in the picture. Off unless asked for; `tn-render --mark` shows it.
 - A camera that plays (`"live"` on an image) can be written to a lit glass past LVGL. A host that can put rows of pixels on its glass itself gives `glass_rows` in `tn_host_t`; the renderer then draws what lies over the camera once, into a see-through layer it keeps as runs of one colour and strength, lays those onto each frame a band of rows at a time and hands the rows to the host. Only what changes over the camera is drawn again. On an ESP32-S3 with a 480 x 480 glass a page with a shade, a card and two keys over the camera went from about 4 frames a second to 10. A host may also hand frames over a band at a time as it decodes them (`tn_glass_frame`, `tn_glass_lay`), so a frame is never held whole, and may give its pictures' memory away with them (`tn_take_image`). A host without `glass_rows` draws a camera as it did.
 - `"slide": false` on a scene: a page change is a cut, with no slide and no rise. For scenes with tabs of their own and for small processors.
 
