@@ -1007,6 +1007,7 @@ static void time_text_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool 
     k->minute = minute;
     char buf[48];
     time_say(k->kind, &now, buf, sizeof buf);
+    if (k->has && strcmp(k->last, buf) == 0) return;
     k->label = b->obj;
     const bool flips = k->flip > 0 && tn->theme.motion;
     if (flips && !k->has && k->left > 0) {
@@ -1021,7 +1022,7 @@ static void time_text_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool 
         time_flip_go(k, k->left > 0 ? early : buf, (uint32_t)(k->flip * 6 / 10), (uint32_t)(250 + (k->kind % 5) * 90));
     } else if (flips && k->left > 0) {
         snprintf(k->last, sizeof k->last, "%s", buf);   /* still turning: it will land on this */
-    } else if (flips && k->has && strcmp(k->last, buf) != 0) {
+    } else if (flips && k->has) {
         time_flip_go(k, buf, (uint32_t)k->flip, 0);
     } else if (!k->next[0]) {
         lv_label_set_text(b->obj, buf);
