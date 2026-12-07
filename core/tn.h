@@ -46,6 +46,21 @@ typedef struct {
      * backlight sets it. NULL: the renderer darkens the picture itself, which
      * looks the same and saves no power. */
     void (*brightness)(int percent, void *ctx);
+    /* A lit glass the host can write to itself: `rows` rows of `w` pixels
+     * (RGB565), to go on the glass with their first pixel at x, y; from one
+     * row's first pixel to the next's is `stride` pixels. With it, a
+     * camera that plays is written to the glass as its frames come, past the
+     * drawing everything else has, which is several times quicker on a small
+     * processor. A host that gives this leaves out of what it flushes the
+     * part tn_glass_rect() names. NULL: a camera is drawn like everything
+     * else. */
+    void (*glass_rows)(int32_t x, int32_t y, int32_t w, int32_t rows, const uint16_t *pixels, int32_t stride, void *ctx);
+    /* For a host that hands a camera's frames over a band at a time
+     * (tn_glass_frame): the camera named `key` is about to be drawn like
+     * everything else, and its last frame is wanted whole. The host hands it
+     * over with tn_take_image() or tn_set_image() before it returns. NULL, or
+     * a host that cannot: the camera shows an older frame until its next. */
+    void (*glass_frame)(const char *key, void *ctx);
     void *ctx;
 } tn_host_t;
 
@@ -70,6 +85,26 @@ bool tn_set_values_json(tn_t *tn, const char *object_json);
  * luma a pixel on paper and RGB565 (low byte first) on a lit glass. Copied.
  * False if there is no room for it. */
 bool tn_set_image(tn_t *tn, const char *key, int32_t w, int32_t h, const uint8_t *pixels);
+/* The same, and the memory with it: `pixels` came from malloc() and is the
+ * renderer's from here on, whether or not this returns true. Nothing is
+ * copied, which is worth having for a camera's frames. */
+bool tn_take_image(tn_t *tn, const char *key, int32_t w, int32_t h, uint8_t *pixels);
+/* The part of the glass a playing camera is being written to through
+ * host.glass_rows: x, y, width, height. What LVGL flushes there is not to be
+ * shown. False when there is none. It changes only between one refresh and
+ * the next, never during one. */
+bool tn_glass_rect(const tn_t *tn, int32_t out[4]);
+/* A frame of the camera that has the glass, for a host that decodes it a
+ * band of rows at a time and would rather not hold it whole: a frame of `w` x
+ * `h` pixels for the picture named `key` is about to come. True when it can
+ * be taken so: the host then hands over every row from the top with
+ * tn_glass_lay(), `rows` rows of `w` pixels (RGB565) starting at row `y` of
+ * the frame. What lies over the camera is laid onto them where they are, and
+ * they go to the glass through host.glass_rows. False (the camera has not
+ * the glass, or the frame is not the size it has): the host hands the frame
+ * over whole, as any picture. */
+bool tn_glass_frame(tn_t *tn, const char *key, int32_t w, int32_t h);
+void tn_glass_lay(tn_t *tn, int32_t y, int32_t rows, uint16_t *pixels);
 /* 1 for a glass that takes luma, 2 for one that takes RGB565. */
 int tn_image_bytes_per_pixel(const tn_t *tn);
 

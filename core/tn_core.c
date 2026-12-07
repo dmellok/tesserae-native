@@ -372,22 +372,19 @@ const lv_image_dsc_t *tn_image(const tn_t *tn, const char *key)
     return NULL;
 }
 
-bool tn_set_image(tn_t *tn, const char *key, int32_t w, int32_t h, const uint8_t *pixels)
+bool tn_take_image(tn_t *tn, const char *key, int32_t w, int32_t h, uint8_t *px)
 {
-    if (!key || w <= 0 || h <= 0 || !pixels) return false;
+    if (!key || w <= 0 || h <= 0 || !px) { free(px); return false; }
     tn_image_t *slot = NULL;
     for (int i = 0; i < tn->image_count; i++)
         if (strcmp(tn->images[i].key, key) == 0) slot = &tn->images[i];
     if (!slot) {
-        if (tn->image_count == TN_IMAGE_SLOTS) return false;
+        if (tn->image_count == TN_IMAGE_SLOTS) { free(px); return false; }
         slot = &tn->images[tn->image_count++];
         memset(slot, 0, sizeof *slot);
         snprintf(slot->key, sizeof slot->key, "%s", key);
     }
     const int bytes = tn_image_bytes_per_pixel(tn);
-    uint8_t *px = malloc((size_t)w * h * bytes);
-    if (!px) return false;
-    memcpy(px, pixels, (size_t)w * h * bytes);
     uint8_t *old = slot->px;
     slot->px = px;
     memset(&slot->dsc, 0, sizeof slot->dsc);
@@ -401,6 +398,16 @@ bool tn_set_image(tn_t *tn, const char *key, int32_t w, int32_t h, const uint8_t
     tn_images_changed(tn, key);   /* every place that shows it takes the new one */
     free(old);
     return true;
+}
+
+bool tn_set_image(tn_t *tn, const char *key, int32_t w, int32_t h, const uint8_t *pixels)
+{
+    if (!key || w <= 0 || h <= 0 || !pixels) return false;
+    const size_t bytes = (size_t)w * h * tn_image_bytes_per_pixel(tn);
+    uint8_t *px = malloc(bytes);
+    if (!px) return false;
+    memcpy(px, pixels, bytes);
+    return tn_take_image(tn, key, w, h, px);
 }
 
 char *tn_values_json(const tn_t *tn) { return tn->data ? cJSON_PrintUnformatted(tn->data) : NULL; }

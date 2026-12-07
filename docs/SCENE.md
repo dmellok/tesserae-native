@@ -389,6 +389,13 @@ A picture is named by a key, like a value. The renderer asks its host for it at 
 is a word for which picture it is: when the host sets a new one, the picture is asked for again. So a server says a
 new album cover has arrived by changing that word.
 
+A camera that plays (`"live"` on an image) costs a small processor most of its time when it is drawn like everything
+else: each frame makes everything lying over it be drawn again. A host that can write rows of pixels to its glass
+itself gives `glass_rows` (`tn.h`). The camera's frames then go to the glass past LVGL, with what lies over them laid
+on from a layer the renderer keeps, and the host leaves out of what it flushes the part `tn_glass_rect()` names. This
+happens only while the camera is plainly in view (the page is still, nothing above the camera is see-through or
+turned, no corner is rounded off); otherwise it is drawn the usual way. A scene needs to say nothing for it.
+
 ## Values
 
 `bind`, `history` and `caption_bind` name keys. A key may also be a path into a value: `picked.title` is the `title` of

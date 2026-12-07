@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "tn_internal.h"
+#include "lvgl_private.h"   /* a playing camera draws what lies over it into a layer of its own */
 
 /* Muted text is the text colour, thinner, so it follows a card that inverts.
  * With black and white alone a thinner stroke would break up, so there muted
@@ -2450,7 +2451,479 @@ static lv_obj_t *build_weather(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 
 /* ---- pictures --------------------------------------------------------------- */
 
-typedef struct { tn_t *tn; lv_obj_t *holder, *image; char key[40]; int32_t asked_w, asked_h; lv_timer_t *again; uint32_t asked_at; bool waiting; } picture_t;
+/* A playing camera, written to the glass past LVGL.
+ *
+ * Each frame of a camera drawn the usual way makes LVGL draw its whole place
+ * again, and everything lying over it with it: a shade, a card of words and
+ * numbers, a round key, all blended anew several times a second. On a small
+ * processor that is most of what a frame costs (about 110 of 145 ms on an
+ * ESP32-S3 with a 480 x 480 glass), and the frame is copied through slow
+ * memory three times on the way.
+ *
+ * So where the host can write rows of pixels to its glass itself
+ * (host.glass_rows), a playing camera is not drawn by LVGL at all. What lies
+ * over it is drawn once, by LVGL, into a see-through layer, and kept as runs
+ * of one colour and one strength: a few kilobytes for a page of cards. Each
+ * frame that comes is read a band of rows at a time, the runs are laid on,
+ * and the band goes to the glass. When something over the camera changes,
+ * LVGL says where (it asks for that place to be drawn again), and only that
+ * place of the layer is drawn again and only its rows are written again.
+ *
+ * LVGL goes on drawing everything else as it did, and the host leaves out of
+ * what LVGL flushes the part the camera has (tn_glass_rect). When the camera
+ * is not plainly in view (a page is turning, something above it is see-through
+ * or turned, a corner is rounded off), all of this is let go and the camera is
+ * drawn the usual way until it is again. */
+#define GLASS_BAND 16    /* rows kept, and written, together */
+#define GLASS_DIRTY 6
+/* A band's runs lie in one block all the bands share, this many numbers
+ * each: on a device, many small blocks would come out of the little memory
+ * its radio lives on, and one large one does not. A band with more runs than
+ * that (16 rows of small print) has a block of its own, which is then a large
+ * one too. */
+#define GLASS_BAND_RUNS 8192
+
+typedef struct { uint16_t *runs; bool own; uint16_t row[GLASS_BAND + 1]; } glass_band_t;
+
+typedef struct picture_s {
+    tn_t *tn; lv_obj_t *holder, *image; char key[40]; int32_t asked_w, asked_h; lv_timer_t *again; uint32_t asked_at; bool waiting;
+    bool plays;                 /* a camera as it is: frames one after another */
+    uint32_t every_ms;          /* ...no closer together than this */
+    bool direct;                /* its frames go to the glass past LVGL */
+    lv_area_t rect;             /* the part of the glass it has */
+    int32_t fx, fy, fw, fh;     /* the frame's corner on the glass, and its size */
+    glass_band_t *bands;        /* what lies over it, a band of rows at a time */
+    int band_n;
+    uint16_t *runs;             /* the block their runs lie in */
+    uint16_t *rows;             /* a band of the picture kept being finished: made when first wanted */
+    uint16_t *scratch;          /* a band's runs being made */
+    uint8_t *line_a;            /* a row being made: each pixel's strength... */
+    uint16_t *line_c;           /* ...and colour */
+    lv_area_t dirty[GLASS_DIRTY];   /* where what lies over it has changed */
+    int dirty_n;
+    uint32_t dirty_at;          /* ...since when */
+    bool banded;                /* its last frame came a band at a time: the picture kept is an older one */
+    lv_timer_t *tick;
+    uint32_t busy_at;           /* much of it changing, often: since when, and how often */
+    int busy;
+} picture_t;
+
+static picture_t *s_glass_of;        /* one camera at a time has the glass: the one that began first */
+static bool s_glass_quiet;           /* what is asked to be drawn again here is not a change to follow */
+static uint32_t s_glass_big_at;      /* when much of the glass last changed */
+static bool s_glass_big;
+static lv_display_t *s_glass_display;
+static bool s_glass_ending;
+
+static void glass_end(picture_t *p, bool gone);
+static void picture_ask(picture_t *p, bool again);
+
+/* Whether a playing camera's next frame may be asked for now, the last one
+ * having just come. Frames are asked for no closer together than the scene
+ * says, give or take a quarter: a camera giving exactly that many comes a
+ * few milliseconds early as often as late, and one held to the letter then
+ * waited for its timer and lost every other frame. */
+static bool picture_due(const picture_t *p)
+{
+    return lv_tick_elaps(p->asked_at) + p->every_ms / 4 >= p->every_ms;
+}
+
+static void glass_hide(picture_t *p, bool hide)
+{
+    const bool quiet = s_glass_quiet;
+    s_glass_quiet = true;
+    if (hide) lv_obj_set_style_opa_layered(p->image, LV_OPA_TRANSP, LV_PART_MAIN);
+    else lv_obj_remove_local_style_prop(p->image, LV_STYLE_OPA_LAYERED, LV_PART_MAIN);
+    s_glass_quiet = quiet;
+}
+
+/* Whether the camera is plainly in view, and where: its frame on the glass,
+ * nothing above it see-through, turned or rounding it off. */
+static bool glass_view(const picture_t *p, lv_area_t *rect, int32_t *fx, int32_t *fy)
+{
+    const tn_t *tn = p->tn;
+    if (!tn->host.glass_rows || !p->plays || tn->theme.ink) return false;
+    const lv_image_dsc_t *dsc = tn_image(tn, p->key);
+    if (!dsc || dsc->header.cf != LV_COLOR_FORMAT_RGB565) return false;
+    lv_display_t *display = lv_obj_get_display(p->holder);
+    if (lv_obj_get_screen(p->holder) != lv_display_get_screen_active(display) || lv_display_get_screen_prev(display)) return false;
+    if (!lv_obj_is_visible(p->holder)) return false;
+    lv_area_t at;
+    lv_obj_get_coords(p->image, &at);
+    if (p->direct ? (p->fw != (int32_t)dsc->header.w || p->fh != (int32_t)dsc->header.h)
+                  : (lv_area_get_width(&at) != (int32_t)dsc->header.w || lv_area_get_height(&at) != (int32_t)dsc->header.h)) return false;
+    lv_area_t r = {0, 0, lv_display_get_horizontal_resolution(display) - 1, lv_display_get_vertical_resolution(display) - 1};
+    if (!lv_area_intersect(&r, &r, &at)) return false;
+    for (lv_obj_t *o = p->image; o; o = lv_obj_get_parent(o)) {
+        if (lv_obj_get_style_opa(o, LV_PART_MAIN) < LV_OPA_MAX) return false;
+        if (lv_obj_get_style_transform_scale_x(o, LV_PART_MAIN) != LV_SCALE_NONE || lv_obj_get_style_transform_scale_y(o, LV_PART_MAIN) != LV_SCALE_NONE) return false;
+        if (lv_obj_get_style_transform_rotation(o, LV_PART_MAIN) != 0) return false;
+        if (lv_obj_get_style_blend_mode(o, LV_PART_MAIN) != LV_BLEND_MODE_NORMAL) return false;
+        if (o == p->image) continue;
+        if (lv_obj_get_style_opa_layered(o, LV_PART_MAIN) < LV_OPA_MAX) return false;
+        if (lv_obj_get_style_radius(o, LV_PART_MAIN) != 0 && lv_obj_get_style_clip_corner(o, LV_PART_MAIN)) return false;
+        lv_area_t in;
+        lv_obj_get_coords(o, &in);
+        if (!lv_area_intersect(&r, &r, &in)) return false;
+    }
+    if (lv_area_get_width(&r) < 64 || lv_area_get_height(&r) < 64) return false;   /* too small to be worth it */
+    *rect = r;
+    *fx = at.x1;
+    *fy = at.y1;
+    return true;
+}
+
+static void glass_mark(picture_t *p, const lv_area_t *area)
+{
+    lv_area_t a;
+    if (!lv_area_intersect(&a, area, &p->rect)) return;
+    if (!p->dirty_n) p->dirty_at = lv_tick_get();
+    for (int i = 0; i < p->dirty_n; i++) {
+        lv_area_t *d = &p->dirty[i];
+        if (a.x1 > d->x2 + 1 || a.x2 < d->x1 - 1 || a.y1 > d->y2 + 1 || a.y2 < d->y1 - 1) continue;
+        lv_area_join(d, d, &a);
+        return;
+    }
+    if (p->dirty_n == GLASS_DIRTY) {   /* too many places: the first takes this one in */
+        lv_area_join(&p->dirty[0], &p->dirty[0], &a);
+        return;
+    }
+    p->dirty[p->dirty_n++] = a;
+}
+
+/* Something has asked to be drawn again. */
+static void glass_changed(lv_event_t *e)
+{
+    const lv_area_t *area = lv_event_get_param(e);
+    lv_display_t *display = lv_event_get_target(e);
+    if (s_glass_quiet || !area || display->rendering_in_progress) return;   /* a refresh asks too, of a host that rounds its bands */
+    if ((int64_t)lv_area_get_width(area) * lv_area_get_height(area) * 4 >=
+        (int64_t)lv_display_get_horizontal_resolution(display) * lv_display_get_vertical_resolution(display)) {
+        s_glass_big_at = lv_tick_get();
+        s_glass_big = true;
+    }
+    if (s_glass_of) glass_mark(s_glass_of, area);
+}
+
+/* Before anything is drawn: is the camera still plainly where it was? */
+static void glass_check(lv_event_t *e)
+{
+    (void)e;
+    picture_t *p = s_glass_of;
+    if (!p) return;
+    lv_area_t rect;
+    int32_t fx, fy;
+    if (!glass_view(p, &rect, &fx, &fy) || fx != p->fx || fy != p->fy || memcmp(&rect, &p->rect, sizeof rect) != 0) glass_end(p, false);
+}
+
+/* A band's runs made again from the layer just drawn: its rows that lie in
+ * `strip` have their pixels from `strip`'s left to its right taken from
+ * `buf` (ARGB8888: blue, green, red, strength), the rest stay as they were.
+ * A run is three numbers: how many pixels, their strength (0 to 64) and
+ * their colour. */
+static bool glass_keep(picture_t *p, int b, const lv_area_t *strip, const lv_draw_buf_t *buf)
+{
+    glass_band_t *band = &p->bands[b];
+    const int32_t w = lv_area_get_width(&p->rect), top = p->rect.y1 + b * GLASS_BAND;
+    const int32_t rows = LV_MIN(GLASS_BAND, p->rect.y2 - top + 1);
+    uint16_t *out = p->scratch, row[GLASS_BAND + 1];
+    uint32_t n = 0;
+    for (int32_t r = 0; r < rows; r++) {
+        const int32_t y = top + r;
+        const uint16_t *old = band->runs ? band->runs + band->row[r] : NULL;
+        const uint32_t old_n = band->runs ? (uint32_t)(band->row[r + 1] - band->row[r]) : 0;
+        row[r] = (uint16_t)n;
+        if (y < strip->y1 || y > strip->y2) {
+            if (old) { memcpy(out + n, old, old_n * sizeof *out); n += old_n; }
+            else { out[n++] = (uint16_t)w; out[n++] = 0; out[n++] = 0; }
+            continue;
+        }
+        int32_t x = 0;
+        for (uint32_t i = 0; old && i + 2 < old_n; i += 3)
+            for (uint16_t len = old[i]; len && x < w; len--, x++) { p->line_a[x] = (uint8_t)old[i + 1]; p->line_c[x] = old[i + 2]; }
+        for (; x < w; x++) { p->line_a[x] = 0; p->line_c[x] = 0; }
+        const uint8_t *src = buf->data + (size_t)(y - strip->y1) * buf->header.stride;
+        for (x = strip->x1 - p->rect.x1; x <= strip->x2 - p->rect.x1; x++, src += 4) {
+            const uint8_t a = (uint8_t)((src[3] * 64u + 127u) / 255u);
+            p->line_a[x] = a;
+            p->line_c[x] = a ? (uint16_t)(((src[2] & 0xF8) << 8) | ((src[1] & 0xFC) << 3) | (src[0] >> 3)) : 0;
+        }
+        for (x = 0; x < w;) {
+            int32_t len = 1;
+            while (x + len < w && p->line_a[x + len] == p->line_a[x] && p->line_c[x + len] == p->line_c[x]) len++;
+            out[n++] = (uint16_t)len; out[n++] = p->line_a[x]; out[n++] = p->line_c[x];
+            x += len;
+        }
+    }
+    row[rows] = (uint16_t)n;
+    uint16_t *runs = p->runs + (size_t)b * GLASS_BAND_RUNS;
+    if (n > GLASS_BAND_RUNS && !(runs = malloc(n * sizeof *runs))) return false;
+    memcpy(runs, out, n * sizeof *runs);
+    if (band->own) free(band->runs);
+    band->runs = runs;
+    band->own = n > GLASS_BAND_RUNS;
+    memcpy(band->row, row, sizeof row);
+    return true;
+}
+
+/* What lies over the camera in `area`, drawn again and kept. It is drawn as
+ * a refresh would draw it, into a layer that starts clear: everything that
+ * comes after the camera's picture, which is its younger brothers and sisters
+ * and those of each thing it is in, then the layers that lie over every page.
+ * False when it could not be, and the glass has been let go. */
+static bool glass_over(picture_t *p, const lv_area_t *area)
+{
+    lv_display_t *display = lv_obj_get_display(p->holder);
+    const int32_t w = lv_area_get_width(area);
+    lv_draw_buf_t *buf = lv_draw_buf_create((uint32_t)w, GLASS_BAND, LV_COLOR_FORMAT_ARGB8888, 0);
+    if (!buf) { glass_end(p, false); return false; }
+    for (int b = (area->y1 - p->rect.y1) / GLASS_BAND; b < p->band_n && p->rect.y1 + b * GLASS_BAND <= area->y2; b++) {
+        const int32_t top = p->rect.y1 + b * GLASS_BAND;
+        const lv_area_t strip = {area->x1, LV_MAX(top, area->y1), area->x2, LV_MIN(LV_MIN(top + GLASS_BAND - 1, area->y2), p->rect.y2)};
+        lv_draw_buf_clear(buf, NULL);
+        lv_layer_t layer;
+        lv_layer_init(&layer);
+        layer.draw_buf = buf;
+        layer.buf_area = (lv_area_t){strip.x1, strip.y1, strip.x1 + w - 1, strip.y1 + GLASS_BAND - 1};
+        layer.color_format = LV_COLOR_FORMAT_ARGB8888;
+        layer._clip_area = strip;
+        layer.phy_clip_area = strip;
+        lv_display_t *was = lv_refr_get_disp_refreshing();
+        lv_layer_t *head = display->layer_head;
+        display->layer_head = &layer;
+        lv_refr_set_disp_refreshing(display);
+        lv_obj_t *border = p->image, *parent = lv_obj_get_parent(border);
+        while (parent) {
+            bool go = false;
+            const uint32_t count = lv_obj_get_child_count(parent);
+            for (uint32_t i = 0; i < count; i++) {
+                lv_obj_t *child = lv_obj_get_child(parent, (int32_t)i);
+                if (go) lv_obj_refr(&layer, child);
+                else if (child == border) go = true;
+            }
+            lv_obj_send_event(parent, LV_EVENT_DRAW_POST_BEGIN, &layer);
+            lv_obj_send_event(parent, LV_EVENT_DRAW_POST, &layer);
+            lv_obj_send_event(parent, LV_EVENT_DRAW_POST_END, &layer);
+            border = parent;
+            parent = lv_obj_get_parent(parent);
+        }
+        lv_obj_refr(&layer, lv_display_get_layer_top(display));
+        lv_obj_refr(&layer, lv_display_get_layer_sys(display));
+        while (layer.draw_task_head) {
+            lv_draw_dispatch_wait_for_request();
+            lv_draw_dispatch();
+        }
+        display->layer_head = head;
+        lv_refr_set_disp_refreshing(was);
+        if (!glass_keep(p, b, &strip, buf)) { lv_draw_buf_destroy(buf); glass_end(p, false); return false; }
+    }
+    lv_draw_buf_destroy(buf);
+    return true;
+}
+
+/* One row's runs laid on its pixels, from column `x1` to column `x2` of the
+ * camera's part of the glass; `px` is the pixel at column 0. A run that is
+ * see-through is passed, one that is solid is written, the rest are mixed:
+ * strength in 64ths, red and blue together and green by itself, two
+ * multiplications a pixel. */
+static void glass_runs(uint16_t *px, const uint16_t *run, const uint16_t *end, int32_t x1, int32_t x2)
+{
+    int32_t x = 0;
+    for (; run < end && x <= x2; run += 3) {
+        uint32_t len = run[0];
+        const uint32_t a = run[1], c = run[2];
+        x += (int32_t)len;
+        if (a == 0 || x <= x1) { px += len; continue; }   /* see-through, or left of what is wanted */
+        if (a >= 64) { for (; len; len--) *px++ = (uint16_t)c; continue; }
+        const uint32_t na = 64 - a;
+        const uint32_t mine = ((((c & 0xF81F) * a + 0x10020) >> 6) & 0xF81F) | ((((c & 0x07E0) * a + 0x400) >> 6) & 0x07E0);
+        for (; len; len--, px++) {
+            const uint32_t d = *px;
+            *px = (uint16_t)(((((d & 0xF81F) * na) >> 6) & 0xF81F) | ((((d & 0x07E0) * na) >> 6) & 0x07E0)) + (uint16_t)mine;
+        }
+    }
+}
+
+/* The bands of the picture kept that hold rows `from` to `to`, finished and
+ * written to the glass, from column `left` to column `right` of it. */
+static void glass_put(picture_t *p, int32_t from, int32_t to, int32_t left, int32_t right)
+{
+    const lv_image_dsc_t *dsc = tn_image(p->tn, p->key);
+    if (!dsc || (int32_t)dsc->header.w != p->fw || (int32_t)dsc->header.h != p->fh) return;
+    const int32_t w = lv_area_get_width(&p->rect), x1 = left - p->rect.x1, x2 = right - p->rect.x1;
+    if (!p->rows && !(p->rows = malloc((size_t)w * GLASS_BAND * sizeof *p->rows))) return;
+    for (int b = (from - p->rect.y1) / GLASS_BAND; b < p->band_n && p->rect.y1 + b * GLASS_BAND <= to; b++) {
+        const glass_band_t *band = &p->bands[b];
+        const int32_t top = p->rect.y1 + b * GLASS_BAND;
+        const int32_t rows = LV_MIN(GLASS_BAND, p->rect.y2 - top + 1);
+        for (int32_t r = 0; r < rows; r++) {
+            uint16_t *px = p->rows + (size_t)r * w;
+            memcpy(px + x1, dsc->data + ((size_t)(top + r - p->fy) * p->fw + (size_t)(left - p->fx)) * 2, (size_t)(x2 - x1 + 1) * 2);
+            if (band->runs) glass_runs(px, band->runs + band->row[r], band->runs + band->row[r + 1], x1, x2);
+        }
+        p->tn->host.glass_rows(left, top, x2 - x1 + 1, rows, p->rows + x1, w, p->tn->host.ctx);
+    }
+}
+
+/* What has changed over the camera, drawn again and kept. False when the
+ * glass has been let go. */
+static bool glass_redraw(picture_t *p, lv_area_t *dirty, int *count)
+{
+    const int n = p->dirty_n;
+    memcpy(dirty, p->dirty, sizeof p->dirty);
+    p->dirty_n = 0;
+    *count = n;
+    int64_t changed = 0;
+    for (int i = 0; i < n; i++) changed += (int64_t)lv_area_get_width(&dirty[i]) * lv_area_get_height(&dirty[i]);
+    /* Much of it changing, time after time (something fading, or sliding
+     * over it): drawing that into a layer costs more than drawing it the
+     * usual way does, so the usual way has it until it is still again. */
+    if (changed * 5 >= (int64_t)lv_area_get_width(&p->rect) * lv_area_get_height(&p->rect) * 2) {
+        if (lv_tick_elaps(p->busy_at) > 600) { p->busy = 0; p->busy_at = lv_tick_get(); }
+        if (++p->busy > 3) { s_glass_big_at = lv_tick_get(); s_glass_big = true; glass_end(p, false); return false; }
+    }
+    for (int i = 0; i < n; i++)
+        if (!glass_over(p, &dirty[i])) return false;
+    return true;
+}
+
+/* What has changed over the camera is drawn again, and its rows written
+ * from the picture kept. With `all`, a new picture has come and every row is
+ * written. */
+static void glass_refresh(picture_t *p, bool all)
+{
+    lv_area_t dirty[GLASS_DIRTY];
+    int n;
+    if (!glass_redraw(p, dirty, &n)) return;
+    if (all) { glass_put(p, p->rect.y1, p->rect.y2, p->rect.x1, p->rect.x2); return; }
+    for (int i = 0; i < n; i++) glass_put(p, dirty[i].y1, dirty[i].y2, dirty[i].x1, dirty[i].x2);
+}
+
+/* A camera whose frames come a band at a time leaves no picture to write a
+ * change from: what changed over it goes onto the glass with its next frame,
+ * which is soon. When none has come for this long the camera has stopped, and
+ * it is drawn the usual way, where everything moves as it should. */
+#define GLASS_STOPPED_MS 400
+static void glass_tick(lv_timer_t *timer)
+{
+    picture_t *p = lv_timer_get_user_data(timer);
+    if (!p->direct || !p->dirty_n) return;
+    if (!p->banded) glass_refresh(p, false);
+    else if (lv_tick_elaps(p->dirty_at) > GLASS_STOPPED_MS) glass_end(p, false);
+}
+
+/* The camera has a frame and is drawn the usual way: take the glass for it,
+ * if it is plainly in view and the page is still. */
+static void glass_begin(picture_t *p)
+{
+    if (s_glass_of || p->direct || s_glass_ending) return;
+    if (s_glass_big && lv_tick_elaps(s_glass_big_at) < 500) return;
+    lv_area_t rect;
+    int32_t fx, fy;
+    if (!glass_view(p, &rect, &fx, &fy)) return;
+    const lv_image_dsc_t *dsc = tn_image(p->tn, p->key);
+    const int32_t w = lv_area_get_width(&rect), h = lv_area_get_height(&rect);
+    p->band_n = (int)((h + GLASS_BAND - 1) / GLASS_BAND);
+    p->bands = calloc((size_t)p->band_n, sizeof *p->bands);
+    p->runs = malloc((size_t)p->band_n * GLASS_BAND_RUNS * sizeof *p->runs);
+    p->rows = NULL;
+    p->scratch = malloc((size_t)w * GLASS_BAND * 3 * sizeof *p->scratch);
+    p->line_a = malloc((size_t)w);
+    p->line_c = malloc((size_t)w * sizeof *p->line_c);
+    p->rect = rect;
+    p->fx = fx; p->fy = fy;
+    p->fw = (int32_t)dsc->header.w; p->fh = (int32_t)dsc->header.h;
+    p->direct = true;
+    s_glass_of = p;
+    p->banded = false;
+    if (!p->bands || !p->runs || !p->scratch || !p->line_a || !p->line_c) { glass_end(p, false); return; }
+    glass_hide(p, true);
+    p->dirty[0] = rect;   /* all of what lies over it is still to be drawn */
+    p->dirty_n = 1;
+    p->busy = 0;
+    p->tick = lv_timer_create(glass_tick, 15, p);
+}
+
+/* The camera is gone, or not plainly in view: it is drawn the usual way again. */
+static void glass_end(picture_t *p, bool gone)
+{
+    if (!p->direct) return;
+    p->direct = false;
+    const bool stale = p->banded;
+    p->banded = false;
+    if (s_glass_of == p) s_glass_of = NULL;
+    if (p->tick) lv_timer_delete(p->tick);
+    p->tick = NULL;
+    for (int i = 0; p->bands && i < p->band_n; i++)
+        if (p->bands[i].own) free(p->bands[i].runs);
+    free(p->bands); free(p->runs); free(p->rows); free(p->scratch); free(p->line_a); free(p->line_c);
+    p->bands = NULL; p->runs = NULL; p->rows = NULL; p->scratch = NULL; p->line_a = NULL; p->line_c = NULL;
+    p->band_n = 0;
+    p->dirty_n = 0;
+    if (gone) return;
+    glass_hide(p, false);
+    /* The picture kept is from before the camera took the glass: the host is
+     * asked for its last frame as a picture, and hands it over here and now. */
+    if (stale && p->tn->host.glass_frame) {
+        s_glass_ending = true;
+        p->tn->host.glass_frame(p->key, p->tn->host.ctx);
+        s_glass_ending = false;
+    }
+    const lv_image_dsc_t *dsc = tn_image(p->tn, p->key);
+    const bool quiet = s_glass_quiet;
+    s_glass_quiet = true;
+    if (dsc) { lv_image_set_src(p->image, dsc); lv_obj_center(p->image); }
+    lv_obj_invalidate(p->image);
+    s_glass_quiet = quiet;
+}
+
+/* A frame for the camera that has the glass, to come a band at a time. What
+ * has changed over it since the last is drawn into its layer first. */
+bool tn_glass_frame(tn_t *tn, const char *key, int32_t w, int32_t h)
+{
+    picture_t *p = s_glass_of;
+    if (!p || p->tn != tn || !key || strcmp(p->key, key) != 0 || w != p->fw || h != p->fh) return false;
+    lv_area_t dirty[GLASS_DIRTY];
+    int n;
+    if (!glass_redraw(p, dirty, &n)) return false;
+    p->waiting = false;
+    p->banded = true;
+    /* Frames that come a band at a time are finished where the host has
+     * them: the band kept here for finishing a whole picture is not wanted. */
+    free(p->rows);
+    p->rows = NULL;
+    /* The next is asked for now, to be on its way while this one is decoded. */
+    if (lv_obj_is_visible(p->holder) && picture_due(p)) picture_ask(p, true);
+    return true;
+}
+
+void tn_glass_lay(tn_t *tn, int32_t y, int32_t rows, uint16_t *pixels)
+{
+    picture_t *p = s_glass_of;
+    if (!p || p->tn != tn || !p->banded || !pixels) return;
+    const int32_t w = lv_area_get_width(&p->rect), left = p->rect.x1 - p->fx;
+    int32_t first = -1, count = 0;
+    for (int32_t r = 0; r < rows; r++) {
+        const int32_t at = p->fy + y + r;   /* this row, on the glass */
+        if (at < p->rect.y1 || at > p->rect.y2) continue;
+        const glass_band_t *band = &p->bands[(at - p->rect.y1) / GLASS_BAND];
+        const int32_t in = (at - p->rect.y1) % GLASS_BAND;
+        if (band->runs) glass_runs(pixels + (size_t)r * p->fw + left, band->runs + band->row[in], band->runs + band->row[in + 1], 0, w - 1);
+        if (first < 0) first = r;
+        count++;
+    }
+    if (count) p->tn->host.glass_rows(p->rect.x1, p->fy + y + first, w, count, pixels + (size_t)first * p->fw + left, p->fw, p->tn->host.ctx);
+}
+
+/* The part of the glass a playing camera has. */
+bool tn_glass_rect(const tn_t *tn, int32_t out[4])
+{
+    const picture_t *p = s_glass_of;
+    if (!p || p->tn != tn) return false;
+    out[0] = p->rect.x1; out[1] = p->rect.y1;
+    out[2] = lv_area_get_width(&p->rect); out[3] = lv_area_get_height(&p->rect);
+    return true;
+}
 
 static void picture_ask(picture_t *p, bool again)
 {
@@ -2469,9 +2942,24 @@ static void picture_show(picture_t *p)
     const lv_image_dsc_t *dsc = tn_image(p->tn, p->key);
     if (!dsc) return;
     p->waiting = false;
-    lv_image_set_src(p->image, dsc);
-    lv_obj_center(p->image);
-    lv_obj_invalidate(p->image);
+    if (p->direct && ((int32_t)dsc->header.w != p->fw || (int32_t)dsc->header.h != p->fh)) glass_end(p, false);
+    if (p->direct) {
+        p->banded = false;
+        glass_refresh(p, true);   /* straight to the glass, with what lies over it */
+    } else {
+        /* The camera's own redraw is not a change to what lies over it. */
+        const bool quiet = s_glass_quiet;
+        s_glass_quiet = true;
+        lv_image_set_src(p->image, dsc);
+        lv_obj_center(p->image);
+        lv_obj_invalidate(p->image);
+        s_glass_quiet = quiet;
+        if (p->plays) glass_begin(p);
+    }
+    /* A camera's next frame is asked for now, not when this one has been
+     * drawn: the asking and the drawing are two tasks' work on a device, and
+     * one waiting for the other halves what it shows. */
+    if (p->plays && lv_obj_is_visible(p->holder) && picture_due(p)) picture_ask(p, true);
 }
 
 /* The value bound to a picture's key is a word for which picture it is: when
@@ -2491,6 +2979,7 @@ static void picture_gone(lv_event_t *e)
     picture_t *p = lv_event_get_user_data(e);
     if (p->again) lv_timer_delete(p->again);
     p->again = NULL;
+    glass_end(p, true);
 }
 
 /* A live picture asks for the next one when the last has come, and no faster
@@ -2527,7 +3016,14 @@ static void picture_every(tn_t *tn, lv_obj_t *holder, const cJSON *node)
         if (b->obj != holder || b->apply != picture_apply) continue;
         picture_t *p = b->state;
         if (p->again) continue;
-        if (runs) p->again = lv_timer_create(picture_live, (uint32_t)(1000 / fps), p);
+        p->plays = runs;
+        if (runs && tn->host.glass_rows && s_glass_display != tn->display) {
+            lv_display_add_event_cb(tn->display, glass_changed, LV_EVENT_INVALIDATE_AREA, NULL);
+            lv_display_add_event_cb(tn->display, glass_check, LV_EVENT_REFR_START, NULL);
+            s_glass_display = tn->display;
+        }
+        p->every_ms = (uint32_t)(1000 / fps);
+        if (runs) p->again = lv_timer_create(picture_live, p->every_ms, p);
         else p->again = lv_timer_create(picture_again, (uint32_t)((seconds < least ? least : seconds) * 1000), p);
     }
 }
