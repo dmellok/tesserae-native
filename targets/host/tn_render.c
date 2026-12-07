@@ -3,7 +3,7 @@
  *   tn-render scene.json out.png [--glass lcd|ink16|ink4|ink2|ink6] [--size 800x480]
  *             [--at ms] [--time HH:MM] [--set key=json@ms]... [--tap x,y@ms]...
  *             [--hold x,y@ms]... [--swipe x,y,x2,y2@ms]... [--key name@ms]... [--reload ms]
- *             [--frames n --every ms] [--image key=picture.ppm]...
+ *             [--frames n --every ms] [--image key=picture.ppm]... [--mark]
  *
  * --at is how long the scene runs before the picture is taken (animations
  * included). With --frames, out.png becomes out-000.png, out-001.png, ...
@@ -194,6 +194,7 @@ int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: tn-render scene.json out.png [options]\n"); return 2; }
     uint32_t at = 2000, every = 0, reload_every = 0;
+    bool mark = false;
     int frames = 0, event_count = 0;
     static event_t events[64];
     for (int i = 3; i < argc; i++) {
@@ -210,6 +211,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--frames")) { frames = atoi(v); i++; }
         else if (!strcmp(a, "--every")) { every = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--image")) { give(v); i++; }
+        else if (!strcmp(a, "--mark")) mark = true;   /* show where the glass is touched */
         else if (!strcmp(a, "--reload")) { reload_every = (uint32_t)atoi(v); i++; }   /* load the scene again every so many ms: for finding what a page leaves behind */
         else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe") || !strcmp(a, "--key")) && event_count < 64) {
             event_t *e = &events[event_count++];
@@ -247,6 +249,7 @@ int main(int argc, char **argv)
     tn_host_t host = {.action = action, .local_time = fixed_hour >= 0 ? local_time : NULL, .image_wanted = image_wanted};
     tn_t *tn = tn_create(display, glass, &host);
     the_tn = tn;
+    tn_touch_mark(tn, mark);
     char err[128];
     if (!tn_load(tn, json, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }
 
