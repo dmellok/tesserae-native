@@ -792,9 +792,9 @@ static void rest_set(tn_t *tn, int level)
         lv_obj_add_event_cb(tn->veil, veil_touched, LV_EVENT_PRESSED, tn);
     }
     lv_obj_move_foreground(tn->veil);
-    /* While it rests the veil takes the touch that wakes it. */
-    if (level < 100) lv_obj_add_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
-    else lv_obj_remove_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
+    /* While it rests the veil takes the touch that wakes it: rest_tick says
+     * when that is. A glass that is only dim, as an awake one is at night,
+     * still answers a touch. */
     if (tn->host.brightness) { tn->host.brightness(level, tn->host.ctx); return; }
     lv_anim_t a;
     lv_anim_init(&a);
@@ -866,6 +866,7 @@ static void rest_tick(lv_timer_t *timer)
     tn_t *tn = lv_timer_get_user_data(timer);
     const cJSON *rest = tn->scene ? cJSON_GetObjectItemCaseSensitive(tn->scene, "rest") : NULL;
     int level = 100, show = -1;
+    bool asleep = false;   /* resting, off or switched off: the next touch only wakes it */
     if (cJSON_IsObject(rest) && !tn->theme.ink) {
         if (rest_on(tn_value(tn, tn_str(rest, "wake", NULL)))) lv_display_trigger_activity(tn->display);
         const double idle = lv_display_get_inactive_time(tn->display) / 1000.0;
@@ -879,14 +880,15 @@ static void rest_tick(lv_timer_t *timer)
         const bool resting = after > 0 && idle >= after;
         if (dark) level = (int)tn_num(night, "awake", 100);
         if (resting) {
+            asleep = true;
             const int dim = (int)(dark ? tn_num(night, "level", 5) : tn_num(rest, "level", cJSON_GetObjectItemCaseSensitive(rest, "page") || cJSON_GetObjectItemCaseSensitive(rest, "pages") ? 100 : 30));
             if (dim < level) level = dim;
             show = dark && (cJSON_GetObjectItemCaseSensitive(night, "page") || cJSON_GetObjectItemCaseSensitive(night, "pages")) ? rest_page(tn, night) : rest_page(tn, rest);
         }
-        if (off > 0 && idle >= off) level = 0;
+        if (off > 0 && idle >= off) { level = 0; asleep = true; }
         /* The house's switch for the glass: off is dark, but for a few seconds after a touch. */
         const cJSON *sw = tn_value(tn, tn_str(rest, "switch", NULL));
-        if (sw && !rest_on(sw) && idle >= 8) level = 0;
+        if (sw && !rest_on(sw) && idle >= 8) { level = 0; asleep = true; }
         /* Nothing burns in: the page sits a pixel or two elsewhere each minute. */
         if (tn_flag(rest, "shift", false)) {
             static const int8_t AT[4][2] = {{0, 0}, {2, 0}, {2, 2}, {0, 2}};
@@ -905,10 +907,12 @@ static void rest_tick(lv_timer_t *timer)
         if (tn->save_back != tn->page) tn_show_page(tn, tn->save_back, true);
     }
     rest_set(tn, level);
-    /* While it rests the veil takes the touch that wakes it, dimmed or not. */
-    if (tn->saving && !tn->veil) { tn->rest_level = 101; rest_set(tn, level); }
+    /* While it rests the veil takes the touch that wakes it, dimmed or not.
+     * Awake, it takes none, however dim the night keeps the glass: "awake" in
+     * a night is a level of light, and a glass at that level is in use. */
+    if ((asleep || tn->saving) && !tn->veil) { tn->rest_level = 101; rest_set(tn, level); }
     if (tn->veil) {
-        if (level < 100 || tn->saving) lv_obj_add_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
+        if (asleep || tn->saving) lv_obj_add_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
         else lv_obj_remove_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
     }
     tn_lock_tick(tn);
