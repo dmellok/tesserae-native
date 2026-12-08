@@ -10,6 +10,9 @@ file(GLOB_RECURSE LVGL_SRC "${TN_ROOT}/third_party/lvgl/src/*.c")
 # back ends repeat file names (vg_lite_matrix.c is there twice).
 list(FILTER LVGL_SRC EXCLUDE REGEX "/src/drivers/")
 list(FILTER LVGL_SRC EXCLUDE REGEX "/src/others/")
+# ...but for the snapshot: a slide moves a picture of the page (core/tn_core.c).
+file(GLOB LVGL_SNAPSHOT_SRC "${TN_ROOT}/third_party/lvgl/src/others/snapshot/*.c")
+list(APPEND LVGL_SRC ${LVGL_SNAPSHOT_SRC})
 list(FILTER LVGL_SRC EXCLUDE REGEX "/src/draw/(nxp|renesas|sdl|vg_lite|nema_gfx|opengles|eve|dma2d|espressif)/")
 list(FILTER LVGL_SRC EXCLUDE REGEX "/src/libs/(barcode|bmp|ffmpeg|freetype|fsdrv|gif|gltf|gstreamer|libjpeg_turbo|libpng|libwebp|lodepng|lz4|nanovg|qrcode|rle|rlottie|svg|thorvg|tjpgd|vg_lite_driver|expat|frogfs|FT800-FT813)/")
 file(GLOB TN_SRC "${TN_ROOT}/core/*.c" "${TN_ROOT}/core/fonts/*.c")
