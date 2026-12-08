@@ -75,7 +75,7 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 | `key` | `icon`, `size`, `action`, and `bind` with `icon_on` | A round key that sends `action`. With `bind`, it shows `icon_on` while the value is on or `"playing"`. |
 | `bar` | `bind`, `min`, `max`, `size`, and `action` with `step` | A bar filled to a value. With `action` it takes a finger and sends the new number. Given more height than width (in a free box) it stands up and fills from the foot, and the finger is read up and down. With `of` it goes on by itself: `bind` is how far something was, in seconds, when it was read, `of` a key holding the whole, `since` a key holding when it was read (unix seconds or an ISO 8601 time) and `running` a key that is on (or `"playing"`) while it goes on. Between the house's words a lit glass counts a second at a time; paper shows where it stood. A record's progress is `{"type": "bar", "bind": "pos", "of": "length", "since": "pos_at", "running": "playing"}`. |
 | `space` | `grow` | Empty room that takes what is left. |
-| `graph` | `history`, `history2`, `kind` (`line`, `bars`), `range`, `unit`, `precision`, `base` | History as a line or bars. `history2` is a second series drawn behind the first; `range` writes the highest and lowest beside it; `base` draws a line under it. The `chart` card takes `kind`, `history2` and `range` too. |
+| `graph` | `history`, `history2`, `kind` (`line`, `area`, `step`, `bars`), `range`, `unit`, `precision`, `base`, and `series`, `stacked`, `axes`, `grid`, `legend`, `scrub` | History as a line or bars. `history2` is a second series drawn behind the first; `range` writes the highest and lowest beside it; `base` draws a line under it. With `series` it draws several, with times along its foot, a scale, a legend and a finger to read it with: see "Graphs". The `chart` card takes all of these too. |
 | `heatmap` | `bind`, `rows` (7), `gap`, `radius`, `color`, `empty` | A grid of squares, each as dark as its number is large: a year of days. Bound to a list of numbers, or a list of lists (weeks of days), read column by column. Five tones between `empty` and `color`. |
 | `stepper` | `bind`, `action`, `min`, `max`, `step`, `unit`, `precision`, `size`, `style` | A number with a large key either side. A tap shows the new number at once and sends it. |
 | `segments` | `bind`, `action`, `size`, `options` | A few choices side by side, the one in force filled. An option is a string or `{label, value, icon}`. |
@@ -240,6 +240,57 @@ the nearest of them and a gradient becomes bands, so a page for paper is best dr
 | `image` | `label`, `icon`, `bind`, `frame`, `every` | A picture, in a card or (`frame: false`) bare. The host supplies it; see "Pictures". With `every` (seconds) it is asked for again that often: a camera's still. With `"live": true` (or a number, frames a second, 5 unless said and 15 at most) it is a camera as it is: the next picture is asked for as soon as the last has come, so the host and the road to it set the pace, and only while the picture is seen. Paper takes a still a minute instead. |
 
 `icon` is the name of any Phosphor icon (phosphoricons.com, 1,530 of them); the renderer carries them all in the bold weight. A scene that says `"icons": "regular"` gets the lighter weight for the common ones and the bold for the rest.
+
+## Graphs
+
+A `graph` with `series` draws several histories in one place, each with a name and a look of its own. `series`
+takes the place of `history` and `history2`.
+
+```json
+{"type": "graph",
+ "series": [{"history": "living_h", "label": "Living room", "unit": "°", "precision": 1, "average": true},
+            {"history": "bedroom_h", "label": "Bedroom", "unit": "°", "precision": 1},
+            {"history": "humidity_h", "label": "Humidity", "unit": "%", "axis": "right", "colour": "#4C8DF6"}]}
+```
+
+| Key of a series | Meaning |
+|---|---|
+| `history` | The key of the history. |
+| `label` | Its name in the legend. |
+| `kind` | `line` (default, or the graph's own `kind`), `area` (filled to zero or the foot), `step` (each value holds until the next: right for on and off) or `bars`. |
+| `colour` | `"#RRGGBB"`, a word of the theme (`accent`, `text`, `muted`, ...) or `"@key"` for a colour held as a value. Left out, the first is the accent and the rest a set that reads on a dark glass and a light one. Grey paper uses ink, grey and dashes instead, so series stay apart. |
+| `axis` | `left` (default) or `right`: a scale of its own on the right, with its lines on the left's. |
+| `unit`, `precision` | For its scale, its mean and what a finger reads. Default: the graph's own. A unit that is a word (`W`, `kWh`) stands a space from the figure and is written only at the top of the scale; a sign (`°`, `%`) goes with every figure. |
+| `band` | `true` shades each point's range (`min` to `max` in the history) behind the line. |
+| `average` | `true` draws the mean of the points it has as a faint dashed line, with its figure in the legend (or at the end of the line when there is no legend). |
+
+| Key of the graph | Meaning |
+|---|---|
+| `stacked` | `true`: the `bars` series stand on one another instead of side by side. |
+| `axes` | Times along the foot and a scale at the side. Default `true` with `series`, `false` without. |
+| `grid` | Lines across at the figures of the scale. Default: as `axes`. |
+| `legend` | A mark and a name for each series, over the graph. Default `true` with two series or more. |
+| `scrub` | Default `true` with `series`, on a lit glass. A finger on the graph puts a line where it is, a dot on each series and a small label with the time and each value; it goes when the finger lifts. A drag across the graph is the graph's and does not turn the page; a drag up or down is the page's (or a scrolling column's). A tap still reaches what the graph stands in. Paper has no touch to read with and never scrubs. |
+
+A history may be a list of numbers, or an object that says when they were:
+
+```json
+{"points": [20.1, 20.4, null, 21.0], "from": 1764669600, "to": 1764756000, "min": [...], "max": [...]}
+```
+
+The points are evenly spaced from `from` to `to` (unix seconds, or an ISO 8601 time). `null` is a gap, and no line
+is drawn across it. `min` and `max`, as long as `points`, are each point's range, for `band`. Something that is on or
+off comes as 1 and 0, and suits `step`: its scale then reads "on" and "off". The times along the foot are chosen to
+fit: hours for a day ("06:00 12:00 18:00"), the days' names for a week, dates beyond that, months for a year. Bars of
+a day or more have their day under each. A history without `from` and `to` has no times, only the scale. More
+points than a glass has room for (720) are averaged down as they come.
+
+The times are the glass's own: the clock the host keeps, set from the server. `"tz"` in a history (seconds east of
+UTC) says it outright, for a host whose clock is not yet set.
+
+When the graph is small it keeps the lines and lets the words go: the times first, then the scale, then the legend.
+A graph with only the older keys (`history`, `history2`, `kind` of `line` or `bars`, `range`, `base`) is drawn as it
+always was; `kind` `area` or `step`, or any of the keys above, draws it the new way. `scenes/graph-*.json` show each.
 
 ## Pages that open from a card
 
@@ -412,7 +463,7 @@ its value as any other. The host sets a key with any JSON value:
 |---|---|
 | a number (`value`, `gauge`, `chart`) | a number; a string is shown as it is; anything else shows a dash |
 | a state (`toggle`) | `true`/`false`, a number, or `"on"` |
-| history | a list of numbers, oldest first |
+| history | a list of numbers, oldest first, `null` for a gap; or `{"points": [...], "from", "to", "min", "max"}` (see "Graphs") |
 | a list | a list of strings or `{text, detail, icon}` |
 | text | a string |
 

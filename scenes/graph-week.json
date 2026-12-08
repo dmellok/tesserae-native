@@ -1,0 +1,63 @@
+{
+ "scene": 0,
+ "pages": [
+  {
+   "id": "graph",
+   "root": {
+    "type": "card",
+    "label": "Energy this week",
+    "icon": "lightning",
+    "children": [
+     {
+      "type": "graph",
+      "stacked": true,
+      "series": [
+       {
+        "history": "grid_d",
+        "label": "Grid",
+        "kind": "bars",
+        "unit": "kWh",
+        "precision": 1
+       },
+       {
+        "history": "solar_d",
+        "label": "Solar",
+        "kind": "bars",
+        "unit": "kWh",
+        "precision": 1
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "data": {
+  "grid_d": {
+   "points": [
+    8.2,
+    6.9,
+    9.4,
+    7.1,
+    5.3,
+    10.2,
+    7.7
+   ],
+   "from": 1795651200,
+   "to": 1796169600
+  },
+  "solar_d": {
+   "points": [
+    3.1,
+    5.6,
+    1.2,
+    4.8,
+    6.3,
+    0.9,
+    4.4
+   ],
+   "from": 1795651200,
+   "to": 1796169600
+  }
+ }
+}

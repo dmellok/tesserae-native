@@ -3,14 +3,17 @@
  *   tn-render scene.json out.png [--glass lcd|ink16|ink4|ink2|ink6] [--size 800x480]
  *             [--at ms] [--time HH:MM] [--set key=json@ms]... [--tap x,y@ms]...
  *             [--hold x,y@ms]... [--swipe x,y,x2,y2@ms]... [--flick x,y,x2,y2@ms]...
- *             [--key name@ms]... [--reload ms]
+ *             [--drag x,y,x2,y2,ms@ms]... [--key name@ms]... [--reload ms]
  *             [--frames n --every ms] [--image key=picture.ppm]... [--mark]
  *
  * --at is how long the scene runs before the picture is taken (animations
  * included). With --frames, out.png becomes out-000.png, out-001.png, ...
  * taken every --every ms from the start. --flick is a swipe as a glass that is
  * slow to draw reads it: down at the first place, then lifted at the second,
- * with nothing seen between. This is also the server's render for
+ * with nothing seen between. --drag is a finger that comes down at the first
+ * place, goes to the second over the given milliseconds and lifts there: a
+ * picture taken before it lifts shows what a finger that is still down does
+ * (reading a graph, dragging a dial). This is also the server's render for
  * devices that cannot run the renderer themselves.
  */
 #include <stdio.h>
@@ -22,7 +25,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
-typedef struct { uint32_t at; int kind; char key[64]; char json[512]; int x, y, x2, y2; } event_t;   /* kind: 0 set, 1 tap, 2 hold, 4 swipe, 8 key, 16 flick */
+typedef struct { uint32_t at; int kind; char key[64]; char json[512]; int x, y, x2, y2, ms; } event_t;   /* kind: 0 set, 1 tap, 2 hold, 4 swipe, 8 key, 16 flick, 32 drag */
 
 static uint32_t now_ms;
 static uint32_t tick(void) { return now_ms; }
@@ -245,7 +248,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--image")) { give(v); i++; }
         else if (!strcmp(a, "--mark")) mark = true;   /* show where the glass is touched */
         else if (!strcmp(a, "--reload")) { reload_every = (uint32_t)atoi(v); i++; }   /* load the scene again every so many ms: for finding what a page leaves behind */
-        else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe") || !strcmp(a, "--flick") || !strcmp(a, "--key")) && event_count < 64) {
+        else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe") || !strcmp(a, "--flick") || !strcmp(a, "--drag") || !strcmp(a, "--key")) && event_count < 64) {
             event_t *e = &events[event_count++];
             const char *when = strrchr(v, '@');
             e->at = when ? (uint32_t)atoi(when + 1) : 0;
@@ -253,6 +256,7 @@ int main(int argc, char **argv)
             else if (!strcmp(a, "--hold")) { e->kind = 2; sscanf(v, "%d,%d", &e->x, &e->y); }
             else if (!strcmp(a, "--swipe")) { e->kind = 4; sscanf(v, "%d,%d,%d,%d", &e->x, &e->y, &e->x2, &e->y2); }
             else if (!strcmp(a, "--flick")) { e->kind = 16; sscanf(v, "%d,%d,%d,%d", &e->x, &e->y, &e->x2, &e->y2); }
+            else if (!strcmp(a, "--drag")) { e->kind = 32; e->ms = 600; sscanf(v, "%d,%d,%d,%d,%d", &e->x, &e->y, &e->x2, &e->y2, &e->ms); if (e->ms < 8) e->ms = 8; }
             else if (!strcmp(a, "--key")) { e->kind = 8; snprintf(e->key, sizeof e->key, "%.*s", (int)((when ? when : v + strlen(v)) - v), v); }
             else {
                 const char *eq = strchr(v, '=');
@@ -292,7 +296,7 @@ int main(int argc, char **argv)
 
     uint32_t end = frames > 0 ? (uint32_t)(frames - 1) * every : at;
     int shot = 0;
-    uint32_t tap_up = 0, stroke_from = 0;
+    uint32_t tap_up = 0, stroke_from = 0, stroke_ms = 160;
     int stroke[4] = {0};
     bool flick = false;
     for (;; now_ms += 8) {
@@ -306,8 +310,9 @@ int main(int argc, char **argv)
             }
             else if (e->kind >= 1) {
                 finger_x = e->x; finger_y = e->y; finger_down = true;
-                tap_up = now_ms + (e->kind == 2 ? 700 : e->kind == 4 ? 160 : 80);
-                if (e->kind == 4) { stroke_from = now_ms; stroke[0] = e->x; stroke[1] = e->y; stroke[2] = e->x2; stroke[3] = e->y2; }
+                stroke_ms = e->kind == 32 ? (uint32_t)e->ms : 160;
+                tap_up = now_ms + (e->kind == 2 ? 700 : e->kind == 4 || e->kind == 32 ? stroke_ms : 80);
+                if (e->kind == 4 || e->kind == 32) { stroke_from = now_ms; stroke[0] = e->x; stroke[1] = e->y; stroke[2] = e->x2; stroke[3] = e->y2; }
             }
             else if (!tn_set(tn, e->key, e->json)) fprintf(stderr, "--set %s: not JSON: %s\n", e->key, e->json);
             e->kind = -1;
@@ -315,8 +320,8 @@ int main(int argc, char **argv)
         if (reload_every && now_ms && now_ms % reload_every == 0 && !tn_load(tn, json, err, sizeof err)) fprintf(stderr, "%s\n", err);
         if (finger_down && stroke_from && now_ms < tap_up) {
             const int done = (int)(now_ms - stroke_from);
-            finger_x = stroke[0] + (stroke[2] - stroke[0]) * done / 160;
-            finger_y = stroke[1] + (stroke[3] - stroke[1]) * done / 160;
+            finger_x = stroke[0] + (stroke[2] - stroke[0]) * done / (int)stroke_ms;
+            finger_y = stroke[1] + (stroke[3] - stroke[1]) * done / (int)stroke_ms;
         }
         if (finger_down && now_ms >= tap_up) {
             finger_down = false; stroke_from = 0;
