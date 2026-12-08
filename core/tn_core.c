@@ -1057,6 +1057,87 @@ static lv_obj_t *sheet_words(tn_t *tn, lv_obj_t *parent, const char *text, int f
     return l;
 }
 
+static void sheet_roll(void *o, int32_t v) { lv_obj_set_y(o, v); }
+
+/* The card at the sheet's foot: what the host says of itself, or the names
+ * of those who made Tesserae going by, as the credits of a film do. */
+static void sheet_said(tn_t *tn, lv_obj_t *said, bool thanks)
+{
+    const int32_t was = lv_obj_get_height(said);
+    lv_obj_clean(said);
+    lv_obj_set_user_data(said, thanks ? said : NULL);
+    lv_obj_remove_flag(said, LV_OBJ_FLAG_HIDDEN);
+    const cJSON *credits = cJSON_GetObjectItemCaseSensitive(tn->scene, "_credits"), *line;
+    if (thanks && cJSON_IsArray(credits)) {
+        const int32_t tall = LV_MAX(was, tn_px(tn, 96));
+        lv_obj_set_flex_flow(said, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_height(said, tall);
+        lv_obj_t *head = sheet_words(tn, said, "Made by", FACE_REGULAR, 13, SHEET_MUTED);
+        lv_obj_set_width(head, lv_pct(100));
+        lv_obj_t *window = sheet_box(said, SHEET_CARD, 0);
+        lv_obj_set_width(window, lv_pct(100));
+        lv_obj_set_flex_grow(window, 1);
+        lv_obj_t *names = lv_label_create(window);
+        lv_obj_set_width(names, lv_pct(100));
+        lv_obj_set_style_text_font(names, font_get(tn, FACE_REGULAR, tn_px(tn, 14)), 0);
+        lv_obj_set_style_text_color(names, lv_color_hex(SHEET_TEXT), 0);
+        lv_obj_set_style_text_line_space(names, tn_px(tn, 5), 0);
+        lv_label_set_text(names, "");
+        size_t len = 0;
+        char *all = NULL;
+        cJSON_ArrayForEach(line, credits) {
+            if (!cJSON_IsString(line) || !line->valuestring[0]) continue;
+            const size_t n = strlen(line->valuestring);
+            char *more = realloc(all, len + n + 2);
+            if (!more) break;
+            all = more;
+            memcpy(all + len, line->valuestring, n);
+            len += n;
+            all[len++] = '\n';
+            all[len] = 0;
+        }
+        if (all) {
+            all[len - 1] = 0;
+            lv_label_set_text(names, all);
+            free(all);
+        }
+        lv_obj_update_layout(said);
+        const int32_t view = lv_obj_get_height(window), run = lv_obj_get_height(names);
+        if (tn->theme.motion && run > view) {
+            lv_anim_t a;
+            lv_anim_init(&a);
+            lv_anim_set_var(&a, names);
+            lv_anim_set_exec_cb(&a, sheet_roll);
+            lv_anim_set_values(&a, view, -run);
+            lv_anim_set_duration(&a, (uint32_t)(view + run) * 1000 / (uint32_t)LV_MAX(tn_px(tn, 22), 1));
+            lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+            lv_anim_start(&a);
+        }
+        return;
+    }
+    lv_obj_set_flex_flow(said, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_height(said, LV_SIZE_CONTENT);
+    const cJSON *sys = tn_value(tn, "_sys");
+    int lines = 0;
+    if (cJSON_IsObject(sys))
+        cJSON_ArrayForEach(line, sys) {
+            if (!cJSON_IsString(line) || !line->valuestring[0] || lines >= 6) continue;
+            lv_obj_t *one = sheet_box(said, SHEET_CARD, 0);
+            lv_obj_set_size(one, lv_pct(100), LV_SIZE_CONTENT);
+            sheet_words(tn, one, line->string, FACE_REGULAR, 13, SHEET_MUTED);
+            lv_obj_align(sheet_words(tn, one, line->valuestring, FACE_REGULAR, 13, SHEET_TEXT), LV_ALIGN_RIGHT_MID, 0, 0);
+            lines++;
+        }
+    if (!lines) lv_obj_add_flag(said, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void sheet_thanks(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    lv_obj_t *said = lv_obj_get_user_data(lv_event_get_current_target(e));
+    if (said) sheet_said(tn, said, lv_obj_get_user_data(said) == NULL);
+}
+
 /* The mark: an ink tile, red at the top right and paper at the bottom left. */
 static void sheet_mark(lv_obj_t *parent, int32_t side)
 {
@@ -1196,38 +1277,37 @@ static void sheet_open(tn_t *tn, bool animate)
     lv_obj_set_style_text_align(words, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_user_data(bar, words);
 
-    /* What the host says of itself, and whose sheet this is. */
+    /* What the host says of itself, and whose sheet this is. A tap on the
+     * mark turns the host's words into the names of those who made Tesserae
+     * (the scene's "_credits", which the server sets), rolling by; another
+     * tap brings the words back. */
     lv_obj_t *foot = sheet_box(side, SHEET_GROUND, 0);
     lv_obj_set_size(foot, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(foot, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(foot, gap, 0);
     lv_obj_t *said = sheet_box(foot, SHEET_CARD, round);
-    lv_obj_set_height(said, LV_SIZE_CONTENT);
     lv_obj_set_flex_grow(said, 1);
     lv_obj_set_style_pad_all(said, gap, 0);
     lv_obj_set_style_pad_row(said, tn_px(tn, 4), 0);
-    lv_obj_set_flex_flow(said, LV_FLEX_FLOW_COLUMN);
-    const cJSON *sys = tn_value(tn, "_sys"), *line;
-    int lines = 0;
-    if (cJSON_IsObject(sys))
-        cJSON_ArrayForEach(line, sys) {
-            if (!cJSON_IsString(line) || !line->valuestring[0] || lines >= 6) continue;
-            lv_obj_t *one = sheet_box(said, SHEET_CARD, 0);
-            lv_obj_set_size(one, lv_pct(100), LV_SIZE_CONTENT);
-            sheet_words(tn, one, line->string, FACE_REGULAR, 13, SHEET_MUTED);
-            lv_obj_align(sheet_words(tn, one, line->valuestring, FACE_REGULAR, 13, SHEET_TEXT), LV_ALIGN_RIGHT_MID, 0, 0);
-            lines++;
-        }
-    if (!lines) lv_obj_add_flag(said, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_clip_corner(said, true, 0);
+    sheet_said(tn, said, false);
     lv_obj_t *whose = sheet_box(foot, SHEET_GROUND, 0);
-    lv_obj_set_size(whose, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_size(whose, tn_px(tn, 96), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(whose, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(whose, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_flex_align(whose, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(whose, tn_px(tn, 6), 0);
-    if (!lines) lv_obj_set_flex_grow(whose, 1);
+    lv_obj_set_style_pad_ver(whose, tn_px(tn, 6), 0);
     sheet_mark(whose, tn_px(tn, 30));
     sheet_words(tn, whose, "tesserae", FACE_REGULAR, 13, SHEET_MUTED);
+    const cJSON *credits = cJSON_GetObjectItemCaseSensitive(tn->scene, "_credits");
+    if (cJSON_IsArray(credits) && cJSON_GetArraySize(credits) > 0) {
+        lv_obj_add_flag(whose, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_remove_flag(whose, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_set_ext_click_area(whose, tn_px(tn, 8));
+        lv_obj_set_user_data(whose, said);
+        lv_obj_add_event_cb(whose, sheet_thanks, LV_EVENT_CLICKED, tn);
+    }
 
     /* The handle it is pushed back up by. */
     lv_obj_t *handle = sheet_box(card, s_sheet->handle, LV_RADIUS_CIRCLE);
