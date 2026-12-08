@@ -26,11 +26,15 @@ function(tn_lvgl_hooks sources_var lvgl_root out_dir)
     if(NOT "${had}" STREQUAL "${text}")
         file(WRITE "${hooked}" "${text}")
     endif()
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${upstream}")
     set(list ${${sources_var}})
     list(REMOVE_ITEM list "${upstream}")
     list(APPEND list "${hooked}")
     set(${sources_var} ${list} PARENT_SCOPE)
-    # Its own includes ("../misc/...") are found from LVGL's src/core.
-    set_source_files_properties("${hooked}" PROPERTIES INCLUDE_DIRECTORIES "${lvgl_root}/src/core")
+    # ESP-IDF reads a component's CMakeLists once as a script, for what it
+    # requires, where there are no directories or sources to give properties.
+    if(NOT CMAKE_SCRIPT_MODE_FILE)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${upstream}")
+        # Its own includes ("../misc/...") are found from LVGL's src/core.
+        set_source_files_properties("${hooked}" PROPERTIES INCLUDE_DIRECTORIES "${lvgl_root}/src/core")
+    endif()
 endfunction()
