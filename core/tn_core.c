@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "tn_internal.h"
+#include "lvgl_private.h"   /* where a swipe began: the sheet comes down from the top edge only */
 
 extern const unsigned char tn_font_regular[], tn_font_semibold[], tn_font_display[];
 extern const unsigned char tn_font_outfit[], tn_font_pixel[], tn_font_pixel_bold[], tn_font_dot[], tn_font_condensed[], tn_font_chicago[];
@@ -456,10 +457,20 @@ static int neighbour(const tn_t *tn, int from, int step)
     return -1;
 }
 
+static void sheet_open(tn_t *tn, bool animate);
+
 static void on_gesture(lv_event_t *e)
 {
     tn_t *tn = lv_event_get_user_data(e);
-    lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
+    lv_indev_t *indev = lv_indev_active();
+    lv_dir_t dir = lv_indev_get_gesture_dir(indev);
+    /* A pull down that began at the top edge brings the screen's own sheet. */
+    if (dir == LV_DIR_BOTTOM && indev && !tn->theme.ink && !tn->sheet && tn_flag(tn->scene, "sheet", true)) {
+        lv_point_t at;
+        lv_indev_get_point(indev, &at);
+        const int32_t began = at.y - indev->pointer.gesture_sum.y;
+        if (began <= lv_display_get_vertical_resolution(tn->display) / 10) { sheet_open(tn, true); return; }
+    }
     if (is_detail(tn, tn->page)) {
         if (dir == LV_DIR_RIGHT) tn_show_page(tn, tn->back_page, true);
         return;
@@ -791,6 +802,7 @@ static void rest_light(void *var, int32_t v)
     tn_t *tn = var;
     if (v == tn->rest_shown) return;
     tn->rest_shown = v;
+    v = v * tn->light / 100;   /* under what a hand has set on the screen's sheet */
     if (tn->host.brightness) tn->host.brightness(v, tn->host.ctx);
     else if (tn->veil) veil_opa(tn->veil, (100 - v) * 255 / 100);
 }
@@ -811,14 +823,8 @@ static void rest_fade(tn_t *tn, int from, int to, uint32_t ms)
     lv_anim_start(&a);
 }
 
-static void rest_set(tn_t *tn, int level)
+static void veil_make(tn_t *tn)
 {
-    if (level < 0) level = 0;
-    if (level > 100) level = 100;
-    if (level == tn->rest_level) return;
-    const bool waking = level > tn->rest_level;
-    const int from = tn->rest_shown >= 0 && tn->rest_shown <= 100 ? tn->rest_shown : (tn->rest_level > 100 ? 100 : tn->rest_level);
-    tn->rest_level = level;
     if (!tn->veil) {
         tn->veil = lv_obj_create(lv_display_get_layer_top(tn->display));
         lv_obj_remove_style_all(tn->veil);
@@ -829,6 +835,17 @@ static void rest_set(tn_t *tn, int level)
         lv_obj_add_event_cb(tn->veil, veil_touched, LV_EVENT_PRESSED, tn);
     }
     lv_obj_move_foreground(tn->veil);
+}
+
+static void rest_set(tn_t *tn, int level)
+{
+    if (level < 0) level = 0;
+    if (level > 100) level = 100;
+    if (level == tn->rest_level) return;
+    const bool waking = level > tn->rest_level;
+    const int from = tn->rest_shown >= 0 && tn->rest_shown <= 100 ? tn->rest_shown : (tn->rest_level > 100 ? 100 : tn->rest_level);
+    tn->rest_level = level;
+    veil_make(tn);
     /* While it rests the veil takes the touch that wakes it: rest_tick says
      * when that is. A glass that is only dim, as an awake one is at night,
      * still answers a touch. */
@@ -905,6 +922,333 @@ static int rest_page(const tn_t *tn, const cJSON *from)
     return page_by_id(tn, tn_str(from, "page", NULL));
 }
 
+/* ---- The screen's own sheet ---------------------------------------------- */
+
+/* A lit glass has a sheet of its own, pulled down from the top edge: which of
+ * the screen's panels is up (the scene's "_panels", which the server sets),
+ * how bright the glass is, and what the host says of itself (the value
+ * "_sys": an object of names and words, such as its network and firmware).
+ * It is the screen's, not the scene's: it looks the same over every page,
+ * whatever the scene's theme. A choice is sent as an action: "_panel" with
+ * the panel's id, "_light" with the level. `"sheet": false` on a scene: none. */
+#define SHEET_GROUND 0x1C1C1F
+#define SHEET_CARD   0x2A2A2F
+#define SHEET_KEY    0x3A3A40
+#define SHEET_TEXT   0xF2F2F4
+#define SHEET_MUTED  0x8E8E96
+
+static void light_tell(tn_t *tn)
+{
+    const int rest = tn->rest_shown >= 0 && tn->rest_shown <= 100 ? tn->rest_shown : 100;
+    const int v = rest * tn->light / 100;
+    if (tn->host.brightness) { tn->host.brightness(v, tn->host.ctx); return; }
+    veil_make(tn);
+    veil_opa(tn->veil, (100 - v) * 255 / 100);
+}
+
+static void sheet_gone(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    if (lv_event_get_target(e) == tn->sheet) tn->sheet = NULL;
+}
+
+static void sheet_deleted(lv_anim_t *a) { lv_obj_delete(a->var); }
+static void sheet_slide(void *o, int32_t v) { lv_obj_set_style_translate_y(o, v, 0); }
+static void sheet_shade(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
+
+static void sheet_close(tn_t *tn, bool animate)
+{
+    lv_obj_t *over = tn->sheet;
+    if (!over) return;
+    tn->sheet = NULL;
+    lv_obj_t *card = lv_obj_get_child(over, 0);
+    if (!animate || !tn->theme.motion || !card) { lv_obj_delete(over); return; }
+    lv_obj_remove_flag(over, LV_OBJ_FLAG_CLICKABLE);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, card);
+    lv_anim_set_exec_cb(&a, sheet_slide);
+    lv_anim_set_values(&a, 0, -lv_obj_get_height(card));
+    lv_anim_set_duration(&a, 180);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
+    lv_anim_start(&a);
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, over);
+    lv_anim_set_exec_cb(&a, sheet_shade);
+    lv_anim_set_values(&a, lv_obj_get_style_bg_opa(over, 0), 0);
+    lv_anim_set_duration(&a, 180);
+    lv_anim_set_completed_cb(&a, sheet_deleted);
+    lv_anim_start(&a);
+}
+
+static void sheet_away(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    if (lv_event_get_code(e) == LV_EVENT_GESTURE) {
+        if (lv_indev_get_gesture_dir(lv_indev_active()) != LV_DIR_TOP) return;
+        lv_indev_wait_release(lv_indev_active());
+    } else if (lv_event_get_target(e) != lv_event_get_current_target(e)) return;   /* a tap on the sheet itself */
+    sheet_close(tn, true);
+}
+
+static void sheet_panel(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    const char *id = lv_obj_get_user_data(lv_event_get_current_target(e));
+    char value[40];
+    if (!id || !id[0]) return;
+    snprintf(value, sizeof value, "\"%s\"", id);
+    sheet_close(tn, true);
+    if (strcmp(id, tn->panel) != 0) tn_emit(tn, "_panel", value);
+}
+
+static void sheet_light(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    lv_obj_t *bar = lv_event_get_current_target(e);
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev) return;
+    lv_point_t at;
+    lv_indev_get_point(indev, &at);
+    lv_area_t a;
+    lv_obj_get_coords(bar, &a);
+    int v = 10 + (int)((int64_t)(at.x - a.x1) * 90 / LV_MAX(a.x2 - a.x1, 1));
+    v = LV_CLAMP(10, (v + 2) / 5 * 5, 100);
+    if (v != tn->light) {
+        tn->light = v;
+        lv_bar_set_value(bar, v, LV_ANIM_OFF);
+        lv_obj_t *words = lv_obj_get_user_data(bar);
+        if (words) lv_label_set_text_fmt(words, "%d%%", v);
+        light_tell(tn);
+    }
+    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+        char value[8];
+        snprintf(value, sizeof value, "%d", tn->light);
+        tn_emit(tn, "_light", value);
+    }
+}
+
+static lv_obj_t *sheet_box(lv_obj_t *parent, uint32_t fill, int32_t radius)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_EVENT_BUBBLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_set_style_bg_color(o, lv_color_hex(fill), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(o, radius, 0);
+    return o;
+}
+
+static lv_obj_t *sheet_words(tn_t *tn, lv_obj_t *parent, const char *text, int face, int32_t size, uint32_t color)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_label_set_text(l, text);
+    lv_obj_set_style_text_font(l, font_get(tn, face, tn_px(tn, size)), 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    return l;
+}
+
+/* The mark: an ink tile, red at the top right and paper at the bottom left. */
+static void sheet_mark(lv_obj_t *parent, int32_t side)
+{
+    lv_obj_t *tile = sheet_box(parent, 0x1C1B19, side * 72 / 256);
+    lv_obj_set_size(tile, side, side);
+    lv_obj_set_style_border_width(tile, 1, 0);
+    lv_obj_set_style_border_color(tile, lv_color_hex(0xEDE9DF), 0);
+    lv_obj_set_style_border_opa(tile, LV_OPA_30, 0);
+    const int32_t q = side * 73 / 256, edge = side * 55 / 256, r = side * 27 / 256;
+    for (int i = 0; i < 2; i++) {
+        /* A quarter with one round corner: a window onto a rounded square twice its size. */
+        lv_obj_t *window = sheet_box(tile, 0, 0);
+        lv_obj_set_style_bg_opa(window, LV_OPA_TRANSP, 0);
+        lv_obj_set_size(window, q, q);
+        lv_obj_set_pos(window, i == 0 ? side / 2 - 1 : edge - 1, i == 0 ? edge - 1 : side / 2 - 1);
+        lv_obj_t *square = sheet_box(window, i == 0 ? 0xD0493C : 0xFFFDF8, r);
+        lv_obj_set_size(square, q * 2, q * 2);
+        lv_obj_set_pos(square, i == 0 ? -q : 0, i == 0 ? 0 : -q);
+    }
+}
+
+static void sheet_open(tn_t *tn, bool animate)
+{
+    if (tn->sheet) lv_obj_delete(tn->sheet);
+    const int32_t gap = tn_px(tn, 12), pad = tn_px(tn, 22), round = tn_px(tn, 14);
+    lv_obj_t *over = lv_obj_create(lv_display_get_layer_top(tn->display));
+    tn->sheet = over;
+    lv_obj_remove_style_all(over);
+    lv_obj_remove_flag(over, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);   /* a swipe on the sheet stops here */
+    lv_obj_add_flag(over, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(over, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(over, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(over, LV_OPA_50, 0);
+    lv_obj_add_event_cb(over, sheet_away, LV_EVENT_CLICKED, tn);
+    lv_obj_add_event_cb(over, sheet_away, LV_EVENT_GESTURE, tn);
+    lv_obj_add_event_cb(over, sheet_gone, LV_EVENT_DELETE, tn);
+
+    /* The sheet: its top corners are off the glass. */
+    lv_obj_t *card = sheet_box(over, SHEET_GROUND, tn_px(tn, 22));
+    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);   /* a tap on it does not put it away */
+    lv_obj_remove_flag(card, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_width(card, lv_pct(100));
+    lv_obj_set_height(card, LV_SIZE_CONTENT);
+    lv_obj_set_y(card, -tn_px(tn, 22));
+    lv_obj_set_style_pad_all(card, pad, 0);
+    lv_obj_set_style_pad_top(card, pad + tn_px(tn, 22), 0);
+    lv_obj_set_style_pad_bottom(card, tn_px(tn, 10), 0);
+    lv_obj_set_style_pad_row(card, gap, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+
+    lv_obj_t *head = sheet_box(card, SHEET_GROUND, 0);
+    lv_obj_set_size(head, lv_pct(100), LV_SIZE_CONTENT);
+    sheet_words(tn, head, tn_str(tn->scene, "_name", "Screen"), FACE_SEMIBOLD, 20, SHEET_TEXT);
+
+    lv_obj_t *row = sheet_box(card, SHEET_GROUND, 0);
+    lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, gap, 0);
+
+    /* Which panel is up, and the others to choose from. */
+    const cJSON *panels = cJSON_GetObjectItemCaseSensitive(tn->scene, "_panels");
+    if (cJSON_IsArray(panels) && cJSON_GetArraySize(panels) > 1) {
+        lv_obj_t *box = sheet_box(row, SHEET_CARD, round);
+        lv_obj_set_height(box, LV_SIZE_CONTENT);
+        lv_obj_set_flex_grow(box, 1);
+        lv_obj_set_style_pad_all(box, gap, 0);
+        lv_obj_set_style_pad_row(box, tn_px(tn, 8), 0);
+        lv_obj_set_style_pad_column(box, tn_px(tn, 8), 0);
+        lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_t *title = sheet_words(tn, box, "Panel", FACE_REGULAR, 13, SHEET_MUTED);
+        lv_obj_set_width(title, lv_pct(100));
+        const cJSON *one;
+        cJSON_ArrayForEach(one, panels) {
+            const char *id = tn_str(one, "id", "");
+            if (!id[0]) continue;
+            const bool up = strcmp(id, tn->panel) == 0;
+            lv_obj_t *key = sheet_box(box, SHEET_KEY, tn_px(tn, 10));
+            if (up) lv_obj_set_style_bg_color(key, tn->theme.accent, 0);
+            lv_obj_set_style_bg_color(key, lv_color_hex(0x55555C), LV_STATE_PRESSED);
+            lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_remove_flag(key, LV_OBJ_FLAG_EVENT_BUBBLE);
+            lv_obj_set_size(key, tn_px(tn, 104), tn_px(tn, 50));
+            lv_obj_set_user_data(key, (void *)id);   /* the scene's own words: they last as long as the sheet */
+            lv_obj_add_event_cb(key, sheet_panel, LV_EVENT_CLICKED, tn);
+            lv_obj_t *name = sheet_words(tn, key, tn_str(one, "name", id), FACE_REGULAR, 14, SHEET_TEXT);
+            if (up) lv_obj_set_style_text_color(name, tn_color_on(tn->theme.accent), 0);
+            lv_obj_set_width(name, tn_px(tn, 92));
+            lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
+            lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_center(name);
+        }
+    }
+
+    lv_obj_t *side = sheet_box(row, SHEET_GROUND, 0);
+    lv_obj_set_height(side, LV_SIZE_CONTENT);
+    lv_obj_set_flex_grow(side, 1);
+    lv_obj_set_flex_flow(side, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(side, gap, 0);
+
+    /* How bright: a tenth to all of what the scene's "rest" allows. */
+    lv_obj_t *light = sheet_box(side, SHEET_CARD, round);
+    lv_obj_set_size(light, lv_pct(100), tn_px(tn, 52));
+    lv_obj_set_style_pad_hor(light, gap, 0);
+    lv_obj_set_flex_flow(light, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(light, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(light, gap, 0);
+    char icon[8];
+    if (tn_icon_utf8("sun", icon)) {
+        lv_obj_t *sun = lv_label_create(light);
+        lv_label_set_text(sun, icon);
+        lv_obj_set_style_text_font(sun, font_get(tn, FACE_ICONS, tn_px(tn, 20)), 0);
+        lv_obj_set_style_text_color(sun, lv_color_hex(SHEET_TEXT), 0);
+    }
+    lv_obj_t *bar = lv_bar_create(light);
+    lv_obj_remove_style_all(bar);
+    lv_obj_set_height(bar, tn_px(tn, 20));
+    lv_obj_set_flex_grow(bar, 1);
+    lv_obj_add_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(bar, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_ext_click_area(bar, tn_px(tn, 14));
+    lv_bar_set_range(bar, 0, 100);
+    lv_bar_set_value(bar, tn->light, LV_ANIM_OFF);
+    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(SHEET_KEY), 0);
+    lv_obj_set_style_bg_color(bar, tn->theme.accent, LV_PART_INDICATOR);
+    lv_obj_add_event_cb(bar, sheet_light, LV_EVENT_PRESSED, tn);
+    lv_obj_add_event_cb(bar, sheet_light, LV_EVENT_PRESSING, tn);
+    lv_obj_add_event_cb(bar, sheet_light, LV_EVENT_RELEASED, tn);
+    char level[8];
+    snprintf(level, sizeof level, "%d%%", tn->light);
+    lv_obj_t *words = sheet_words(tn, light, level, FACE_REGULAR, 15, SHEET_TEXT);
+    lv_obj_set_width(words, tn_px(tn, 44));
+    lv_obj_set_style_text_align(words, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_user_data(bar, words);
+
+    /* What the host says of itself, and whose sheet this is. */
+    lv_obj_t *foot = sheet_box(side, SHEET_GROUND, 0);
+    lv_obj_set_size(foot, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(foot, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_style_pad_column(foot, gap, 0);
+    lv_obj_t *said = sheet_box(foot, SHEET_CARD, round);
+    lv_obj_set_height(said, LV_SIZE_CONTENT);
+    lv_obj_set_flex_grow(said, 1);
+    lv_obj_set_style_pad_all(said, gap, 0);
+    lv_obj_set_style_pad_row(said, tn_px(tn, 4), 0);
+    lv_obj_set_flex_flow(said, LV_FLEX_FLOW_COLUMN);
+    const cJSON *sys = tn_value(tn, "_sys"), *line;
+    int lines = 0;
+    if (cJSON_IsObject(sys))
+        cJSON_ArrayForEach(line, sys) {
+            if (!cJSON_IsString(line) || !line->valuestring[0] || lines >= 6) continue;
+            lv_obj_t *one = sheet_box(said, SHEET_CARD, 0);
+            lv_obj_set_size(one, lv_pct(100), LV_SIZE_CONTENT);
+            sheet_words(tn, one, line->string, FACE_REGULAR, 13, SHEET_MUTED);
+            lv_obj_align(sheet_words(tn, one, line->valuestring, FACE_REGULAR, 13, SHEET_TEXT), LV_ALIGN_RIGHT_MID, 0, 0);
+            lines++;
+        }
+    if (!lines) lv_obj_add_flag(said, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t *whose = sheet_box(foot, SHEET_GROUND, 0);
+    lv_obj_set_size(whose, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(whose, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(whose, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_style_pad_row(whose, tn_px(tn, 6), 0);
+    if (!lines) lv_obj_set_flex_grow(whose, 1);
+    sheet_mark(whose, tn_px(tn, 30));
+    sheet_words(tn, whose, "tesserae", FACE_REGULAR, 13, SHEET_MUTED);
+
+    /* The handle it is pushed back up by. */
+    lv_obj_t *handle = sheet_box(card, 0x5A5A62, LV_RADIUS_CIRCLE);
+    lv_obj_set_size(handle, tn_px(tn, 64), tn_px(tn, 4));
+    lv_obj_set_style_align(handle, LV_ALIGN_CENTER, 0);
+    lv_obj_set_style_margin_top(handle, tn_px(tn, 2), 0);
+    lv_obj_set_style_flex_grow(handle, 0, 0);
+    lv_obj_set_style_align(handle, LV_ALIGN_CENTER, 0);
+    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
+
+    if (tn->veil) lv_obj_move_foreground(tn->veil);
+    if (tn->mark) lv_obj_move_foreground(tn->mark);
+    if (!animate || !tn->theme.motion) return;
+    lv_obj_update_layout(card);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, card);
+    lv_anim_set_exec_cb(&a, sheet_slide);
+    lv_anim_set_values(&a, -lv_obj_get_height(card), 0);
+    lv_anim_set_duration(&a, 240);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, over);
+    lv_anim_set_exec_cb(&a, sheet_shade);
+    lv_anim_set_values(&a, 0, LV_OPA_50);
+    lv_anim_set_duration(&a, 240);
+    lv_anim_start(&a);
+}
+
 static void rest_tick(lv_timer_t *timer)
 {
     tn_t *tn = lv_timer_get_user_data(timer);
@@ -979,6 +1323,7 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     tn->data = cJSON_CreateObject();
     tn_theme_pick(&tn->theme, NULL, glass);
     tn->clock_timer = lv_timer_create(clock_timer, 1000, tn);
+    tn->light = 100;
     tn->rest_level = 100;
     tn->rest_shown = 100;
     tn->alarm_rang = tn->alarm_again = -1;
@@ -1061,6 +1406,7 @@ void tn_destroy(tn_t *tn)
     tn_touch_mark(tn, false);
     lv_anim_delete(tn, rest_light);
     if (tn->opened) lv_obj_delete(tn->opened);
+    if (tn->sheet) lv_obj_delete(tn->sheet);
     lv_timer_delete(tn->clock_timer);
     if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
     lv_timer_delete(tn->rest_timer);
@@ -1103,6 +1449,8 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     const bool another = !first && panel[0] && tn->panel[0] && strcmp(panel, tn->panel) != 0;
     snprintf(tn->panel, sizeof tn->panel, "%s", panel);
     if (tn->opened) lv_obj_delete(tn->opened);   /* a picture opened over the scene that is leaving */
+    const bool sheet_up = tn->sheet != NULL;   /* it holds the leaving scene's words: it is made again from the new one */
+    if (tn->sheet) lv_obj_delete(tn->sheet);
     /* The alerts of the scene that is leaving hold on to its nodes: they go first. */
     if (tn->alerts) { lv_obj_delete(tn->alerts); tn->alerts = NULL; }
     cJSON_Delete(tn->scene);
@@ -1171,6 +1519,10 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     tn_build_alerts(tn);
     free(old_checker);
     free(old_stripes);
+    /* The level a hand set on the screen's sheet, as the server kept it. */
+    const int light = LV_CLAMP(10, (int)tn_num(scene, "light", 100), 100);
+    if (light != tn->light) { tn->light = light; light_tell(tn); }
+    if (sheet_up && !another && !tn->theme.ink && tn_flag(scene, "sheet", true)) sheet_open(tn, false);
     if (another) rest_rise(tn);
     return true;
 }
