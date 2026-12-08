@@ -7,6 +7,8 @@ endif()
 
 # LVGL, built with core/lv_conf.h on every target.
 file(GLOB_RECURSE LVGL_SRC CONFIGURE_DEPENDS third_party/lvgl/src/*.c)
+include(tools/lvgl_hooks.cmake)
+tn_lvgl_hooks(LVGL_SRC "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lvgl" "${CMAKE_CURRENT_BINARY_DIR}/lvgl_hooked")
 add_library(lvgl STATIC ${LVGL_SRC})
 target_include_directories(lvgl PUBLIC third_party/lvgl core)
 target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE)

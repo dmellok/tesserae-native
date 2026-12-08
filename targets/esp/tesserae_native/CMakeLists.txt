@@ -16,6 +16,8 @@ list(APPEND LVGL_SRC ${LVGL_SNAPSHOT_SRC})
 list(FILTER LVGL_SRC EXCLUDE REGEX "/src/draw/(nxp|renesas|sdl|vg_lite|nema_gfx|opengles|eve|dma2d|espressif)/")
 list(FILTER LVGL_SRC EXCLUDE REGEX "/src/libs/(barcode|bmp|ffmpeg|freetype|fsdrv|gif|gltf|gstreamer|libjpeg_turbo|libpng|libwebp|lodepng|lz4|nanovg|qrcode|rle|rlottie|svg|thorvg|tjpgd|vg_lite_driver|expat|frogfs|FT800-FT813)/")
 file(GLOB TN_SRC "${TN_ROOT}/core/*.c" "${TN_ROOT}/core/fonts/*.c")
+include("${TN_ROOT}/tools/lvgl_hooks.cmake")
+tn_lvgl_hooks(LVGL_SRC "${TN_ROOT}/third_party/lvgl" "${CMAKE_CURRENT_BINARY_DIR}/lvgl_hooked")
 
 idf_component_register(
     SRCS ${LVGL_SRC} ${TN_SRC}

@@ -31,6 +31,24 @@
  * no more than the clipped width. */
 #define LV_DRAW_SW_SHADOW_CACHE_SIZE 0
 
+/* Each object remembers which style properties it sets at all, so reading one
+ * it never sets (most of the thirty or so a draw asks for) skips the scan of
+ * its styles and its parents'. Eight bytes an object. LVGL 9.6 has it on by
+ * default. The one catch, a shared style changed after it is added, cannot
+ * happen here: every style is local to its object. */
+#define LV_OBJ_STYLE_CACHE 1
+
+/* A change LVGL is told of on a screen that is not on the glass, which it
+ * otherwise forgets: the renderer keeps pages built, with a picture of each,
+ * and draws again only what changed on one while it was away (tn_core.c,
+ * "Pages that are kept"). It is called from LVGL's lv_obj_invalidate_area,
+ * the one change to LVGL, put in as each build copies that file
+ * (tools/lvgl_hooks.cmake): the submodule stays upstream's own. */
+#if !defined(__ASSEMBLY__)
+void tn_offscreen_change(const void *obj, const void *area);
+#endif
+#define LV_OBJ_OFFSCREEN_CHANGE(obj, area) tn_offscreen_change(obj, area)
+
 #define LV_USE_LOG 0
 #define LV_USE_ASSERT_NULL 1
 #define LV_USE_ASSERT_MALLOC 1

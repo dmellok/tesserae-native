@@ -8,6 +8,13 @@
 
 ### Changed
 
+- A host with the memory keeps pages built (`tn_keep_pages`), each with a picture of itself as it was last on the glass. The page that is left is kept as it goes, and the pages a swipe lands on next are built and drawn ahead while nobody touches the glass. Turning to a kept page puts its picture up, which is one copy, and then draws only what changed on it while it was away. LVGL forgets a change to a screen that is not shown, so it is told of one: the one change to LVGL, put in as each build copies `lv_obj_pos.c` (`tools/lvgl_hooks.cmake`); the submodule stays upstream's own.
+- Where the host writes rows to its glass itself (`glass_rows`), a page's slide and the sheet are written straight onto the glass, each step read from the two pages' pictures where they are; LVGL draws nothing while they move. On the reTerminal D1001 a slide went from about 5 steps a second to 21 and on a 480 x 480 ESP32-S3 glass from 7 to 43, and the wait before a slide starts from about 320 ms to 150 and from 200 ms to 76. A change to the page while it slides is drawn once it has. `tn_sheet_straight(tn, false)` has LVGL draw each step, for measuring the difference.
+- A picture over the page at rest (a slide's last step, the page under a sheet going away) goes with nothing drawn again but what changed under it. LVGL places what moves only as it draws, so a picture's own moves are laid out at once, and a page's changes before them are noted first.
+- A playing camera hushes while the hand is busy: while a finger is down, while anything scrolls or coasts, while the page changes and for a moment after, it asks for nothing and a frame that comes is let go unseen (`tn_frame_unwanted`, checked by the host before it decodes). It keeps the frame it had, and catches up with one ask. `tn_hush(tn, false)` turns it off, for measuring.
+- `tn_page_kept()`: the host says its display buffer holds the whole page as last drawn, and a picture of the page is then a copy of that buffer, not a second drawing.
+- `LV_OBJ_STYLE_CACHE` is on: a style is looked up once per object, not again through its parents each draw.
+
 - A page that slides to the next, and the screen's sheet as it comes down and goes up, slide as pictures: one is taken of what is to move before it does, and each step copies pixels instead of drawing the page again. On a large glass with a small processor a slide was a few steps a second, each a whole page drawn. There is a moment's wait while the pictures are taken, and a page does not change while it slides. Where there is no memory for the pictures a page slides as it did, and the sheet is there at once. The page behind the sheet is dimmed from the first step, with no fade.
 
 ### Fixed
