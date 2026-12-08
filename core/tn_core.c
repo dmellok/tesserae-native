@@ -1495,7 +1495,9 @@ static void rest_tick(lv_timer_t *timer)
     tn_lock_tick(tn);
 }
 
-int tn_brightness(const tn_t *tn) { return tn->rest_level; }
+/* With what a hand set on the screen's sheet: a host that asks here (after
+ * its own start-up screen, say) is told the same as one that is called. */
+int tn_brightness(const tn_t *tn) { return (tn->rest_level > 100 ? 100 : tn->rest_level) * tn->light / 100; }
 
 /* ---- scene --------------------------------------------------------------- */
 
