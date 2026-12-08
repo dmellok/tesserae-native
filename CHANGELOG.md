@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- A `bar` that stands up (taller than it is wide, in a free box) follows the finger up and down. It was read from left to right whichever way it stood, so a touch on a thin upright one set it to nothing or to everything.
 - A `guard` on something inside an alert's own `node` asked its question under the alert, where nobody could see or answer it. It stands over the alert now.
 - A lit glass answers touches at night. With a night whose `"awake"` level is under 100, the layer that takes the touch which wakes a resting glass stayed in the way all night, so from the night's first minute nothing on the page could be tapped: every touch only "woke" a glass that was already awake. It now takes a touch only while the glass is resting, off or switched off. Seen on a Waveshare 4 inch panel, whose buttons stopped at 22:30.
 - Date labels update when the displayed date changes, eliminating repeated partial refreshes on e-paper. Clocks still update each minute.
