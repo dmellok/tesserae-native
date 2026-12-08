@@ -122,6 +122,9 @@ struct tn {
     lv_obj_t *veil;              /* over that: the dark of a glass that is resting */
     lv_timer_t *rest_timer;
     int rest_level;              /* how bright the glass is meant to be, percent */
+    int rest_shown;              /* ...and how bright it is on its way there */
+    char panel[24];              /* the scene's "_panel": which of a screen's panels this is, so a change of panel is known from a save */
+    lv_obj_t *opened;            /* over the page: a picture that was tapped open to the whole glass */
     /* The scene's timers, counted whatever page is up: the value each is kept under, and what is sent when it runs out. */
     struct { char key[40], done[48]; } timers[4];
     lv_obj_t *ringing;           /* over everything: the alarm, while it rings */

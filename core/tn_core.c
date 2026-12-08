@@ -503,6 +503,7 @@ void tn_show_page(tn_t *tn, int index, bool animate)
 {
     int count = tn_page_count(tn);
     if (count == 0) return;
+    if (tn->opened && index != tn->page) lv_obj_delete(tn->opened);   /* a picture opened over the page that is leaving */
     if (index < 0) index = 0;
     if (index >= count) index = count - 1;
     /* Keys that are up go with their page. They stay over a page that is only
@@ -782,12 +783,41 @@ static void veil_opa(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)
 static void rest_tick(lv_timer_t *timer);
 static void veil_touched(lv_event_t *e) { rest_tick(((tn_t *)lv_event_get_user_data(e))->rest_timer); }
 
+/* The light as it stands this moment, on its way from one level to the next:
+ * a host with a backlight is told each step, and one without has the veil
+ * darkened to match, so both fade and neither jumps. */
+static void rest_light(void *var, int32_t v)
+{
+    tn_t *tn = var;
+    if (v == tn->rest_shown) return;
+    tn->rest_shown = v;
+    if (tn->host.brightness) tn->host.brightness(v, tn->host.ctx);
+    else if (tn->veil) veil_opa(tn->veil, (100 - v) * 255 / 100);
+}
+
+static void rest_fade(tn_t *tn, int from, int to, uint32_t ms)
+{
+    lv_anim_delete(tn, rest_light);
+    tn->rest_shown = -1;   /* whatever it was: the first step is told */
+    rest_light(tn, from);
+    if (from == to) return;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, tn);
+    lv_anim_set_exec_cb(&a, rest_light);
+    lv_anim_set_values(&a, from, to);
+    lv_anim_set_duration(&a, ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+}
+
 static void rest_set(tn_t *tn, int level)
 {
     if (level < 0) level = 0;
     if (level > 100) level = 100;
     if (level == tn->rest_level) return;
     const bool waking = level > tn->rest_level;
+    const int from = tn->rest_shown >= 0 && tn->rest_shown <= 100 ? tn->rest_shown : (tn->rest_level > 100 ? 100 : tn->rest_level);
     tn->rest_level = level;
     if (!tn->veil) {
         tn->veil = lv_obj_create(lv_display_get_layer_top(tn->display));
@@ -802,15 +832,22 @@ static void rest_set(tn_t *tn, int level)
     /* While it rests the veil takes the touch that wakes it: rest_tick says
      * when that is. A glass that is only dim, as an awake one is at night,
      * still answers a touch. */
-    if (tn->host.brightness) { tn->host.brightness(level, tn->host.ctx); return; }
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, tn->veil);
-    lv_anim_set_exec_cb(&a, veil_opa);
-    lv_anim_set_values(&a, lv_obj_get_style_bg_opa(tn->veil, 0), (100 - level) * 255 / 100);
-    lv_anim_set_duration(&a, waking ? 180 : 900);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-    lv_anim_start(&a);
+    rest_fade(tn, from, level, waking ? 180 : 900);
+}
+
+/* One of a screen's panels has taken another's place (its timetable, or a
+ * hand): the glass comes up from dark over a moment, so the change reads as
+ * a change and not as a page that jumped. A save of the panel that is up
+ * changes nothing here. */
+static void rest_rise(tn_t *tn)
+{
+    if (tn->theme.ink || tn->rest_level <= 0 || tn->rest_level > 100) return;
+    if (!tn->host.brightness && !tn->veil) {
+        const int level = tn->rest_level;
+        tn->rest_level = 101;
+        rest_set(tn, level);   /* makes the veil */
+    }
+    rest_fade(tn, 0, tn->rest_level, 420);
 }
 
 static int clock_minutes(const char *s)
@@ -943,6 +980,7 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     tn_theme_pick(&tn->theme, NULL, glass);
     tn->clock_timer = lv_timer_create(clock_timer, 1000, tn);
     tn->rest_level = 100;
+    tn->rest_shown = 100;
     tn->alarm_rang = tn->alarm_again = -1;
     tn->rest_timer = lv_timer_create(rest_tick, 250, tn);
     return tn;
@@ -1021,6 +1059,8 @@ void tn_destroy(tn_t *tn)
 {
     if (!tn) return;
     tn_touch_mark(tn, false);
+    lv_anim_delete(tn, rest_light);
+    if (tn->opened) lv_obj_delete(tn->opened);
     lv_timer_delete(tn->clock_timer);
     if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
     lv_timer_delete(tn->rest_timer);
@@ -1059,6 +1099,10 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
         return false;
     }
     bool first = tn->scene == NULL;
+    const char *panel = tn_str(scene, "_panel", "");
+    const bool another = !first && panel[0] && tn->panel[0] && strcmp(panel, tn->panel) != 0;
+    snprintf(tn->panel, sizeof tn->panel, "%s", panel);
+    if (tn->opened) lv_obj_delete(tn->opened);   /* a picture opened over the scene that is leaving */
     /* The alerts of the scene that is leaving hold on to its nodes: they go first. */
     if (tn->alerts) { lv_obj_delete(tn->alerts); tn->alerts = NULL; }
     cJSON_Delete(tn->scene);
@@ -1127,5 +1171,6 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     tn_build_alerts(tn);
     free(old_checker);
     free(old_stripes);
+    if (another) rest_rise(tn);
     return true;
 }

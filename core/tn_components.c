@@ -2489,6 +2489,10 @@ typedef struct picture_s {
     tn_t *tn; lv_obj_t *holder, *image; char key[40]; int32_t asked_w, asked_h; lv_timer_t *again; uint32_t asked_at; bool waiting;
     bool plays;                 /* a camera as it is: frames one after another */
     uint32_t every_ms;          /* ...no closer together than this */
+    uint32_t again_ms;          /* how often it is asked for again, when it is (0: never) */
+    bool quiet;                 /* asks for nothing: it has been tapped open, and the picture over it has its key */
+    bool shown;                 /* has had a picture: the next one is a change, and fades in */
+    struct picture_s *from;     /* for a picture opened to the whole glass: the one that was tapped */
     bool direct;                /* its frames go to the glass past LVGL */
     lv_area_t rect;             /* the part of the glass it has */
     int32_t fx, fy, fw, fh;     /* the frame's corner on the glass, and its size */
@@ -2507,6 +2511,11 @@ typedef struct picture_s {
     uint32_t busy_at;           /* much of it changing, often: since when, and how often */
     int busy;
 } picture_t;
+
+static void picture_opa(void *obj, int32_t v) { lv_obj_set_style_opa(obj, (lv_opa_t)v, 0); }
+static struct picture_s *s_opened_from;   /* the picture whose tap opened the one over the page */
+static void picture_live(lv_timer_t *timer);
+static void picture_again(lv_timer_t *timer);
 
 static picture_t *s_glass_of;        /* one camera at a time has the glass: the one that began first */
 static bool s_glass_quiet;           /* what is asked to be drawn again here is not a change to follow */
@@ -2927,6 +2936,7 @@ bool tn_glass_rect(const tn_t *tn, int32_t out[4])
 
 static void picture_ask(picture_t *p, bool again)
 {
+    if (p->quiet) return;
     const int32_t w = lv_obj_get_content_width(p->holder), h = lv_obj_get_content_height(p->holder);
     if (w <= 0 || h <= 0 || !p->tn->host.image_wanted) return;
     if (!again && w == p->asked_w && h == p->asked_h) return;
@@ -2954,6 +2964,20 @@ static void picture_show(picture_t *p)
         lv_obj_center(p->image);
         lv_obj_invalidate(p->image);
         s_glass_quiet = quiet;
+        /* A picture that takes another's place on a lit glass (the next
+         * album's cover) comes up over a moment. A camera's frames do not:
+         * there is one every moment. */
+        if (p->shown && !p->plays && !p->tn->theme.ink) {
+            lv_anim_t a;
+            lv_anim_init(&a);
+            lv_anim_set_var(&a, p->image);
+            lv_anim_set_exec_cb(&a, picture_opa);
+            lv_anim_set_values(&a, LV_OPA_TRANSP, LV_OPA_COVER);
+            lv_anim_set_duration(&a, 320);
+            lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+            lv_anim_start(&a);
+        }
+        p->shown = true;
         if (p->plays) glass_begin(p);
     }
     /* A camera's next frame is asked for now, not when this one has been
@@ -2979,7 +3003,118 @@ static void picture_gone(lv_event_t *e)
     picture_t *p = lv_event_get_user_data(e);
     if (p->again) lv_timer_delete(p->again);
     p->again = NULL;
+    lv_anim_delete(p->image, picture_opa);
     glass_end(p, true);
+    /* The picture opened from this one goes with it; one that was opened
+     * gives its key back to the one it came from. */
+    if (p->tn->opened && s_opened_from == p) {
+        s_opened_from = NULL;
+        lv_obj_delete(p->tn->opened);
+    }
+    if (p->from) {
+        p->from->quiet = false;
+        if (s_opened_from == p->from) picture_ask(p->from, true);
+    }
+}
+
+/* ---- a picture tapped open to the whole glass ("open": true) ------------------
+ *
+ * A camera in a tile is a glance; a tap on it is a wish to look. The tap puts
+ * the same picture over the page on the whole glass: a dark sheet grows from
+ * the tile to the edges, and the picture is asked for at that size and shown
+ * as it comes (a camera goes on playing, and has the glass to itself, so it
+ * plays at its best). A tap anywhere puts it away, and so does a turn of the
+ * page. While it is open the tile asks for nothing: there is one picture
+ * under a key, and it is the large one. */
+static picture_t *picture_of(tn_t *tn, lv_obj_t *holder);
+
+static void opened_gone(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    tn->opened = NULL;
+    picture_t *from = s_opened_from;
+    s_opened_from = NULL;
+    if (from) {
+        from->quiet = false;
+        from->asked_w = from->asked_h = 0;   /* at its own size again */
+        picture_ask(from, true);
+    }
+}
+
+static void opened_tapped(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    if (tn->opened) lv_obj_delete_async(tn->opened);
+}
+
+static void opened_w(void *o, int32_t v) { lv_obj_set_width(o, v); }
+static void opened_h(void *o, int32_t v) { lv_obj_set_height(o, v); }
+static void opened_x(void *o, int32_t v) { lv_obj_set_x(o, v); }
+static void opened_y(void *o, int32_t v) { lv_obj_set_y(o, v); }
+
+/* The sheet has reached the edges: the picture goes on it. */
+static void opened_ready(lv_anim_t *a)
+{
+    lv_obj_t *sheet = a->var;
+    tn_t *tn = lv_obj_get_user_data(sheet);
+    picture_t *from = s_opened_from;
+    if (!tn || tn->opened != sheet || !from) return;
+    lv_obj_t *holder = tn_build_picture(tn, sheet, from->key);
+    if (!holder) return;
+    picture_t *p = picture_of(tn, holder);
+    if (!p) return;
+    p->from = from;
+    p->plays = from->plays;
+    p->every_ms = from->every_ms;
+    p->again_ms = from->again_ms;
+    if (p->plays) p->again = lv_timer_create(picture_live, p->every_ms, p);
+    else if (p->again_ms) p->again = lv_timer_create(picture_again, p->again_ms, p);
+}
+
+static void picture_open(lv_event_t *e)
+{
+    picture_t *p = lv_event_get_user_data(e);
+    tn_t *tn = p->tn;
+    if (tn->opened || !tn_image(tn, p->key)) return;
+    lv_obj_t *top = lv_display_get_layer_top(tn->display);
+    lv_obj_t *sheet = box(top);
+    lv_obj_set_user_data(sheet, tn);
+    lv_obj_set_style_bg_color(sheet, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
+    lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(sheet, opened_tapped, LV_EVENT_CLICKED, tn);
+    lv_obj_add_event_cb(sheet, opened_gone, LV_EVENT_DELETE, tn);
+    lv_obj_move_to_index(sheet, 0);   /* under an alert, the lock and the dark of a resting glass */
+    tn->opened = sheet;
+    s_opened_from = p;
+    p->quiet = true;
+    const int32_t w = lv_display_get_horizontal_resolution(tn->display), h = lv_display_get_vertical_resolution(tn->display);
+    lv_area_t at;
+    lv_obj_get_coords(p->holder, &at);
+    const struct { lv_anim_exec_xcb_t set; int32_t from, to; } moves[] = {
+        {opened_x, at.x1, 0}, {opened_y, at.y1, 0}, {opened_w, lv_area_get_width(&at), w}, {opened_h, lv_area_get_height(&at), h}};
+    lv_obj_set_pos(sheet, at.x1, at.y1);
+    lv_obj_set_size(sheet, lv_area_get_width(&at), lv_area_get_height(&at));
+    for (size_t i = 0; i < 4; i++) {
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, sheet);
+        lv_anim_set_exec_cb(&a, moves[i].set);
+        lv_anim_set_values(&a, moves[i].from, moves[i].to);
+        lv_anim_set_duration(&a, tn->theme.ink ? 0 : 200);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+        if (i == 3) lv_anim_set_completed_cb(&a, opened_ready);
+        lv_anim_start(&a);
+    }
+}
+
+/* "open": true on an image: a tap opens it to the whole glass. */
+static void picture_opens(tn_t *tn, lv_obj_t *holder)
+{
+    picture_t *p = picture_of(tn, holder);
+    if (!p) return;
+    lv_obj_add_flag(holder, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(holder, picture_open, LV_EVENT_CLICKED, p);
 }
 
 /* A live picture asks for the next one when the last has come, and no faster
@@ -3017,6 +3152,7 @@ static void picture_every(tn_t *tn, lv_obj_t *holder, const cJSON *node)
         picture_t *p = b->state;
         if (p->again) continue;
         p->plays = runs;
+        p->again_ms = runs ? 0 : (uint32_t)((seconds < least ? least : seconds) * 1000);
         if (runs && tn->host.glass_rows && s_glass_display != tn->display) {
             lv_display_add_event_cb(tn->display, glass_changed, LV_EVENT_INVALIDATE_AREA, NULL);
             lv_display_add_event_cb(tn->display, glass_check, LV_EVENT_REFR_START, NULL);
@@ -3053,12 +3189,21 @@ lv_obj_t *tn_build_picture(tn_t *tn, lv_obj_t *parent, const char *key)
     return p->holder;
 }
 
+static void picture_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first);
+static picture_t *picture_of(tn_t *tn, lv_obj_t *holder)
+{
+    for (int i = 0; i < tn->binding_count; i++)
+        if (tn->bindings[i].obj == holder && tn->bindings[i].apply == picture_apply) return tn->bindings[i].state;
+    return NULL;
+}
+
 static lv_obj_t *build_image(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     const char *key = tn_str(node, "bind", "");
     if (!tn_flag(node, "frame", true)) {   /* the bare picture */
         lv_obj_t *bare = tn_build_picture(tn, parent, key);
         picture_every(tn, bare, node);
+        if (bare && tn_flag(node, "open", false)) picture_opens(tn, bare);
         return bare;
     }
     lv_obj_t *c = card(tn, parent);
@@ -3068,6 +3213,7 @@ static lv_obj_t *build_image(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         lv_obj_set_width(picture, lv_pct(100));
         lv_obj_set_flex_grow(picture, 1);
         picture_every(tn, picture, node);
+        if (tn_flag(node, "open", false)) picture_opens(tn, picture);
     }
     return c;
 }

@@ -396,6 +396,10 @@ on from a layer the renderer keeps, and the host leaves out of what it flushes t
 happens only while the camera is plainly in view (the page is still, nothing above the camera is see-through or
 turned, no corner is rounded off); otherwise it is drawn the usual way. A scene needs to say nothing for it.
 
+`"open": true` on an image makes a tap open it to the whole glass; a tap anywhere, or a turn of the page, puts it
+away. The picture is asked for again at that size, and a camera goes on playing there. A picture that takes
+another's place fades in on a lit glass; a playing camera's frames do not.
+
 ## Values
 
 `bind`, `history` and `caption_bind` name keys. A key may also be a path into a value: `picked.title` is the `title` of
