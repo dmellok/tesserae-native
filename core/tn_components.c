@@ -485,6 +485,33 @@ static number_t *number_row(tn_t *tn, lv_obj_t *parent, const cJSON *node, tn_ty
 
 /* ---- a line of history ---------------------------------------------------- */
 
+/* A history is a list of numbers, oldest first, or an object whose "points"
+ * are that list (with "from" and "to", the times of the first and the last).
+ * Either way, the list. A null in it is a gap. */
+static const cJSON *history_points(const cJSON *value)
+{
+    return cJSON_IsObject(value) ? cJSON_GetObjectItemCaseSensitive(value, "points") : value;
+}
+
+/* The older chart's points, in hundredths. LVGL's chart works its sums out on a
+ * missing point before it leaves it out, so a gap there holds the last value
+ * (the first that is known, before any). The graph drawn by itself shows gaps. */
+static void history_hundredths(const cJSON *list, int32_t *points, int count)
+{
+    int32_t last = 0;
+    bool known = false;
+    for (int i = 0; i < count; i++) {
+        const cJSON *v = cJSON_GetArrayItem(list, i);
+        if (!known) {   /* before the first number: the first number */
+            for (const cJSON *ahead = v; ahead && !known; ahead = ahead->next)
+                if (cJSON_IsNumber(ahead)) { last = (int32_t)lround(ahead->valuedouble * 100.0); known = true; }
+        }
+        if (cJSON_IsNumber(v)) last = (int32_t)lround(v->valuedouble * 100.0);
+        else if (!cJSON_IsNull(v)) last = 0;   /* as it always was: what is not a number is nought */
+        points[i] = last;
+    }
+}
+
 typedef struct {
     lv_obj_t *chart;
     lv_chart_series_t *series;
@@ -496,6 +523,7 @@ static void history_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fi
 {
     (void)tn; (void)first;
     history_t *h = b->state;
+    value = history_points(value);
     int count = cJSON_IsArray(value) ? cJSON_GetArraySize(value) : 0;
     if (count < 2) { lv_obj_add_flag(h->chart, LV_OBJ_FLAG_HIDDEN); return; }
     lv_obj_remove_flag(h->chart, LV_OBJ_FLAG_HIDDEN);
@@ -504,9 +532,8 @@ static void history_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fi
     h->points = points;
     h->count = count;
     int32_t lo = INT32_MAX, hi = INT32_MIN;
+    history_hundredths(value, points, count);
     for (int i = 0; i < count; i++) {
-        const cJSON *v = cJSON_GetArrayItem(value, i);
-        points[i] = (int32_t)lround((cJSON_IsNumber(v) ? v->valuedouble : 0) * 100.0);
         if (points[i] < lo) lo = points[i];
         if (points[i] > hi) hi = points[i];
     }
@@ -1294,8 +1321,11 @@ static lv_obj_t *build_chart(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         number_t *n = number_row(tn, c, node, TN_TYPE_TITLE, NULL);
         if (n) tn_bind(tn, now, c, number_apply, n);
     }
-    if (cJSON_GetObjectItemCaseSensitive(node, "kind") || cJSON_GetObjectItemCaseSensitive(node, "history2") ||
-        cJSON_GetObjectItemCaseSensitive(node, "range")) {
+    static const char *GRAPH_KEYS[] = {"kind", "history2", "range", "series", "axes", "grid", "legend", "scrub", "stacked"};
+    bool graphed = false;
+    for (size_t i = 0; i < sizeof GRAPH_KEYS / sizeof *GRAPH_KEYS; i++)
+        graphed |= cJSON_GetObjectItemCaseSensitive(node, GRAPH_KEYS[i]) != NULL;
+    if (graphed) {
         build_graph(tn, c, node);
     } else {
         history(tn, c, c, tn_str(node, "history", ""), 0);
@@ -4145,16 +4175,14 @@ static void graph_range(graph_t *g)
 
 static void graph_take(graph_t *g, int s, const cJSON *value)
 {
+    value = history_points(value);
     const int count = cJSON_IsArray(value) ? cJSON_GetArraySize(value) : 0;
     if (count < 2) { g->count[s] = 0; if (s == 0) lv_obj_add_flag(g->chart, LV_OBJ_FLAG_HIDDEN); return; }
     int32_t *points = realloc(g->points[s], (size_t)count * sizeof *points);
     if (!points) return;
     g->points[s] = points;
     g->count[s] = count;
-    for (int i = 0; i < count; i++) {
-        const cJSON *v = cJSON_GetArrayItem(value, i);
-        points[i] = (int32_t)lround((cJSON_IsNumber(v) ? v->valuedouble : 0) * 100.0);
-    }
+    history_hundredths(value, points, count);
     if (s == 0) {
         lv_obj_remove_flag(g->chart, LV_OBJ_FLAG_HIDDEN);
         lv_chart_set_point_count(g->chart, (uint32_t)count);
@@ -4181,7 +4209,7 @@ static void graph_gone(lv_event_t *e)
     free(g->points[1]);
 }
 
-static lv_obj_t *build_graph(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+static lv_obj_t *graph_chart(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     const tn_theme_t *t = &tn->theme;
     graph_t *g = calloc(1, sizeof *g);
@@ -4235,6 +4263,1212 @@ static lv_obj_t *build_graph(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         if (two) { two->g = g; tn_bind(tn, second, c, graph_apply_second, two); }
     }
     return wrap;
+}
+
+/* ---- a graph that is drawn by itself -------------------------------------------
+ *
+ * With "series" (or any of "axes", "grid", "legend", "scrub", "stacked", or a
+ * kind of "area" or "step") a graph is drawn in one pass on a draw event, like
+ * the heat map: lines, areas, steps, bars, a band of each point's range, the
+ * mean, the grid, the scales, the times along the foot and a legend. A finger
+ * on a lit glass reads it: a line where it is, a dot on each series and their
+ * values. Nothing is made per frame; the values are taken when they come. */
+
+#define PLOT_MAX 6          /* series in one graph */
+#define PLOT_POINTS 720     /* the most points kept of one series: more are averaged down */
+#define PLOT_TEXTS 72       /* words a draw may write */
+
+typedef enum { PLOT_LINE, PLOT_AREA, PLOT_STEP, PLOT_BARS } plot_kind_t;
+
+static bool hex_of(const cJSON *value, const char *field, lv_color_t *out);
+
+typedef struct {
+    char key[64], label[32], unit[12], tint[40], field[24];
+    lv_color_t color;
+    int precision;
+    plot_kind_t kind;
+    bool right, band, average, binary;
+    int32_t dash;           /* paper: a dashed line, so series are told apart in grey */
+    bool hollow;            /* paper of two inks: a bar drawn as an outline */
+    lv_opa_t fill_opa;      /* an area's or a band's */
+    float *v, *lo, *hi;     /* NAN is a gap; lo and hi are each point's range, when given */
+    int n, cap;             /* points, and how many v has room for (three floats each) */
+    double from, to;        /* epoch seconds of the first and last point; to <= from: no times */
+    float mean;
+    bool has_mean;
+} plot_series_t;
+
+typedef struct { bool used, binary; double lo, hi, tlo, step; int ticks, dec; const char *unit; } plot_axis_t;
+
+typedef struct {
+    tn_t *tn;
+    lv_obj_t *obj;
+    plot_series_t s[PLOT_MAX];
+    int count;
+    bool stacked, axes, grid, legend, scrub, base, range, bars, own_font;
+    int precision;
+    char unit[12];
+    int zone;               /* seconds east of UTC, when a history says ("tz") */
+    bool zone_given;
+    float *stack;           /* per slot: what stands under the next bar, above and below zero */
+    int stack_cap;
+    double stack_lo, stack_hi;
+    bool timed;
+    double t0, t1;          /* the times at the left and right edges */
+    int slots;              /* untimed bars: how many places */
+    /* What the last draw worked out, for the finger. */
+    lv_area_t area;
+    plot_axis_t ax[2];
+    bool down, moved;
+    int32_t fx, press_x, press_y;
+    char text[PLOT_TEXTS][40];
+    int texts;
+} plot_t;
+
+typedef struct { plot_t *p; int i; } plot_ref_t;
+
+/* ---- taking the values ---- */
+
+static void plot_frame(plot_t *p)
+{
+    /* Timed when every series that has points says when they are. */
+    p->timed = false;
+    p->bars = false;
+    p->slots = 0;
+    double t0 = 0, t1 = 0, slot = 0;
+    bool any = false, all_timed = true;
+    for (int k = 0; k < p->count; k++) {
+        const plot_series_t *s = &p->s[k];
+        if (s->kind == PLOT_BARS) p->bars = true;
+        if (s->n == 0) continue;
+        if (s->n > p->slots) p->slots = s->n;
+        if (!(s->to > s->from)) { all_timed = false; continue; }
+        if (!any || s->from < t0) t0 = s->from;
+        if (!any || s->to > t1) t1 = s->to;
+        if (s->kind == PLOT_BARS && s->n > 1) {
+            const double dt = (s->to - s->from) / (s->n - 1);
+            if (slot == 0 || dt < slot) slot = dt;
+        }
+        any = true;
+    }
+    if (any && all_timed) {
+        p->timed = true;
+        /* A bar stands on its time, so half of one is room at either end. */
+        if (p->bars) { if (slot <= 0) slot = (t1 - t0) > 0 ? (t1 - t0) : 3600; t0 -= slot / 2; t1 += slot / 2; }
+        p->t0 = t0;
+        p->t1 = t1 > t0 ? t1 : t0 + 1;
+    }
+    /* Stacked bars: what all of them come to at each place, for the scale. */
+    p->stack_lo = p->stack_hi = 0;
+    if (p->stacked && p->slots > p->stack_cap) {
+        float *grown = realloc(p->stack, (size_t)p->slots * 2 * sizeof *grown);
+        if (grown) { p->stack = grown; p->stack_cap = p->slots; }
+    }
+    if (p->stacked && p->stack && p->slots <= p->stack_cap) {
+        for (int i = 0; i < p->slots; i++) {
+            float up = 0, down = 0;
+            for (int k = 0; k < p->count; k++) {
+                const plot_series_t *s = &p->s[k];
+                if (s->kind != PLOT_BARS || i >= s->n || isnan(s->v[i])) continue;
+                if (s->v[i] >= 0) up += s->v[i]; else down += s->v[i];
+            }
+            if (up > p->stack_hi) p->stack_hi = up;
+            if (down < p->stack_lo) p->stack_lo = down;
+        }
+    }
+}
+
+static float plot_number(const cJSON *v) { return cJSON_IsNumber(v) ? (float)v->valuedouble : NAN; }
+
+static void plot_take(plot_t *p, int k, const cJSON *value)
+{
+    plot_series_t *s = &p->s[k];
+    const cJSON *points = history_points(value), *mins = NULL, *maxes = NULL;
+    s->from = s->to = 0;
+    if (cJSON_IsObject(value)) {
+        s->from = when_of(cJSON_GetObjectItemCaseSensitive(value, "from"));
+        s->to = when_of(cJSON_GetObjectItemCaseSensitive(value, "to"));
+        mins = cJSON_GetObjectItemCaseSensitive(value, "min");
+        maxes = cJSON_GetObjectItemCaseSensitive(value, "max");
+        const cJSON *tz = cJSON_GetObjectItemCaseSensitive(value, "tz");
+        if (cJSON_IsNumber(tz)) { p->zone = (int)tz->valuedouble; p->zone_given = true; }
+    }
+    const int count = cJSON_IsArray(points) ? cJSON_GetArraySize(points) : 0;
+    const bool ranged = cJSON_GetArraySize(mins) == count && cJSON_GetArraySize(maxes) == count && count > 0;
+    const int n = count > PLOT_POINTS ? PLOT_POINTS : count;
+    if (n > s->cap || !s->v) {
+        float *grown = realloc(s->v, (size_t)(n ? n : 1) * 3 * sizeof *grown);
+        if (!grown) { s->n = 0; lv_obj_invalidate(p->obj); return; }
+        s->v = grown;
+        s->cap = n ? n : 1;
+    }
+    s->lo = ranged ? s->v + n : NULL;
+    s->hi = ranged ? s->v + 2 * n : NULL;
+    /* More points than a glass has room for are averaged down; a point's
+     * range becomes the range of those it stands for. */
+    const cJSON *item = points ? points->child : NULL, *lo = ranged ? mins->child : NULL, *hi = ranged ? maxes->child : NULL;
+    double sum = 0;
+    int seen = 0;
+    s->binary = true;
+    for (int i = 0; i < n; i++) {
+        const int upto = (int)((int64_t)(i + 1) * count / n);
+        int took = 0, at = (int)((int64_t)i * count / n);
+        double total = 0;
+        float least = NAN, most = NAN;
+        for (; at < upto && item; at++, item = item->next) {
+            const float v = plot_number(item);
+            if (!isnan(v)) { total += v; took++; }
+            if (lo) { const float a = plot_number(lo); if (!isnan(a) && (isnan(least) || a < least)) least = a; lo = lo->next; }
+            if (hi) { const float b = plot_number(hi); if (!isnan(b) && (isnan(most) || b > most)) most = b; hi = hi->next; }
+        }
+        s->v[i] = took ? (float)(total / took) : NAN;
+        if (ranged) { s->lo[i] = least; s->hi[i] = most; }
+        if (took) {
+            sum += s->v[i];
+            seen++;
+            if (s->v[i] != 0.0f && s->v[i] != 1.0f) s->binary = false;
+        }
+    }
+    s->n = seen ? n : 0;
+    s->has_mean = seen > 0;
+    s->mean = seen ? (float)(sum / seen) : 0;
+    if (!seen) s->binary = false;
+    plot_frame(p);
+    lv_obj_invalidate(p->obj);
+}
+
+static void plot_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    const plot_ref_t *r = b->state;
+    plot_take(r->p, r->i, value);
+}
+
+/* A series' colour held as a value ("@key"): followed as it changes. */
+static void plot_tint(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn; (void)first;
+    const plot_ref_t *r = b->state;
+    plot_series_t *s = &r->p->s[r->i];
+    if (hex_of(value, s->field, &s->color)) lv_obj_invalidate(r->p->obj);
+}
+
+static void plot_gone(lv_event_t *e)
+{
+    plot_t *p = lv_event_get_user_data(e);
+    for (int k = 0; k < p->count; k++) free(p->s[k].v);
+    free(p->stack);
+    free(p);
+}
+
+/* ---- words ---- */
+
+/* Somewhere for a word to stay while it is drawn: a draw task reads it later. */
+static char *plot_text(plot_t *p)
+{
+    if (p->texts >= PLOT_TEXTS) return NULL;
+    char *t = p->text[p->texts++];
+    t[0] = 0;
+    return t;
+}
+
+static int32_t plot_width_of(const char *s, const lv_font_t *font)
+{
+    lv_point_t size;
+    lv_text_get_size(&size, s, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return size.x;
+}
+
+/* A word with its middle (align 0), its left (-1) or its right (1) at x, its middle at y. */
+static void plot_word(plot_t *p, lv_layer_t *layer, const char *s, const lv_font_t *font, lv_color_t c, lv_opa_t opa,
+                      int32_t x, int32_t y, int align)
+{
+    if (!s || !s[0]) return;
+    char *keep = plot_text(p);
+    if (!keep) return;
+    snprintf(keep, sizeof p->text[0], "%s", s);
+    const int32_t w = plot_width_of(keep, font), h = font->line_height;
+    lv_draw_label_dsc_t d;
+    lv_draw_label_dsc_init(&d);
+    d.text = keep;
+    d.font = font;
+    d.color = c;
+    d.opa = opa;
+    lv_area_t a;
+    a.x1 = align < 0 ? x : align > 0 ? x - w : x - w / 2;
+    a.x2 = a.x1 + w;
+    a.y1 = y - h / 2;
+    a.y2 = a.y1 + h;
+    lv_draw_label(layer, &d, &a);
+}
+
+/* A unit that is a word stands a space from its figure (500 W, 7 kWh); a sign does not (21°, 55%). */
+static bool plot_spaced(const char *unit)
+{
+    return unit && isalpha((unsigned char)unit[0]);
+}
+
+static void plot_format(char *out, size_t len, double v, int precision, const char *unit, bool binary)
+{
+    if (binary) { snprintf(out, len, "%s", v >= 0.5 ? "on" : "off"); return; }
+    char number[32];
+    format_number(number, sizeof number, v, precision);
+    snprintf(out, len, "%s%s%s", number, plot_spaced(unit) ? " " : "", unit ? unit : "");
+}
+
+static const char *WEEKDAY3[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+static const char *MONTH3[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+/* The glass's distance from UTC, in seconds: what the house says, or the
+ * host's clock against the chip's, or the C library's. 0 when none of them
+ * can be believed (a clock not yet set). */
+static int plot_zone(const plot_t *p)
+{
+    if (p->zone_given) return p->zone;
+    const tn_t *tn = p->tn;
+    const time_t utc = time(NULL);
+    if (utc < 1600000000) return 0;
+    struct tm now;
+    if (tn->host.local_time) {
+        if (!tn->host.local_time(&now, tn->host.ctx)) return 0;
+    } else {
+        struct tm *lt = localtime(&utc);
+        if (!lt) return 0;
+        now = *lt;
+    }
+    const int64_t local = days_from_civil(now.tm_year + 1900, now.tm_mon + 1, now.tm_mday) * 86400 +
+                          now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec;
+    int64_t off = local - (int64_t)utc;
+    off = (off >= 0 ? off + 450 : off - 450) / 900 * 900;   /* zones go by quarter hours */
+    return off > 14 * 3600 || off < -14 * 3600 ? 0 : (int)off;
+}
+
+static bool plot_civil(double t, int zone, struct tm *out)
+{
+    const time_t local = (time_t)floor(t) + zone;
+    return gmtime_r(&local, out) != NULL;
+}
+
+/* ---- the scale ---- */
+
+static double plot_nice(double raw)
+{
+    if (!(raw > 0)) return 1;
+    const double e = pow(10, floor(log10(raw))), f = raw / e;
+    return (f <= 1.0001 ? 1 : f <= 2.0001 ? 2 : f <= 5.0001 ? 5 : 10) * e;
+}
+
+static void plot_scale(plot_t *p, int a, int32_t h, int32_t line_h, int intervals)
+{
+    plot_axis_t *x = &p->ax[a];
+    double lo = INFINITY, hi = -INFINITY;
+    bool bars = false, binary = true;
+    x->used = false;
+    x->unit = p->unit;
+    int prec = p->precision;
+    for (int k = 0; k < p->count; k++) {
+        const plot_series_t *s = &p->s[k];
+        if ((int)s->right != a) continue;
+        if (!x->used) { x->unit = s->unit; prec = s->precision; }
+        x->used = true;
+        if (s->n == 0) continue;
+        binary &= s->binary;
+        if (s->kind == PLOT_BARS) bars = true;
+        for (int i = 0; i < s->n; i++) {
+            float v = s->v[i];
+            if (isnan(v)) continue;
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+            if (s->band && s->lo && !isnan(s->lo[i]) && s->lo[i] < lo) lo = s->lo[i];
+            if (s->band && s->hi && !isnan(s->hi[i]) && s->hi[i] > hi) hi = s->hi[i];
+        }
+        if (s->kind == PLOT_BARS && p->stacked) { if (p->stack_hi > hi) hi = p->stack_hi; if (p->stack_lo < lo) lo = p->stack_lo; }
+    }
+    if (!x->used || lo > hi) { x->lo = 0; x->hi = 1; x->tlo = 0; x->step = 1; x->ticks = 1; x->dec = 0; x->binary = false; return; }
+    x->binary = binary;
+    if (binary) {   /* on and off: two lines, with room for a step on either */
+        x->tlo = 0; x->step = 1; x->ticks = 1; x->dec = 0;
+        x->lo = -0.18; x->hi = 1.18;
+        return;
+    }
+    if (bars && lo > 0) lo = 0;   /* bars stand on nothing, so their heights compare */
+    if (bars && hi < 0) hi = 0;
+    double span = hi - lo;
+    if (span <= 0) { span = fabs(hi) > 0 ? fabs(hi) * 0.2 : 1; lo -= span / 2; hi += span / 2; }
+    if (!p->axes) {   /* bare, as the older graph: a little room above and below */
+        const double room = span / 8;
+        x->lo = bars && lo >= 0 ? lo : lo - room;
+        x->hi = hi + room;
+        x->tlo = x->lo; x->step = x->hi - x->lo; x->ticks = 1; x->dec = 0;
+        return;
+    }
+    const double pad = span * 0.08;
+    double lo2 = (bars && lo >= 0) ? lo : lo - pad, hi2 = hi + pad;
+    if (lo >= 0 && lo2 < 0) lo2 = 0;
+    int want = (int)(h / (line_h * 3));
+    if (want < 2) want = 2;
+    if (want > 6) want = 6;
+    double step = plot_nice((hi2 - lo2) / (intervals > 0 ? intervals : want));
+    double tlo = floor(lo2 / step + 1e-9) * step;
+    int ticks = (int)ceil((hi2 - tlo) / step - 1e-9);
+    if (intervals > 0) {   /* the second scale keeps the first's lines */
+        while (tlo + intervals * step < hi2 - 1e-9) { step = plot_nice(step * 1.01); tlo = floor(lo2 / step + 1e-9) * step; }
+        ticks = intervals;
+    }
+    if (ticks < 1) ticks = 1;
+    x->tlo = tlo;
+    x->step = step;
+    x->ticks = ticks;
+    x->lo = tlo;
+    x->hi = tlo + ticks * step;
+    (void)prec;   /* a scale needs only the figures its steps need, whatever the series' own */
+    x->dec = step >= 1 ? 0 : (int)ceil(-log10(step) - 1e-9);
+}
+
+static int32_t plot_y(const plot_t *p, int a, double v)
+{
+    const plot_axis_t *x = &p->ax[a];
+    const double part = (v - x->lo) / (x->hi - x->lo);
+    return p->area.y2 - (int32_t)lround(part * (p->area.y2 - p->area.y1));
+}
+
+/* Where a series' point i stands across the graph, 0 to 1. */
+static double plot_frac(const plot_t *p, const plot_series_t *s, int i)
+{
+    if (p->timed) {
+        const double dt = s->n > 1 ? (s->to - s->from) / (s->n - 1) : 0;
+        return (s->from + i * dt - p->t0) / (p->t1 - p->t0);
+    }
+    if (p->bars) return (i + 0.5) / (s->n > 0 ? s->n : 1);
+    return s->n > 1 ? (double)i / (s->n - 1) : 0.5;
+}
+
+static int32_t plot_x(const plot_t *p, const plot_series_t *s, int i)
+{
+    return p->area.x1 + (int32_t)lround(plot_frac(p, s, i) * (p->area.x2 - p->area.x1));
+}
+
+/* The point of a series nearest a place across the graph. */
+static int plot_nearest(const plot_t *p, const plot_series_t *s, int32_t x)
+{
+    if (s->n == 0) return -1;
+    const double f = (double)(x - p->area.x1) / (double)(p->area.x2 - p->area.x1 > 0 ? p->area.x2 - p->area.x1 : 1);
+    double at;
+    if (p->timed) {
+        const double dt = s->n > 1 ? (s->to - s->from) / (s->n - 1) : 1;
+        at = (p->t0 + f * (p->t1 - p->t0) - s->from) / (dt > 0 ? dt : 1);
+    } else if (p->bars) at = f * s->n - 0.5;
+    else at = f * (s->n - 1);
+    int i = (int)lround(at);
+    if (i < 0) i = 0;
+    if (i >= s->n) i = s->n - 1;
+    return i;
+}
+
+/* ---- drawing ---- */
+
+/* A stroke from one point to the next; dashed on paper, with the dash carried
+ * on from the last stroke so a dashed line does not start afresh at each point. */
+static void plot_stroke(lv_layer_t *layer, lv_draw_line_dsc_t *d, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
+                        int32_t dash, float *phase)
+{
+    if (dash <= 0) {
+        d->p1.x = x0; d->p1.y = y0; d->p2.x = x1; d->p2.y = y1;
+        lv_draw_line(layer, d);
+        return;
+    }
+    const float len = sqrtf((float)((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)));
+    if (len < 0.5f) return;
+    const float period = (float)dash * 2.0f;
+    float at = 0;
+    while (at < len) {
+        const float in = fmodf(*phase + at, period);
+        const bool on = in < (float)dash;
+        float run = (on ? (float)dash : period) - in;
+        if (at + run > len) run = len - at;
+        if (on) {
+            d->p1.x = x0 + (int32_t)lroundf((x1 - x0) * at / len);
+            d->p1.y = y0 + (int32_t)lroundf((y1 - y0) * at / len);
+            d->p2.x = x0 + (int32_t)lroundf((x1 - x0) * (at + run) / len);
+            d->p2.y = y0 + (int32_t)lroundf((y1 - y0) * (at + run) / len);
+            lv_draw_line(layer, d);
+        }
+        at += run;
+    }
+    *phase = fmodf(*phase + len, period);
+}
+
+static void plot_rect(lv_layer_t *layer, lv_color_t c, lv_opa_t opa, int32_t radius, int32_t x1, int32_t y1, int32_t x2, int32_t y2)
+{
+    if (x2 < x1 || y2 < y1) return;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = c;
+    d.bg_opa = opa;
+    d.radius = radius;
+    lv_area_t a = {x1, y1, x2, y2};
+    lv_draw_rect(layer, &d, &a);
+}
+
+/* Between two points, the ground from a to b, filled a column of pixels at a
+ * time: flat, with no seam where one piece meets the next (two triangles with
+ * soft edges leave a line between them), and its top under the line drawn over
+ * it. A run of columns of the same height is one rectangle. */
+static void plot_quad(lv_layer_t *layer, lv_color_t c, lv_opa_t opa, int32_t x0, int32_t a0, int32_t b0, int32_t x1, int32_t a1, int32_t b1,
+                      bool last)
+{
+    if (x1 < x0) return;
+    const int32_t end = last ? x1 : x1 - 1, span = x1 - x0;
+    int32_t run_x = x0, run_top = 0, run_bottom = -1;
+    for (int32_t x = x0; x <= end; x++) {
+        const int32_t a = span ? a0 + (a1 - a0) * (x - x0) / span : a0, b = span ? b0 + (b1 - b0) * (x - x0) / span : b0;
+        const int32_t top = a < b ? a : b, bottom = a < b ? b : a;
+        if (x > x0 && top == run_top && bottom == run_bottom) continue;
+        if (x > x0) plot_rect(layer, c, opa, 0, run_x, run_top, x - 1, run_bottom);
+        run_x = x; run_top = top; run_bottom = bottom;
+    }
+    plot_rect(layer, c, opa, 0, run_x, run_top, end, run_bottom);
+}
+
+static void plot_dot(lv_layer_t *layer, lv_color_t c, lv_color_t ring, int32_t x, int32_t y, int32_t r, int32_t ring_w)
+{
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = c;
+    d.bg_opa = LV_OPA_COVER;
+    d.radius = LV_RADIUS_CIRCLE;
+    d.border_color = ring;
+    d.border_width = ring_w;
+    d.border_opa = ring_w ? LV_OPA_COVER : LV_OPA_TRANSP;
+    lv_area_t a = {x - r, y - r, x + r, y + r};
+    lv_draw_rect(layer, &d, &a);
+}
+
+/* The little mark of a series in the legend and the label a finger brings up. */
+static void plot_swatch(plot_t *p, lv_layer_t *layer, const plot_series_t *s, int32_t x, int32_t y, int32_t w)
+{
+    tn_t *tn = p->tn;
+    const int32_t h = tn_px(tn, 3) > 2 ? tn_px(tn, 3) : 2;
+    if (s->kind == PLOT_BARS || s->kind == PLOT_AREA) {
+        const int32_t side = w * 2 / 3;
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.bg_color = s->color;
+        d.bg_opa = s->hollow ? LV_OPA_TRANSP : LV_OPA_COVER;
+        d.radius = OS7 ? 0 : tn_px(tn, 2);
+        d.border_color = s->color;
+        d.border_width = s->hollow ? tn_px(tn, 2) : 0;
+        lv_area_t a = {x, y - side / 2, x + side - 1, y - side / 2 + side - 1};
+        lv_draw_rect(layer, &d, &a);
+        return;
+    }
+    lv_draw_line_dsc_t d;
+    lv_draw_line_dsc_init(&d);
+    d.color = s->color;
+    d.width = h;
+    d.round_start = d.round_end = !OS7 && !tn->theme.ink;
+    float phase = 0;
+    plot_stroke(layer, &d, x, y, x + w, y, s->dash ? tn_px(tn, 4) : 0, &phase);
+}
+
+typedef struct {
+    tn_t *tn;
+    lv_layer_t *layer;
+    const lv_font_t *font;
+    lv_color_t ink;
+    lv_opa_t muted;
+} plot_pen_t;
+
+/* The times along the foot. */
+static void plot_times(plot_t *p, const plot_pen_t *pen, int32_t y)
+{
+    const double span = p->t1 - p->t0;
+    const int32_t w = p->area.x2 - p->area.x1, gap = tn_px(pen->tn, 14);
+    const int zone = plot_zone(p);
+    char word[24];
+    int32_t last = INT32_MIN;
+    struct tm c;
+#define PLOT_TIME_AT(t, fmt_block) do { \
+        const int32_t x = p->area.x1 + (int32_t)lround(((t) - p->t0) / span * w); \
+        if (x < p->area.x1 - 1 || x > p->area.x2 + 1 || !plot_civil((t), zone, &c)) break; \
+        fmt_block; \
+        const int32_t lw = plot_width_of(word, pen->font); \
+        int32_t cx = x; \
+        if (cx - lw / 2 < p->area.x1) cx = p->area.x1 + lw / 2; \
+        if (cx + lw / 2 > p->area.x2) cx = p->area.x2 - lw / 2; \
+        if (cx - lw / 2 < last + gap) break; \
+        last = cx + lw / 2; \
+        plot_word(p, pen->layer, word, pen->font, pen->ink, pen->muted, cx, y, 0); \
+    } while (0)
+
+    /* Bars of a day or more: each bar has its day under it (or every few). */
+    const plot_series_t *bars = NULL;
+    for (int k = 0; k < p->count && !bars; k++) if (p->s[k].kind == PLOT_BARS && p->s[k].n > 1) bars = &p->s[k];
+    if (bars && (bars->to - bars->from) / (bars->n - 1) >= 20 * 3600.0) {
+        const double dt = (bars->to - bars->from) / (bars->n - 1);
+        const bool week = bars->n * dt <= 8.5 * 86400;
+        const int32_t lw = plot_width_of(week ? "Wed" : "30 Sep", pen->font) + gap;
+        static const int EVERY[] = {1, 2, 7, 14, 28};
+        int every = 0;
+        for (size_t j = 0; j < sizeof EVERY / sizeof *EVERY; j++)
+            if ((bars->n + EVERY[j] - 1) / EVERY[j] * lw <= w && bars->n > EVERY[j]) { every = EVERY[j]; break; }
+        if (!every) return;
+        for (int i = 0; i < bars->n; i += every) {
+            const double t = bars->from + i * dt + 1;
+            PLOT_TIME_AT(t, { if (week) snprintf(word, sizeof word, "%s", WEEKDAY3[c.tm_wday]);
+                              else snprintf(word, sizeof word, "%d %s", c.tm_mday, MONTH3[c.tm_mon]); });
+        }
+        return;
+    }
+    if (span <= 2.5 * 86400) {   /* hours */
+        static const int EVERY[] = {1, 2, 3, 6, 12};
+        const int32_t lw = plot_width_of("00:00", pen->font) * 2 + gap;   /* air between them: a few, not a fence */
+        int every = 0;
+        for (size_t j = 0; j < sizeof EVERY / sizeof *EVERY; j++)
+            if ((span / (EVERY[j] * 3600.0)) * lw <= w) { every = EVERY[j]; break; }
+        if (!every) return;   /* not two of them: none */
+        const double step = every * 3600.0;
+        for (double t = ceil((p->t0 + zone) / step) * step - zone; t <= p->t1; t += step)
+            PLOT_TIME_AT(t, snprintf(word, sizeof word, "%02d:%02d", c.tm_hour, c.tm_min));
+        return;
+    }
+    if (span <= 15 * 86400) {    /* days: the day's name under its middle, or its date */
+        const bool week = span <= 8.5 * 86400;
+        const int32_t lw = plot_width_of(week ? "Wed" : "30 Sep", pen->font) + gap;
+        const int every = (span / 86400.0) * lw <= w ? 1 : (span / 172800.0) * lw <= w ? 2 : 7;
+        const double day = 86400.0;
+        for (double t = floor((p->t0 + zone) / day) * day - zone + day / 2; t <= p->t1; t += every * day) {
+            if (t < p->t0) continue;
+            PLOT_TIME_AT(t, { if (week) snprintf(word, sizeof word, "%s", WEEKDAY3[c.tm_wday]);
+                              else snprintf(word, sizeof word, "%d %s", c.tm_mday, MONTH3[c.tm_mon]); });
+        }
+        return;
+    }
+    if (span <= 120 * 86400) {   /* dates, at midnight */
+        static const int EVERY[] = {1, 2, 7, 14, 28};
+        const int32_t lw = plot_width_of("30 Sep", pen->font) + gap;
+        int every = 28;
+        for (size_t j = 0; j < sizeof EVERY / sizeof *EVERY; j++)
+            if ((span / (EVERY[j] * 86400.0) + 1) * lw <= w) { every = EVERY[j]; break; }
+        const double step = every * 86400.0;
+        /* Weeks start on a Monday: the epoch's first day was a Thursday. */
+        const double shift = every % 7 == 0 ? 4 * 86400.0 : 0;
+        for (double t = ceil((p->t0 + zone + shift) / step) * step - zone - shift; t <= p->t1; t += step)
+            PLOT_TIME_AT(t, snprintf(word, sizeof word, "%d %s", c.tm_mday, MONTH3[c.tm_mon]));
+        return;
+    }
+    /* Months, by their first day. */
+    const int32_t lw = plot_width_of("Sep", pen->font) + gap;
+    const int months = (int)(span / (30.44 * 86400)) + 1;
+    int every = 1;
+    while (every < 12 && (months / every + 1) * lw > w) every = every < 3 ? every + 1 : every * 2;
+    struct tm first;
+    if (!plot_civil(p->t0, zone, &first)) return;
+    int y0 = first.tm_year + 1900, m0 = first.tm_mon + 1;
+    for (int i = 0; i < months + 2; i++) {
+        int m = m0 + i, yy = y0 + (m - 1) / 12;
+        m = (m - 1) % 12 + 1;
+        if ((m - 1) % every) continue;
+        const double t = (double)days_from_civil(yy, m, 1) * 86400.0 - zone;
+        if (t < p->t0) continue;
+        if (t > p->t1) break;
+        PLOT_TIME_AT(t, snprintf(word, sizeof word, "%s", MONTH3[c.tm_mon]));
+    }
+#undef PLOT_TIME_AT
+}
+
+/* When a point was, as the finger's label says it. */
+static void plot_when(const plot_t *p, const plot_series_t *s, int i, char *out, size_t len)
+{
+    out[0] = 0;
+    if (!p->timed || s->n == 0) return;
+    const double dt = s->n > 1 ? (s->to - s->from) / (s->n - 1) : 0, t = s->from + i * dt, span = p->t1 - p->t0;
+    struct tm c;
+    if (!plot_civil(t, plot_zone(p), &c)) return;
+    if (dt >= 20 * 3600.0) {
+        if (span <= 8.5 * 86400) snprintf(out, len, "%s %d %s", WEEKDAY3[c.tm_wday], c.tm_mday, MONTH3[c.tm_mon]);
+        else snprintf(out, len, "%d %s %d", c.tm_mday, MONTH3[c.tm_mon], c.tm_year + 1900);
+    } else if (span <= 26 * 3600.0) snprintf(out, len, "%02d:%02d", c.tm_hour, c.tm_min);
+    else snprintf(out, len, "%s %d %s %02d:%02d", WEEKDAY3[c.tm_wday], c.tm_mday, MONTH3[c.tm_mon], c.tm_hour, c.tm_min);
+}
+
+static void plot_series_draw(plot_t *p, const plot_pen_t *pen, plot_series_t *s, int k, int bar_at, int bar_of)
+{
+    tn_t *tn = p->tn;
+    const tn_theme_t *t = &tn->theme;
+    lv_layer_t *layer = pen->layer;
+    const int a = s->right;
+    if (s->n == 0) return;
+    const int32_t zero = plot_y(p, a, p->ax[a].lo < 0 && p->ax[a].hi > 0 ? 0 : p->ax[a].lo);
+    (void)k;
+    if (s->kind == PLOT_BARS) {
+        /* The width of a place: one point's share of the time, or of the count. */
+        double slot = (double)(p->area.x2 - p->area.x1) / (p->slots > 0 ? p->slots : 1);
+        if (p->timed && s->n > 1) slot = (s->to - s->from) / (s->n - 1) / (p->t1 - p->t0) * (p->area.x2 - p->area.x1);
+        const int32_t gap = tn_px(tn, 3) > 1 ? tn_px(tn, 3) : 1;
+        int32_t bw = (int32_t)(slot * (p->stacked ? 0.72 : 0.78) / (p->stacked ? 1 : bar_of));
+        if (bw > (int32_t)slot - gap) bw = (int32_t)slot - gap;
+        if (bw < 1) bw = 1;
+        const int32_t radius = OS7 ? 0 : (bw / 4 < tn_px(tn, 3) ? bw / 4 : tn_px(tn, 3));
+        for (int i = 0; i < s->n; i++) {
+            if (isnan(s->v[i])) continue;
+            const int32_t cx = plot_x(p, s, i);
+            const int32_t x1 = p->stacked ? cx - bw / 2 : cx - (bw * bar_of) / 2 + bar_at * bw + (bar_of > 1 ? 1 : 0);
+            const int32_t x2 = x1 + bw - 1 - (bar_of > 1 && !p->stacked ? 1 : 0);
+            double from = 0, to = s->v[i];
+            if (p->stacked && p->stack && i < p->stack_cap) {
+                float *under = s->v[i] >= 0 ? &p->stack[i] : &p->stack[p->stack_cap + i];
+                from = *under;
+                to = *under + s->v[i];
+                *under = (float)to;
+            }
+            int32_t ya = plot_y(p, a, from), yb = plot_y(p, a, to);
+            if (!p->stacked) ya = zero;
+            int32_t top = ya < yb ? ya : yb, bottom = ya < yb ? yb : ya;
+            if (p->stacked && from != 0) { if (to >= 0) bottom -= tn_px(tn, 1) > 0 ? tn_px(tn, 1) : 1; else top += 1; }   /* a hair between stacked parts */
+            if (bottom - top < 1) bottom = top + 1;
+            if (s->hollow) {
+                lv_draw_rect_dsc_t d;
+                lv_draw_rect_dsc_init(&d);
+                d.bg_opa = LV_OPA_TRANSP;
+                d.border_color = s->color;
+                d.border_width = tn_px(tn, 2) > 1 ? tn_px(tn, 2) : 1;
+                lv_area_t r = {x1, top, x2, bottom};
+                lv_draw_rect(layer, &d, &r);
+            } else {
+                plot_rect(layer, s->color, LV_OPA_COVER, p->stacked ? 0 : radius, x1, top, x2, bottom);
+            }
+        }
+        return;
+    }
+    /* The band of each point's range, behind its line. */
+    if (s->band && s->lo && s->hi) {
+        int prev = -1;
+        for (int i = 0; i < s->n; i++) {
+            if (isnan(s->lo[i]) || isnan(s->hi[i])) { prev = -1; continue; }
+            if (prev >= 0) {
+                if (t->ink && !t->colour && tn->glass == TN_GLASS_INK2) {
+                    lv_draw_line_dsc_t d;
+                    lv_draw_line_dsc_init(&d);
+                    d.color = s->color; d.width = 1;
+                    float ph = 0;
+                    plot_stroke(layer, &d, plot_x(p, s, prev), plot_y(p, a, s->hi[prev]), plot_x(p, s, i), plot_y(p, a, s->hi[i]), tn_px(tn, 2), &ph);
+                    ph = 0;
+                    plot_stroke(layer, &d, plot_x(p, s, prev), plot_y(p, a, s->lo[prev]), plot_x(p, s, i), plot_y(p, a, s->lo[i]), tn_px(tn, 2), &ph);
+                } else {
+                    const bool last = i + 1 >= s->n || isnan(s->lo[i + 1]) || isnan(s->hi[i + 1]);
+                    plot_quad(layer, t->ink && !t->colour ? t->line : s->color, t->ink && !t->colour ? LV_OPA_COVER : s->fill_opa,
+                              plot_x(p, s, prev), plot_y(p, a, s->hi[prev]), plot_y(p, a, s->lo[prev]),
+                              plot_x(p, s, i), plot_y(p, a, s->hi[i]), plot_y(p, a, s->lo[i]), last);
+                }
+            }
+            prev = i;
+        }
+    }
+    const int32_t width = p->axes ? (OS7 ? 2 * t->unit : tn_px(tn, 2) > 2 ? tn_px(tn, 2) : 2)
+                                  : (OS7 ? 2 * t->unit : tn_px(tn, 3));
+    /* An area, or a step's own ground, down to zero or the foot. */
+    /* With a band there is no ground under the line: the two would read as one
+     * pale mass. Grey paper has one grey to fill with, and a dashed series is
+     * its outline alone. */
+    const bool fills = (s->kind == PLOT_AREA || s->kind == PLOT_STEP) && !(tn->glass == TN_GLASS_INK2 || OS7) &&
+                       !(s->band && s->lo) && !(t->ink && !t->colour && s->dash);
+    const lv_color_t ground = t->ink && !t->colour ? t->line : s->color;
+    const lv_opa_t ground_opa = t->ink && !t->colour ? LV_OPA_COVER
+                                : s->kind == PLOT_STEP ? s->fill_opa * 3 / 4 : s->fill_opa;
+    lv_draw_line_dsc_t d;
+    lv_draw_line_dsc_init(&d);
+    d.color = s->color;
+    d.width = width;
+    d.round_start = d.round_end = !OS7 && !t->ink;
+    float phase = 0;
+    const int32_t dash = s->dash ? tn_px(tn, 5) : 0;
+    int prev = -1;
+    for (int i = 0; i < s->n; i++) {
+        if (isnan(s->v[i])) {
+            /* A point alone between two gaps is a dot, or it would not be seen. */
+            if (prev >= 0 && (prev == 0 || isnan(s->v[prev - 1])) && s->kind != PLOT_STEP)
+                plot_dot(layer, s->color, s->color, plot_x(p, s, prev), plot_y(p, a, s->v[prev]), width, 0);
+            prev = -1;
+            phase = 0;
+            continue;
+        }
+        const int32_t x1 = plot_x(p, s, i), y1 = plot_y(p, a, s->v[i]);
+        if (prev >= 0) {
+            const int32_t x0 = plot_x(p, s, prev), y0 = plot_y(p, a, s->v[prev]);
+            if (s->kind == PLOT_STEP) {
+                if (fills && y0 < zero) plot_rect(layer, ground, ground_opa, 0, x0, y0, x1 - 1, zero);
+                plot_stroke(layer, &d, x0, y0, x1, y0, dash, &phase);
+                if (y1 != y0) plot_stroke(layer, &d, x1, y0, x1, y1, dash, &phase);
+            } else {
+                if (fills) plot_quad(layer, ground, ground_opa, x0, y0, zero, x1, y1, zero, i + 1 >= s->n || isnan(s->v[i + 1]));
+                plot_stroke(layer, &d, x0, y0, x1, y1, dash, &phase);
+            }
+        }
+        prev = i;
+    }
+    if (prev >= 0 && (prev == 0 || isnan(s->v[prev - 1])) && s->kind != PLOT_STEP)
+        plot_dot(layer, s->color, s->color, plot_x(p, s, prev), plot_y(p, a, s->v[prev]), width, 0);
+    /* A step's last value holds to the right edge when it has no time of its own. */
+    if (s->kind == PLOT_STEP && prev >= 0 && !p->timed) {
+        const int32_t x0 = plot_x(p, s, prev), y0 = plot_y(p, a, s->v[prev]);
+        if (x0 < p->area.x2) plot_stroke(layer, &d, x0, y0, p->area.x2, y0, dash, &phase);
+    }
+}
+
+static void plot_draw(lv_event_t *e)
+{
+    plot_t *p = lv_event_get_user_data(e);
+    tn_t *tn = p->tn;
+    const tn_theme_t *t = &tn->theme;
+    lv_obj_t *obj = lv_event_get_target_obj(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    p->texts = 0;
+    lv_area_t box;
+    lv_obj_get_content_coords(obj, &box);
+    const int32_t W = lv_area_get_width(&box), H = lv_area_get_height(&box);
+    if (W < 8 || H < 8) return;
+    bool any = false;
+    for (int k = 0; k < p->count; k++) any |= p->s[k].n > 0;
+    if (!any) return;
+    plot_pen_t pen = {.tn = tn, .layer = layer,
+                      .font = p->own_font ? lv_obj_get_style_text_font(obj, 0) : tn_font(tn, TN_TYPE_CAPTION),
+                      .ink = lv_obj_get_style_text_color(obj, 0), .muted = MUTED_OPA};
+    const int32_t line_h = pen.font->line_height, gap = tn_px(tn, 8);
+
+    /* What fits: a small tile keeps the lines and lets the words go. */
+    const bool times = p->axes && p->timed && H >= line_h * 5;
+    const bool scale = p->axes && W >= line_h * 7 && H >= line_h * 3;
+    int labelled = 0;
+    for (int k = 0; k < p->count; k++) labelled += p->s[k].label[0] || (p->s[k].average && p->s[k].has_mean);
+    const bool legend = p->legend && labelled > 0 && H >= line_h * 4;
+
+    lv_area_t area = box;
+    if (legend) area.y1 += line_h + gap;
+    if (scale) area.y1 += line_h / 2;   /* the top figure stands over the top line */       /* the top figure stands over the top line */
+    if (times) area.y2 -= line_h + gap / 2;
+    else if (scale) area.y2 -= line_h / 2;
+    const int32_t h = area.y2 - area.y1;
+    if (h < 4) return;
+
+    plot_scale(p, 0, h, line_h, 0);
+    plot_scale(p, 1, h, line_h, p->ax[0].used && p->axes ? p->ax[0].ticks : 0);   /* on the left's lines, when there is a left */
+    const int first = p->ax[0].used ? 0 : 1;   /* the scale the grid and the base follow */
+
+    /* The scales' figures, and the room they take. */
+    char tick[2][8][24];
+    int32_t widest[2] = {0, 0};
+    for (int a = 0; a < 2 && scale; a++) {
+        const plot_axis_t *x = &p->ax[a];
+        if (!x->used || x->ticks > 7) continue;
+        const char *unit = x->unit ? x->unit : "";
+        const bool short_unit = unit[0] && !plot_spaced(unit) && unit[0] != ' ';   /* a sign ("°", "%") goes with every figure */
+        for (int i = 0; i <= x->ticks && i < 8; i++) {
+            const double v = x->tlo + i * x->step;
+            if (x->binary) snprintf(tick[a][i], sizeof tick[a][i], "%s", i ? "on" : "off");
+            else {
+                format_number(tick[a][i], sizeof tick[a][i], fabs(v) < x->step * 1e-6 ? 0 : v, x->dec);
+                /* A short unit goes with every figure; a long one only with the top. */
+                if (unit[0] && (short_unit || i == x->ticks))
+                    snprintf(tick[a][i] + strlen(tick[a][i]), sizeof tick[a][i] - strlen(tick[a][i]), "%s%s", short_unit ? "" : " ", unit);
+            }
+            const int32_t w = plot_width_of(tick[a][i], pen.font);
+            if (w > widest[a]) widest[a] = w;
+        }
+    }
+    if (scale && widest[0]) area.x1 += widest[0] + gap;
+    if (scale && widest[1]) area.x2 -= widest[1] + gap;
+    /* "range": the highest and lowest written at the right, as the older graph does. */
+    char high[32] = "", low[32] = "";
+    if (p->range && !scale) {
+        double lo = INFINITY, hi = -INFINITY;
+        for (int k = 0; k < p->count; k++)
+            for (int i = 0; i < p->s[k].n; i++) {
+                if (isnan(p->s[k].v[i])) continue;
+                if (p->s[k].v[i] < lo) lo = p->s[k].v[i];
+                if (p->s[k].v[i] > hi) hi = p->s[k].v[i];
+            }
+        if (lo <= hi) {
+            plot_format(high, sizeof high, hi, p->precision, p->unit, false);
+            plot_format(low, sizeof low, lo, p->precision, p->unit, false);
+            const int32_t a = plot_width_of(high, pen.font), b = plot_width_of(low, pen.font);
+            area.x2 -= (a > b ? a : b) + gap;
+        }
+    }
+    /* Bars need half a bar of room at each end when they have no times. */
+    if (area.x2 - area.x1 < 8) return;
+    p->area = area;
+
+    /* The grid, at the figures of the scale. */
+    if (p->grid && p->ax[first].used) {
+        const plot_axis_t *x = &p->ax[first];
+        lv_draw_line_dsc_t d;
+        lv_draw_line_dsc_init(&d);
+        d.color = t->ink && !t->colour ? t->line : OS7 ? t->text : t->line;
+        d.width = 1;
+        if (OS7 || tn->glass == TN_GLASS_INK2) { d.dash_width = 1; d.dash_gap = 2; }
+        if (t->ink && t->colour) d.color = t->text, d.dash_width = 1, d.dash_gap = 3;
+        for (int i = 0; i <= x->ticks && i < 8; i++) {
+            const int32_t y = plot_y(p, first, x->tlo + i * x->step);
+            d.p1.x = area.x1; d.p1.y = y; d.p2.x = area.x2; d.p2.y = y;
+            lv_draw_line(layer, &d);
+        }
+    }
+
+    /* The series: what is filled first, then bars, then lines over them. */
+    if (p->stacked && p->stack) memset(p->stack, 0, (size_t)p->stack_cap * 2 * sizeof *p->stack);
+    int bar_of = 0;
+    for (int k = 0; k < p->count; k++) bar_of += p->s[k].kind == PLOT_BARS;
+    int bar_at = 0;
+    for (int k = 0; k < p->count; k++)   /* bars in order, so the first stands at the foot of a stack */
+        if (p->s[k].kind == PLOT_BARS) plot_series_draw(p, &pen, &p->s[k], k, bar_at++, bar_of);
+    for (int k = p->count - 1; k >= 0; k--)   /* lines last first, so the first is on top */
+        if (p->s[k].kind != PLOT_BARS) plot_series_draw(p, &pen, &p->s[k], k, 0, 1);
+
+    /* The base: a line under it to stand on, at zero when zero is in sight. */
+    if (p->base && p->ax[first].used) {
+        const int a = first;
+        const int32_t y = plot_y(p, a, p->ax[a].lo < 0 && p->ax[a].hi > 0 ? 0 : p->ax[a].lo);
+        lv_draw_line_dsc_t d;
+        lv_draw_line_dsc_init(&d);
+        d.color = t->text;
+        d.width = tn_px(tn, 2) > 1 ? tn_px(tn, 2) : 1;
+        d.p1.x = area.x1; d.p1.y = y; d.p2.x = area.x2; d.p2.y = y;
+        lv_draw_line(layer, &d);
+    }
+
+    /* The mean of each that asks, faint and dashed. */
+    for (int k = 0; k < p->count; k++) {
+        const plot_series_t *s = &p->s[k];
+        if (!s->average || !s->has_mean) continue;
+        const int32_t y = plot_y(p, s->right, s->mean);
+        lv_draw_line_dsc_t d;
+        lv_draw_line_dsc_init(&d);
+        d.color = s->color;
+        d.opa = t->ink ? LV_OPA_COVER : LV_OPA_70;
+        d.width = tn_px(tn, 1) > 1 ? tn_px(tn, 1) : 1;
+        d.dash_width = tn_px(tn, 4);
+        d.dash_gap = tn_px(tn, 4);
+        d.p1.x = area.x1; d.p1.y = y; d.p2.x = area.x2; d.p2.y = y;
+        lv_draw_line(layer, &d);
+        if (!legend) {   /* no legend to carry it: its figure at the end of its line */
+            char word[40];
+            plot_format(word, sizeof word, s->mean, s->precision, s->unit, s->binary);
+            char line[48];
+            snprintf(line, sizeof line, "avg %s", word);
+            const int32_t lw = plot_width_of(line, pen.font), pad = tn_px(tn, 6);
+            plot_rect(layer, s->color, LV_OPA_COVER, OS7 ? 0 : line_h, area.x2 - lw - 2 * pad, y - line_h / 2, area.x2, y + line_h / 2);
+            plot_word(p, layer, line, pen.font, t->ink && !t->colour ? t->card : tn_color_on(s->color), LV_OPA_COVER, area.x2 - pad, y, 1);
+        }
+    }
+
+    /* The scales. */
+    for (int a = 0; a < 2 && scale; a++) {
+        const plot_axis_t *x = &p->ax[a];
+        if (!x->used || !widest[a] || x->ticks > 7) continue;
+        for (int i = 0; i <= x->ticks && i < 8; i++) {
+            const int32_t y = plot_y(p, a, x->tlo + i * x->step);
+            plot_word(p, layer, tick[a][i], pen.font, pen.ink, pen.muted, a == 0 ? area.x1 - gap : area.x2 + gap, y, a == 0 ? 1 : -1);
+        }
+    }
+    if (high[0]) {
+        plot_word(p, layer, high, pen.font, pen.ink, pen.muted, box.x2, area.y1 + line_h / 2, 1);
+        plot_word(p, layer, low, pen.font, pen.ink, pen.muted, box.x2, area.y2 - line_h / 2, 1);
+    }
+    if (times) plot_times(p, &pen, area.y2 + gap / 2 + line_h / 2 + tn_px(tn, 2));
+
+    /* The legend: a mark and a name for each, and the mean of those that ask. */
+    if (legend) {
+        int32_t x = box.x1;
+        const int32_t y = box.y1 + line_h / 2, sw = tn_px(tn, 14);
+        for (int k = 0; k < p->count; k++) {
+            const plot_series_t *s = &p->s[k];
+            char mean[40] = "";
+            if (s->average && s->has_mean) {
+                char word[32];
+                plot_format(word, sizeof word, s->mean, s->precision, s->unit, s->binary);
+                snprintf(mean, sizeof mean, "avg %s", word);
+            }
+            if (!s->label[0] && !mean[0]) continue;
+            const int32_t lw = plot_width_of(s->label, pen.font), mw = mean[0] ? plot_width_of(mean, pen.font) : 0;
+            const int32_t need = sw + tn_px(tn, 6) + lw + (mw ? tn_px(tn, 6) + mw : 0);
+            if (x + need > box.x2 + 1) break;
+            plot_swatch(p, layer, s, x, y, sw);
+            x += sw + tn_px(tn, 6);
+            if (s->label[0]) { plot_word(p, layer, s->label, pen.font, pen.ink, LV_OPA_COVER, x, y, -1); x += lw + tn_px(tn, 6); }
+            if (mw) { plot_word(p, layer, mean, pen.font, pen.ink, pen.muted, x, y, -1); x += mw; }
+            x += tn_px(tn, 16);
+        }
+    }
+
+    /* A finger on it: a line where it is, a dot on each series, and what they were then. */
+    if (!p->down) return;
+    int32_t fx = p->fx < area.x1 ? area.x1 : p->fx > area.x2 ? area.x2 : p->fx;
+    const plot_series_t *lead = NULL;
+    for (int k = 0; k < p->count && !lead; k++) if (p->s[k].n) lead = &p->s[k];
+    if (!lead) return;
+    const int at = plot_nearest(p, lead, fx);
+    fx = plot_x(p, lead, at);   /* on the point, not between two */
+    {
+        lv_draw_line_dsc_t d;
+        lv_draw_line_dsc_init(&d);
+        d.color = pen.ink;
+        d.opa = LV_OPA_50;
+        d.width = tn_px(tn, 1) > 1 ? tn_px(tn, 1) : 1;
+        d.p1.x = fx; d.p1.y = area.y1; d.p2.x = fx; d.p2.y = area.y2;
+        lv_draw_line(layer, &d);
+    }
+    const lv_color_t ground = lv_obj_get_style_bg_opa(lv_obj_get_parent(obj), 0) ? lv_obj_get_style_bg_color(lv_obj_get_parent(obj), 0) : t->card;
+    char when[40], value[PLOT_MAX][32];
+    plot_when(p, lead, at, when, sizeof when);
+    int rows = when[0] ? 1 : 0, shown[PLOT_MAX];
+    int32_t wide = when[0] ? plot_width_of(when, pen.font) : 0;
+    const int32_t dot = tn_px(tn, 4) > 2 ? tn_px(tn, 4) : 2, mark = tn_px(tn, 10);
+    int many = 0;
+    for (int k = 0; k < p->count; k++) many += p->s[k].n > 0;
+    for (int k = 0; k < p->count; k++) {
+        const plot_series_t *s = &p->s[k];
+        shown[k] = -1;
+        if (s->n == 0) continue;
+        const int i = p->timed ? plot_nearest(p, s, fx) : (s == lead ? at : plot_nearest(p, s, fx));
+        if (isnan(s->v[i])) { snprintf(value[k], sizeof value[k], "%s", "\xE2\x80\x93"); }
+        else {
+            plot_format(value[k], sizeof value[k], s->v[i], s->precision, s->unit, s->binary);
+            double top = s->v[i];
+            if (p->stacked && s->kind == PLOT_BARS) {   /* a stacked part's dot sits at its top */
+                top = 0;
+                for (int j = 0; j <= k; j++)
+                    if (p->s[j].kind == PLOT_BARS && i < p->s[j].n && !isnan(p->s[j].v[i]) && (p->s[j].v[i] >= 0) == (s->v[i] >= 0)) top += p->s[j].v[i];
+            }
+            plot_dot(layer, s->color, ground, plot_x(p, s, i), plot_y(p, s->right, top), dot, tn_px(tn, 2) > 1 ? tn_px(tn, 2) : 1);
+        }
+        shown[k] = i;
+        const int32_t w = plot_width_of(value[k], pen.font) + (many > 1 ? mark + tn_px(tn, 6) : 0);
+        if (w > wide) wide = w;
+        rows++;
+    }
+    if (rows == 0) return;
+    /* The label: the ink's colour, with the card's for its words, beside the line. */
+    const int32_t pad = tn_px(tn, 8), lh = line_h, bw = wide + 2 * pad, bh = rows * lh + pad;
+    int32_t bx = fx + tn_px(tn, 10);
+    if (bx + bw > box.x2) bx = fx - tn_px(tn, 10) - bw;
+    if (bx < box.x1) bx = box.x1;
+    const int32_t by = area.y1;
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    r.bg_color = pen.ink;
+    r.bg_opa = LV_OPA_COVER;
+    r.radius = OS7 ? 0 : tn_px(tn, 8);
+    lv_area_t ra = {bx, by, bx + bw - 1, by + bh - 1};
+    lv_draw_rect(layer, &r, &ra);
+    int32_t y = by + pad / 2 + lh / 2;
+    if (when[0]) { plot_word(p, layer, when, pen.font, ground, LV_OPA_80, bx + pad, y, -1); y += lh; }
+    for (int k = 0; k < p->count; k++) {
+        if (shown[k] < 0) continue;
+        int32_t x = bx + pad;
+        if (many > 1) {
+            plot_rect(layer, p->s[k].color, LV_OPA_COVER, OS7 ? 0 : LV_RADIUS_CIRCLE, x, y - mark / 2, x + mark - 1, y - mark / 2 + mark - 1);
+            x += mark + tn_px(tn, 6);
+        }
+        plot_word(p, layer, value[k], pen.font, ground, LV_OPA_COVER, x, y, -1);
+        y += lh;
+    }
+}
+
+/* ---- the finger ---- */
+
+static void plot_touch(lv_event_t *e)
+{
+    plot_t *p = lv_event_get_user_data(e);
+    const lv_event_code_t code = lv_event_get_code(e);
+    lv_indev_t *indev = lv_indev_active();
+    if (code == LV_EVENT_CLICKED || code == LV_EVENT_LONG_PRESSED || code == LV_EVENT_SHORT_CLICKED ||
+        code == LV_EVENT_LONG_PRESSED_REPEAT || code == LV_EVENT_SINGLE_CLICKED) {
+        /* A finger that read along the graph has not tapped what it stands in. */
+        if (p->moved) { lv_event_stop_bubbling(e); lv_event_stop_processing(e); }
+        return;
+    }
+    if (code == LV_EVENT_GESTURE) {   /* up or down is the page's; across is the finger's reading */
+        const lv_dir_t dir = indev ? lv_indev_get_gesture_dir(indev) : LV_DIR_NONE;
+        lv_event_stop_bubbling(e);   /* it would otherwise climb to the page, which turns on it */
+        if (dir == LV_DIR_TOP || dir == LV_DIR_BOTTOM) lv_obj_send_event(lv_obj_get_screen(p->obj), LV_EVENT_GESTURE, lv_event_get_param(e));
+        return;
+    }
+    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        if (p->down) { p->down = false; lv_obj_invalidate(p->obj); }
+        return;
+    }
+    if (!indev) return;
+    lv_point_t at;
+    lv_indev_get_point(indev, &at);
+    if (code == LV_EVENT_PRESSED) { p->press_x = at.x; p->press_y = at.y; p->moved = false; }
+    else if (abs(at.x - p->press_x) > tn_px(p->tn, 8)) p->moved = true;
+    if (p->down && p->fx == at.x) return;
+    p->down = true;
+    p->fx = at.x;
+    lv_obj_invalidate(p->obj);
+}
+
+/* ---- building it ---- */
+
+static plot_kind_t plot_kind_named(const char *s, plot_kind_t fallback)
+{
+    if (!s) return fallback;
+    if (strcmp(s, "bars") == 0) return PLOT_BARS;
+    if (strcmp(s, "area") == 0) return PLOT_AREA;
+    if (strcmp(s, "step") == 0) return PLOT_STEP;
+    if (strcmp(s, "line") == 0) return PLOT_LINE;
+    return fallback;
+}
+
+/* A series' look when the scene leaves it to the renderer: the accent first,
+ * then colours that are told apart on a dark glass and a light one. Paper has
+ * its greys and dashes; the old Macintosh its ink alone. */
+static void plot_look(tn_t *tn, plot_series_t *s, int k, int bars_before)
+{
+    const tn_theme_t *t = &tn->theme;
+    static const uint32_t LIT[] = {0x4C8DF6, 0x34B67A, 0xA874F0, 0xEC6A8C, 0x2DB3CF, 0xE3B23C};
+    static const uint32_t SIX[] = {0x0000FF, 0x00A000, 0x000000, 0xFF0000, 0x0000FF};
+    s->fill_opa = 64;
+    if (t->ink && !t->colour) {
+        /* Grey paper: ink, then dashed ink, then grey, then dashed grey. */
+        const int i = s->kind == PLOT_BARS ? bars_before : k;
+        if (s->kind == PLOT_BARS) {
+            s->color = tn->glass == TN_GLASS_INK2 ? t->text : (i % 3 == 0 ? t->text : i % 3 == 1 ? t->muted : t->line);
+            s->hollow = tn->glass == TN_GLASS_INK2 && i % 2 == 1;
+        } else {
+            s->color = tn->glass == TN_GLASS_INK2 || i % 4 < 2 ? t->text : t->muted;
+            s->dash = i % 2;
+        }
+        return;
+    }
+    if (OS7) {
+        s->color = t->text;
+        if (s->kind == PLOT_BARS) s->hollow = bars_before % 2 == 1;
+        else s->dash = k % 2;
+        return;
+    }
+    if (k == 0) s->color = t->accent;
+    else if (t->colour) s->color = lv_color_hex(SIX[(k - 1) % (sizeof SIX / sizeof *SIX)]);
+    else s->color = lv_color_hex(LIT[(k - 1) % (sizeof LIT / sizeof *LIT)]);
+}
+
+static plot_series_t *plot_add(plot_t *p, const cJSON *spec, const char *key, plot_kind_t kind)
+{
+    if (p->count >= PLOT_MAX || !key || !key[0]) return NULL;
+    plot_series_t *s = &p->s[p->count++];
+    snprintf(s->key, sizeof s->key, "%s", key);
+    s->kind = plot_kind_named(tn_str(spec, "kind", NULL), kind);
+    s->precision = (int)tn_num(spec, "precision", p->precision);
+    snprintf(s->unit, sizeof s->unit, "%s", tn_str(spec, "unit", p->unit));
+    snprintf(s->label, sizeof s->label, "%s", tn_str(spec, "label", ""));
+    s->right = strcmp(tn_str(spec, "axis", "left"), "right") == 0;
+    s->band = tn_flag(spec, "band", false);
+    s->average = tn_flag(spec, "average", false);
+    return s;
+}
+
+static lv_obj_t *build_plot(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    const tn_theme_t *t = &tn->theme;
+    plot_t *p = calloc(1, sizeof *p);
+    if (!p) return NULL;
+    p->tn = tn;
+    p->precision = (int)tn_num(node, "precision", -1);
+    snprintf(p->unit, sizeof p->unit, "%s", tn_str(node, "unit", ""));
+    const cJSON *list = cJSON_GetObjectItemCaseSensitive(node, "series");
+    const bool listed = cJSON_IsArray(list);
+    const plot_kind_t kind = plot_kind_named(tn_str(node, "kind", NULL), PLOT_LINE);
+    if (listed) {
+        const cJSON *spec;
+        cJSON_ArrayForEach(spec, list) plot_add(p, spec, tn_str(spec, "history", NULL), kind);
+    } else {
+        /* The older keys: "history2" behind, in a quieter colour, then "history". */
+        const char *second = tn_str(node, "history2", NULL);
+        plot_series_t *behind = plot_add(p, node, second, kind);
+        if (behind) behind->label[0] = 0, behind->band = behind->average = false;
+        plot_series_t *main = plot_add(p, node, tn_str(node, "history", tn_str(node, "bind", "")), kind);
+        if (main) main->label[0] = 0;
+        if (behind && main) { plot_series_t keep = *behind; *behind = *main; *main = keep; }   /* the main one is first, for its colour */
+        (void)main;
+    }
+    p->axes = tn_flag(node, "axes", listed);
+    p->grid = tn_flag(node, "grid", p->axes);
+    p->legend = tn_flag(node, "legend", p->count >= 2 && listed);
+    p->stacked = tn_flag(node, "stacked", false);
+    p->base = tn_flag(node, "base", false);
+    p->range = tn_flag(node, "range", false);
+    p->scrub = tn_flag(node, "scrub", listed) && !t->ink;   /* paper has no touch to read with, and nothing moves on it */
+    p->own_font = cJSON_GetObjectItemCaseSensitive(node, "font") || cJSON_GetObjectItemCaseSensitive(node, "font_size");
+    /* Colours: the scene's, or the renderer's set. Grey paper and the old
+     * Macintosh keep their own, so that series stay apart in ink. */
+    int bars = 0;
+    for (int k = 0; k < p->count; k++) {
+        plot_series_t *s = &p->s[k];
+        plot_look(tn, s, k, bars);
+        if (s->kind == PLOT_BARS) bars++;
+    }
+    if (!listed && p->count == 2) {   /* the older second series: behind, and quieter, but seen (the line colour is lost on a card) */
+        p->s[1].color = t->muted;
+        p->s[1].dash = 0;
+        p->s[1].hollow = false;
+    }
+    lv_obj_t *o = box(parent);
+    p->obj = o;
+    lv_obj_set_size(o, lv_pct(100), lv_pct(100));
+    lv_obj_set_flex_grow(o, 1);   /* in a card it takes the room the card has left */
+    if (listed && !(t->ink && !t->colour) && !OS7) {
+        const cJSON *spec;
+        int k = 0;
+        cJSON_ArrayForEach(spec, list) {
+            if (k >= p->count) break;
+            const char *key = tn_str(spec, "history", NULL);
+            if (!key || !key[0]) continue;
+            plot_series_t *s = &p->s[k++];
+            const char *c = tn_str(spec, "colour", tn_str(spec, "color", NULL));
+            if (!c) continue;
+            if (c[0] == '@') {   /* a colour held as a value, followed as it changes */
+                snprintf(s->tint, sizeof s->tint, "%s", c + 1);
+                char *dot = strchr(s->tint, '.');
+                if (dot) { *dot = 0; snprintf(s->field, sizeof s->field, "%s", dot + 1); }
+            } else if (!color_of(tn, spec, "colour", &s->color)) {
+                color_of(tn, spec, "color", &s->color);
+            }
+        }
+    }
+    /* Drawn in one pass; the arrays it holds go with it (before the bindings, which point at it). */
+    lv_obj_add_event_cb(o, plot_draw, LV_EVENT_DRAW_MAIN, p);
+    lv_obj_add_event_cb(o, plot_gone, LV_EVENT_DELETE, p);
+    if (p->scrub) {
+        lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
+        /* A drag across it is the finger's: no page turns under it, and no row scrolls. A pull up or down is left alone. */
+        lv_obj_remove_flag(o, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLL_CHAIN_HOR);
+        static const lv_event_code_t CODES[] = {LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST,
+                                                LV_EVENT_CLICKED, LV_EVENT_SHORT_CLICKED, LV_EVENT_SINGLE_CLICKED,
+                                                LV_EVENT_LONG_PRESSED, LV_EVENT_LONG_PRESSED_REPEAT, LV_EVENT_GESTURE};
+        for (size_t i = 0; i < sizeof CODES / sizeof *CODES; i++) lv_obj_add_event_cb(o, plot_touch, CODES[i], p);
+    }
+    for (int k = 0; k < p->count; k++) {
+        plot_ref_t *r = calloc(1, sizeof *r);
+        if (r) { r->p = p; r->i = k; tn_bind(tn, p->s[k].key, o, plot_apply, r); }
+        if (p->s[k].tint[0]) {
+            plot_ref_t *c = calloc(1, sizeof *c);
+            if (c) { c->p = p; c->i = k; tn_bind(tn, p->s[k].tint, o, plot_tint, c); }
+        }
+    }
+    return o;
+}
+
+/* A graph: the older chart for the older keys, drawn the way it always was;
+ * the graph drawn by itself for the newer ones. */
+static lv_obj_t *build_graph(tn_t *tn, lv_obj_t *parent, const cJSON *node)
+{
+    static const char *NEWER[] = {"series", "axes", "grid", "legend", "scrub", "stacked"};
+    bool newer = false;
+    for (size_t i = 0; i < sizeof NEWER / sizeof *NEWER; i++) newer |= cJSON_GetObjectItemCaseSensitive(node, NEWER[i]) != NULL;
+    const char *kind = tn_str(node, "kind", "line");
+    newer |= strcmp(kind, "area") == 0 || strcmp(kind, "step") == 0;
+    return newer ? build_plot(tn, parent, node) : graph_chart(tn, parent, node);
 }
 
 /* ---- a heat map: a year of days, each a square as dark as it was busy ----------
