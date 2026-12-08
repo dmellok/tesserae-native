@@ -92,7 +92,7 @@
 
 #define LV_USE_OBSERVER 0
 #define LV_USE_SYSMON 0
-#define LV_USE_SNAPSHOT 0
+#define LV_USE_SNAPSHOT 1   /* a slide moves a picture of the page, not the page */
 #define LV_BUILD_EXAMPLES 0
 #define LV_BUILD_DEMOS 0
 

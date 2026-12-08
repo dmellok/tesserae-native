@@ -464,13 +464,6 @@ static void on_gesture(lv_event_t *e)
     tn_t *tn = lv_event_get_user_data(e);
     lv_indev_t *indev = lv_indev_active();
     lv_dir_t dir = lv_indev_get_gesture_dir(indev);
-    /* A pull down that began at the top edge brings the screen's own sheet. */
-    if (dir == LV_DIR_BOTTOM && indev && !tn->theme.ink && !tn->sheet && tn_flag(tn->scene, "sheet", true)) {
-        lv_point_t at;
-        lv_indev_get_point(indev, &at);
-        const int32_t began = at.y - indev->pointer.gesture_sum.y;
-        if (began <= lv_display_get_vertical_resolution(tn->display) / 10) { sheet_open(tn, true); return; }
-    }
     if (is_detail(tn, tn->page)) {
         if (dir == LV_DIR_RIGHT) tn_show_page(tn, tn->back_page, true);
         return;
@@ -508,6 +501,71 @@ static void title_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool firs
 {
     (void)tn; (void)first;
     if (cJSON_IsString(value)) lv_label_set_text(b->obj, value->valuestring);
+}
+
+/* ---- Slides as pictures --------------------------------------------------- */
+
+/* A slide that draws the page again at every step is as slow as the page is
+ * to draw: several steps a second on a large glass with a small processor.
+ * So what slides is a picture of it, taken once: each step is then a copy of
+ * pixels, whatever is on the page. The picture is one opaque image over the
+ * whole of what changes, which LVGL draws alone, without the page under it.
+ * Where there is no memory for the picture, the page slides as it did. */
+static void shot_gone(lv_event_t *e) { lv_draw_buf_destroy(lv_event_get_user_data(e)); }
+static void shot_x(void *o, int32_t v) { lv_obj_set_x(o, v); }
+static void shot_done(lv_anim_t *a) { lv_obj_delete(a->var); }
+
+/* A picture as a floating child at the top left corner of the glass, whatever
+ * room its parent keeps at its edges. It is freed with the object. */
+static lv_obj_t *shot_show(lv_obj_t *parent, lv_draw_buf_t *shot)
+{
+    lv_obj_t *img = lv_image_create(parent);
+    lv_image_set_src(img, shot);
+    lv_obj_add_flag(img, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_remove_flag(img, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_set_pos(img, -lv_obj_get_style_pad_left(parent, 0), -lv_obj_get_style_pad_top(parent, 0));
+    lv_obj_add_event_cb(img, shot_gone, LV_EVENT_DELETE, shot);
+    return img;
+}
+
+/* The page that is leaving and the one that is coming, side by side in one
+ * picture laid over the one that is coming, which slides until that one is
+ * what shows. False when it could not be made. */
+static bool slide_as_picture(tn_t *tn, lv_obj_t *from, lv_obj_t *to, bool forward)
+{
+    const int32_t w = lv_display_get_horizontal_resolution(tn->display), h = lv_display_get_vertical_resolution(tn->display);
+    lv_obj_update_layout(to);
+    lv_draw_buf_t *was = lv_snapshot_take(from, LV_COLOR_FORMAT_RGB565);
+    lv_draw_buf_t *next = was ? lv_snapshot_take(to, LV_COLOR_FORMAT_RGB565) : NULL;
+    lv_draw_buf_t *both = next ? lv_draw_buf_create((uint32_t)w * 2, (uint32_t)h, LV_COLOR_FORMAT_RGB565, 0) : NULL;
+    if (!both || (int32_t)was->header.w != w || (int32_t)next->header.w != w || (int32_t)was->header.h < h || (int32_t)next->header.h < h) {
+        if (was) lv_draw_buf_destroy(was);
+        if (next) lv_draw_buf_destroy(next);
+        if (both) lv_draw_buf_destroy(both);
+        return false;
+    }
+    const lv_draw_buf_t *left = forward ? was : next, *right = forward ? next : was;
+    for (int32_t y = 0; y < h; y++) {
+        uint8_t *row = both->data + (size_t)y * both->header.stride;
+        memcpy(row, left->data + (size_t)y * left->header.stride, (size_t)w * 2);
+        memcpy(row + (size_t)w * 2, right->data + (size_t)y * right->header.stride, (size_t)w * 2);
+    }
+    lv_draw_buf_destroy(was);
+    lv_draw_buf_destroy(next);
+    lv_obj_t *img = shot_show(to, both);
+    lv_obj_add_flag(img, LV_OBJ_FLAG_CLICKABLE);   /* a touch while it slides is nobody's */
+    const int32_t x0 = lv_obj_get_x_aligned(img);
+    lv_obj_set_x(img, x0 + (forward ? 0 : -w));
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, img);
+    lv_anim_set_exec_cb(&a, shot_x);
+    lv_anim_set_values(&a, x0 + (forward ? 0 : -w), x0 + (forward ? -w : 0));
+    lv_anim_set_duration(&a, 340);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_completed_cb(&a, shot_done);
+    lv_anim_start(&a);
+    return true;
 }
 
 void tn_show_page(tn_t *tn, int index, bool animate)
@@ -620,7 +678,11 @@ void tn_show_page(tn_t *tn, int index, bool animate)
      * times in a third of a second. */
     const bool slides = tn_flag(tn->scene, "slide", true);
     bool move = animate && slides && tn->theme.motion && tn->shown;
-    if (move) {
+    /* As a picture where there is room for one; and no slide is begun on top
+     * of another, whose page LVGL is still to delete. */
+    const bool pictured = move && !lv_display_get_screen_loading(tn->display) && lv_display_get_screen_active(tn->display) &&
+                          slide_as_picture(tn, lv_display_get_screen_active(tn->display), screen, forward);
+    if (move && !pictured) {
         lv_screen_load_anim(screen, forward ? LV_SCREEN_LOAD_ANIM_MOVE_LEFT : LV_SCREEN_LOAD_ANIM_MOVE_RIGHT,
                             340, 0, true);
     } else {
@@ -635,7 +697,7 @@ void tn_show_page(tn_t *tn, int index, bool animate)
         lv_obj_t *old = arriving && arriving != on_glass ? arriving : on_glass;
         lv_screen_load(screen);
         if (old && old != screen) lv_obj_delete(old);
-        if (animate && slides && tn->theme.motion && root) entrance(tn, root);
+        if (!pictured && animate && slides && tn->theme.motion && root) entrance(tn, root);
     }
     tn->shown = true;
     tn_clock_tick(tn);
@@ -792,6 +854,7 @@ static bool stripe_at(int x, int y, int unit) { (void)x; return (y / unit) % 2 =
  * minute, so nothing burns into a glass that stays lit. */
 static void veil_opa(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
 static void rest_tick(lv_timer_t *timer);
+static void pull_tick(lv_timer_t *timer);
 static void veil_touched(lv_event_t *e) { rest_tick(((tn_t *)lv_event_get_user_data(e))->rest_timer); }
 
 /* The light as it stands this moment, on its way from one level to the next:
@@ -960,9 +1023,61 @@ static void sheet_gone(lv_event_t *e)
     if (lv_event_get_target(e) == tn->sheet) tn->sheet = NULL;
 }
 
-static void sheet_deleted(lv_anim_t *a) { lv_obj_delete(a->var); }
 static void sheet_slide(void *o, int32_t v) { lv_obj_set_style_translate_y(o, v, 0); }
-static void sheet_shade(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
+
+/* The sheet slides as a picture of itself over a picture of the page, dimmed
+ * as the page behind the sheet is. Both are taken once, and each step draws
+ * the two pictures where the sheet was and is, nothing of the page. The
+ * dimming does not fade: it is there from the first step to the last. */
+static void sheet_slid(lv_anim_t *a)
+{
+    lv_obj_t *ghost = a->var, *over = lv_obj_get_parent(ghost);
+    tn_t *tn = lv_obj_get_user_data(ghost);
+    if (tn->sheet != over) { lv_obj_delete(over); return; }   /* it was going away */
+    lv_obj_t *card = lv_obj_get_child(over, 0);
+    lv_obj_remove_flag(card, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_bg_opa(over, LV_OPA_50, 0);
+    lv_obj_delete(lv_obj_get_child(over, 1));   /* the page's picture */
+    lv_obj_delete(ghost);
+}
+
+/* `page`: a picture of the page as it is without the sheet, taken by the
+ * caller, which this keeps. False when the pictures could not be made. */
+static bool sheet_slide_pictures(tn_t *tn, lv_obj_t *over, lv_draw_buf_t *page, bool down)
+{
+    lv_obj_t *card = lv_obj_get_child(over, 0);
+    lv_obj_update_layout(over);
+    lv_draw_buf_t *shot = page ? lv_snapshot_take(card, LV_COLOR_FORMAT_ARGB8888) : NULL;
+    if (!shot) {
+        if (page) lv_draw_buf_destroy(page);
+        return false;
+    }
+    /* Half as bright, as under the sheet. */
+    for (uint32_t y = 0; y < page->header.h; y++) {
+        uint16_t *px = (uint16_t *)(page->data + (size_t)y * page->header.stride);
+        for (uint32_t x = 0; x < page->header.w; x++) px[x] = (uint16_t)((px[x] >> 1) & 0x7BEF);
+    }
+    lv_area_t at;
+    lv_obj_get_coords(card, &at);
+    const int32_t tall = lv_area_get_height(&at);
+    lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_bg_opa(over, LV_OPA_TRANSP, 0);
+    shot_show(over, page);
+    lv_obj_t *ghost = shot_show(over, shot);
+    lv_obj_set_pos(ghost, at.x1, at.y1);
+    lv_obj_set_user_data(ghost, tn);
+    lv_obj_set_style_translate_y(ghost, down ? -tall : 0, 0);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, ghost);
+    lv_anim_set_exec_cb(&a, sheet_slide);
+    lv_anim_set_values(&a, down ? -tall : 0, down ? 0 : -tall);
+    lv_anim_set_duration(&a, down ? 240 : 180);
+    lv_anim_set_path_cb(&a, down ? lv_anim_path_ease_out : lv_anim_path_ease_in);
+    lv_anim_set_completed_cb(&a, sheet_slid);
+    lv_anim_start(&a);
+    return true;
+}
 
 static void sheet_close(tn_t *tn, bool animate)
 {
@@ -970,23 +1085,13 @@ static void sheet_close(tn_t *tn, bool animate)
     if (!over) return;
     tn->sheet = NULL;
     lv_obj_t *card = lv_obj_get_child(over, 0);
-    if (!animate || !tn->theme.motion || !card) { lv_obj_delete(over); return; }
+    if (!animate || !tn->theme.motion || !card || lv_obj_has_flag(card, LV_OBJ_FLAG_HIDDEN)) { lv_obj_delete(over); return; }
     lv_obj_remove_flag(over, LV_OBJ_FLAG_CLICKABLE);
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, card);
-    lv_anim_set_exec_cb(&a, sheet_slide);
-    lv_anim_set_values(&a, 0, -lv_obj_get_height(card));
-    lv_anim_set_duration(&a, 180);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
-    lv_anim_start(&a);
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, over);
-    lv_anim_set_exec_cb(&a, sheet_shade);
-    lv_anim_set_values(&a, lv_obj_get_style_bg_opa(over, 0), 0);
-    lv_anim_set_duration(&a, 180);
-    lv_anim_set_completed_cb(&a, sheet_deleted);
-    lv_anim_start(&a);
+    /* The page as it is under the sheet: the sheet is out of the way while it is taken. */
+    lv_obj_add_flag(over, LV_OBJ_FLAG_HIDDEN);
+    lv_draw_buf_t *page = lv_snapshot_take(lv_obj_get_screen(over), LV_COLOR_FORMAT_RGB565);
+    lv_obj_remove_flag(over, LV_OBJ_FLAG_HIDDEN);
+    if (!sheet_slide_pictures(tn, over, page, false)) lv_obj_delete(over);
 }
 
 static void sheet_away(lv_event_t *e)
@@ -1164,12 +1269,17 @@ static void sheet_open(tn_t *tn, bool animate)
     if (tn->sheet) lv_obj_delete(tn->sheet);
     s_sheet = lv_color_brightness(tn->theme.page) < 128 ? &SHEET_DARK : &SHEET_LIGHT;
     const int32_t gap = tn_px(tn, 12), pad = tn_px(tn, 22), round = tn_px(tn, 14);
-    lv_obj_t *over = lv_obj_create(lv_display_get_layer_top(tn->display));
+    /* Over the page and a part of it, not over every page: so that the
+     * pictures it slides as are all LVGL draws while it does (see above). */
+    lv_obj_t *screen = lv_display_get_screen_active(tn->display);
+    lv_draw_buf_t *page = animate && tn->theme.motion ? lv_snapshot_take(screen, LV_COLOR_FORMAT_RGB565) : NULL;
+    lv_obj_t *over = lv_obj_create(screen);
     tn->sheet = over;
     lv_obj_remove_style_all(over);
     lv_obj_remove_flag(over, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);   /* a swipe on the sheet stops here */
-    lv_obj_add_flag(over, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(over, lv_pct(100), lv_pct(100));
+    lv_obj_add_flag(over, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_size(over, lv_display_get_horizontal_resolution(tn->display), lv_display_get_vertical_resolution(tn->display));
+    lv_obj_set_pos(over, -lv_obj_get_style_pad_left(screen, 0), -lv_obj_get_style_pad_top(screen, 0));
     lv_obj_set_style_bg_color(over, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(over, LV_OPA_50, 0);
     lv_obj_add_event_cb(over, sheet_away, LV_EVENT_CLICKED, tn);
@@ -1318,24 +1428,8 @@ static void sheet_open(tn_t *tn, bool animate)
     lv_obj_set_style_align(handle, LV_ALIGN_CENTER, 0);
     lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
 
-    if (tn->veil) lv_obj_move_foreground(tn->veil);
-    if (tn->mark) lv_obj_move_foreground(tn->mark);
-    if (!animate || !tn->theme.motion) return;
-    lv_obj_update_layout(card);
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, card);
-    lv_anim_set_exec_cb(&a, sheet_slide);
-    lv_anim_set_values(&a, -lv_obj_get_height(card), 0);
-    lv_anim_set_duration(&a, 240);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-    lv_anim_start(&a);
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, over);
-    lv_anim_set_exec_cb(&a, sheet_shade);
-    lv_anim_set_values(&a, 0, LV_OPA_50);
-    lv_anim_set_duration(&a, 240);
-    lv_anim_start(&a);
+    /* Where the pictures cannot be made it is there at once, with no slide. */
+    sheet_slide_pictures(tn, over, page, true);
 }
 
 static void rest_tick(lv_timer_t *timer)
@@ -1395,7 +1489,9 @@ static void rest_tick(lv_timer_t *timer)
     tn_lock_tick(tn);
 }
 
-int tn_brightness(const tn_t *tn) { return tn->rest_level; }
+/* With what a hand set on the screen's sheet: a host that asks here (after
+ * its own start-up screen, say) is told the same as one that is called. */
+int tn_brightness(const tn_t *tn) { return (tn->rest_level > 100 ? 100 : tn->rest_level) * tn->light / 100; }
 
 /* ---- scene --------------------------------------------------------------- */
 
@@ -1417,7 +1513,43 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     tn->rest_shown = 100;
     tn->alarm_rang = tn->alarm_again = -1;
     tn->rest_timer = lv_timer_create(rest_tick, 250, tn);
+    tn->pull_timer = lv_timer_create(pull_tick, 16, tn);
     return tn;
+}
+
+/* ---- the pull that brings the sheet ------------------------------------------ */
+
+/* A finger that comes down near the top edge of a lit glass and goes down it
+ * brings the screen's own sheet. The finger is watched here, not left to
+ * LVGL's gesture: that one is not sent while something under the finger
+ * scrolls, nor through a part that keeps its gestures (a bar, a pad), and it
+ * forgets where it began when the finger starts slowly. A glass also seldom
+ * reads a finger at its very edge, so the edge is its top sixth. */
+static void pull_tick(lv_timer_t *timer)
+{
+    tn_t *tn = lv_timer_get_user_data(timer);
+    lv_indev_t *indev = NULL;
+    while ((indev = lv_indev_get_next(indev)) != NULL)
+        if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER && lv_indev_get_display(indev) == tn->display) break;
+    if (!indev) return;
+    const bool down = lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED;
+    lv_point_t at;
+    lv_indev_get_point(indev, &at);
+    const int32_t tall = lv_display_get_vertical_resolution(tn->display);
+    if (down && !tn->pull_down) {
+        tn->pull_from = at;
+        tn->pull_live = at.y <= tall / 6 && tn->scene && !tn->theme.ink && !tn->sheet &&
+                        tn_flag(tn->scene, "sheet", true);
+    } else if (down && tn->pull_live) {
+        const int32_t dx = LV_ABS(at.x - tn->pull_from.x), dy = at.y - tn->pull_from.y;
+        if (dx > tall / 10 && dx > dy) tn->pull_live = false;   /* across, not down: a page's swipe */
+        else if (dy >= tall / 10 && dy > dx * 2) {
+            tn->pull_live = false;
+            lv_indev_wait_release(indev);   /* the finger lifting is not a tap on what it came down on */
+            if (!tn->sheet) sheet_open(tn, true);
+        }
+    }
+    tn->pull_down = down;
 }
 
 /* ---- the mark where the glass is touched -------------------------------------- */
@@ -1499,6 +1631,7 @@ void tn_destroy(tn_t *tn)
     lv_timer_delete(tn->clock_timer);
     if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
     lv_timer_delete(tn->rest_timer);
+    lv_timer_delete(tn->pull_timer);
     tn_keys_close(tn);
     if (tn->lock) lv_obj_delete(tn->lock);
     if (tn->ringing) lv_obj_delete(tn->ringing);
