@@ -1564,7 +1564,11 @@ static void slider_touch(lv_event_t *e)
     lv_indev_get_point(indev, &p);
     lv_area_t a;
     lv_obj_get_coords(s->bar, &a);
-    double part = (double)(p.x - a.x1) / (double)(a.x2 - a.x1 > 0 ? a.x2 - a.x1 : 1);
+    /* A bar taller than it is wide stands up, and fills from the foot: the
+     * finger is read along it the same way. */
+    const int32_t wide = a.x2 - a.x1, tall = a.y2 - a.y1;
+    double part = tall > wide ? (double)(a.y2 - p.y) / (double)(tall > 0 ? tall : 1)
+                              : (double)(p.x - a.x1) / (double)(wide > 0 ? wide : 1);
     if (part < 0) part = 0;
     if (part > 1) part = 1;
     double v = s->min + part * (s->max - s->min);
