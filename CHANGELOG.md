@@ -14,6 +14,8 @@
 - A playing camera hushes while the hand is busy: while a finger is down, while anything scrolls or coasts, while the page changes and for a moment after, it asks for nothing and a frame that comes is let go unseen (`tn_frame_unwanted`, checked by the host before it decodes). It keeps the frame it had, and catches up with one ask. `tn_hush(tn, false)` turns it off, for measuring.
 - `tn_page_kept()`: the host says its display buffer holds the whole page as last drawn, and a picture of the page is then a copy of that buffer, not a second drawing.
 - `LV_OBJ_STYLE_CACHE` is on: a style is looked up once per object, not again through its parents each draw.
+- The sheet's credits are headed "Credits", roll by once and give the card back to the host's words; a list too short to roll stays six seconds.
+- `tools/lvgl_hooks.cmake` does nothing when ESP-IDF reads the component as a script, which wrote its copy into the firmware's own folder.
 
 - A page that slides to the next, and the screen's sheet as it comes down and goes up, slide as pictures: one is taken of what is to move before it does, and each step copies pixels instead of drawing the page again. On a large glass with a small processor a slide was a few steps a second, each a whole page drawn. There is a moment's wait while the pictures are taken, and a page does not change while it slides. Where there is no memory for the pictures a page slides as it did, and the sheet is there at once. The page behind the sheet is dimmed from the first step, with no fade.
 
@@ -31,6 +33,7 @@
 - `tn_touch_mark()`: a ring where the glass is touched, while the finger is down and for a moment after. For a host whose touches are played to it, a demonstration being filmed with no hand in the picture. Off unless asked for; `tn-render --mark` shows it.
 - A camera that plays (`"live"` on an image) can be written to a lit glass past LVGL. A host that can put rows of pixels on its glass itself gives `glass_rows` in `tn_host_t`; the renderer then draws what lies over the camera once, into a see-through layer it keeps as runs of one colour and strength, lays those onto each frame a band of rows at a time and hands the rows to the host. Only what changes over the camera is drawn again. On an ESP32-S3 with a 480 x 480 glass a page with a shade, a card and two keys over the camera went from about 4 frames a second to 10. A host may also hand frames over a band at a time as it decodes them (`tn_glass_frame`, `tn_glass_lay`), so a frame is never held whole, and may give its pictures' memory away with them (`tn_take_image`). A host without `glass_rows` draws a camera as it did.
 - `"slide": false` on a scene: a page change is a cut, with no slide and no rise. For scenes with tabs of their own and for small processors.
+- `"_touch_mark"` as a value turns the ring where the glass is touched on or off (`tn_touch_mark`), so a host's server can show it while a screen is filmed. A slide that is written straight onto the glass puts the ring away as it starts, and a page kept with the ring in its picture has that place drawn again.
 
 ### Fixed
 

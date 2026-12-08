@@ -9,6 +9,12 @@
 # src/core/lv_obj_pos.c in the list for a copy with the hook, written under
 # <out dir>, and stops the build if LVGL's line has changed.
 function(tn_lvgl_hooks sources_var lvgl_root out_dir)
+    # ESP-IDF reads a component's CMakeLists once as a script, for what it
+    # requires: there is nothing to build then, and its binary folder is the
+    # project's own, which is not to be written in.
+    if(CMAKE_SCRIPT_MODE_FILE)
+        return()
+    endif()
     set(upstream "${lvgl_root}/src/core/lv_obj_pos.c")
     file(READ "${upstream}" text)
     set(was "    if(!lv_obj_area_is_visible(obj, &area_tmp)) return;\n")
@@ -30,11 +36,7 @@ function(tn_lvgl_hooks sources_var lvgl_root out_dir)
     list(REMOVE_ITEM list "${upstream}")
     list(APPEND list "${hooked}")
     set(${sources_var} ${list} PARENT_SCOPE)
-    # ESP-IDF reads a component's CMakeLists once as a script, for what it
-    # requires, where there are no directories or sources to give properties.
-    if(NOT CMAKE_SCRIPT_MODE_FILE)
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${upstream}")
-        # Its own includes ("../misc/...") are found from LVGL's src/core.
-        set_source_files_properties("${hooked}" PROPERTIES INCLUDE_DIRECTORIES "${lvgl_root}/src/core")
-    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${upstream}")
+    # Its own includes ("../misc/...") are found from LVGL's src/core.
+    set_source_files_properties("${hooked}" PROPERTIES INCLUDE_DIRECTORIES "${lvgl_root}/src/core")
 endfunction()
