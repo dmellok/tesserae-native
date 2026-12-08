@@ -6,6 +6,10 @@
 
 - A page that slides to the next, and the screen's sheet as it comes down and goes up, slide as pictures: one is taken of what is to move before it does, and each step copies pixels instead of drawing the page again. On a large glass with a small processor a slide was a few steps a second, each a whole page drawn. There is a moment's wait while the pictures are taken, and a page does not change while it slides. Where there is no memory for the pictures a page slides as it did, and the sheet is there at once. The page behind the sheet is dimmed from the first step, with no fade.
 
+### Fixed
+
+- The pull that brings a lit glass's sheet is read from the finger itself: one that comes down in the top sixth of the glass and goes a tenth of its height down. It was taken from LVGL's swipe, which is not sent while something under the finger scrolls or through a part that keeps its own swipes, forgets where it began when the finger starts slowly, and was asked to begin in the top tenth, where a glass seldom reads a finger.
+
 ### Added
 
 - A lit glass has a sheet of its own, pulled down from the top edge: the screen's panels to choose from, how bright the glass is, and what the host says of itself (its network, its firmware), with the Tesserae mark at its foot. It is the screen's and not the scene's, so it looks the same over every page. The server lists the panels in the scene (`_panels`, `_name`) and the host gives its own words in the value `_sys`; a choice is sent as the action `_panel` or `_light`, and `"light"` on a scene is the level to start at. A tap on the mark rolls the names of those who made Tesserae (`_credits`) where the host's words were. `"sheet": false` leaves it out. Paper has none.

@@ -464,13 +464,6 @@ static void on_gesture(lv_event_t *e)
     tn_t *tn = lv_event_get_user_data(e);
     lv_indev_t *indev = lv_indev_active();
     lv_dir_t dir = lv_indev_get_gesture_dir(indev);
-    /* A pull down that began at the top edge brings the screen's own sheet. */
-    if (dir == LV_DIR_BOTTOM && indev && !tn->theme.ink && !tn->sheet && tn_flag(tn->scene, "sheet", true)) {
-        lv_point_t at;
-        lv_indev_get_point(indev, &at);
-        const int32_t began = at.y - indev->pointer.gesture_sum.y;
-        if (began <= lv_display_get_vertical_resolution(tn->display) / 10) { sheet_open(tn, true); return; }
-    }
     if (is_detail(tn, tn->page)) {
         if (dir == LV_DIR_RIGHT) tn_show_page(tn, tn->back_page, true);
         return;
@@ -861,6 +854,7 @@ static bool stripe_at(int x, int y, int unit) { (void)x; return (y / unit) % 2 =
  * minute, so nothing burns into a glass that stays lit. */
 static void veil_opa(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
 static void rest_tick(lv_timer_t *timer);
+static void pull_tick(lv_timer_t *timer);
 static void veil_touched(lv_event_t *e) { rest_tick(((tn_t *)lv_event_get_user_data(e))->rest_timer); }
 
 /* The light as it stands this moment, on its way from one level to the next:
@@ -1519,7 +1513,43 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     tn->rest_shown = 100;
     tn->alarm_rang = tn->alarm_again = -1;
     tn->rest_timer = lv_timer_create(rest_tick, 250, tn);
+    tn->pull_timer = lv_timer_create(pull_tick, 16, tn);
     return tn;
+}
+
+/* ---- the pull that brings the sheet ------------------------------------------ */
+
+/* A finger that comes down near the top edge of a lit glass and goes down it
+ * brings the screen's own sheet. The finger is watched here, not left to
+ * LVGL's gesture: that one is not sent while something under the finger
+ * scrolls, nor through a part that keeps its gestures (a bar, a pad), and it
+ * forgets where it began when the finger starts slowly. A glass also seldom
+ * reads a finger at its very edge, so the edge is its top sixth. */
+static void pull_tick(lv_timer_t *timer)
+{
+    tn_t *tn = lv_timer_get_user_data(timer);
+    lv_indev_t *indev = NULL;
+    while ((indev = lv_indev_get_next(indev)) != NULL)
+        if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER && lv_indev_get_display(indev) == tn->display) break;
+    if (!indev) return;
+    const bool down = lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED;
+    lv_point_t at;
+    lv_indev_get_point(indev, &at);
+    const int32_t tall = lv_display_get_vertical_resolution(tn->display);
+    if (down && !tn->pull_down) {
+        tn->pull_from = at;
+        tn->pull_live = at.y <= tall / 6 && tn->scene && !tn->theme.ink && !tn->sheet &&
+                        tn_flag(tn->scene, "sheet", true);
+    } else if (down && tn->pull_live) {
+        const int32_t dx = LV_ABS(at.x - tn->pull_from.x), dy = at.y - tn->pull_from.y;
+        if (dx > tall / 10 && dx > dy) tn->pull_live = false;   /* across, not down: a page's swipe */
+        else if (dy >= tall / 10 && dy > dx * 2) {
+            tn->pull_live = false;
+            lv_indev_wait_release(indev);   /* the finger lifting is not a tap on what it came down on */
+            if (!tn->sheet) sheet_open(tn, true);
+        }
+    }
+    tn->pull_down = down;
 }
 
 /* ---- the mark where the glass is touched -------------------------------------- */
@@ -1601,6 +1631,7 @@ void tn_destroy(tn_t *tn)
     lv_timer_delete(tn->clock_timer);
     if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
     lv_timer_delete(tn->rest_timer);
+    lv_timer_delete(tn->pull_timer);
     tn_keys_close(tn);
     if (tn->lock) lv_obj_delete(tn->lock);
     if (tn->ringing) lv_obj_delete(tn->ringing);
