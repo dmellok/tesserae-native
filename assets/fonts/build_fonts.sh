@@ -31,6 +31,28 @@ PY
 subset() { # in out
   uv run -q --with fonttools pyftsubset "$1" --unicodes="$U" --layout-features='' --drop-tables+=GPOS,GSUB,GDEF,STAT --no-hinting --desubroutinize --output-file="$2"
 }
+open_c() { # file: Pixelify Sans at weight 700 closes the mouth of C and c
+  # The instancer thickens the strokes into the opening: at 700 it is 34 units
+  # high in 1000, under 2 pixels even at 48 px, so C read as O and c as o at
+  # every size the renderer sets. The two arms are cut back to the bold's own
+  # grid lines (C: open from 246 to 381, c: from 160 to 297). The accented C and
+  # c are composites of these and follow. Run twice it changes nothing.
+  uv run -q --with fonttools python - "$1" <<'PY'
+import sys
+from fontTools.ttLib import TTFont
+path = sys.argv[1]
+font = TTFont(path, recalcTimestamp=False)
+glyf = font['glyf']
+cmap = font.getBestCmap()
+for ch, moves in (('C', {331: 381, 297: 246}), ('c', {246: 297, 211: 160})):
+    g = glyf[cmap[ord(ch)]]
+    coords = g.coordinates
+    for i, (x, y) in enumerate(coords):
+        if x >= 414 and y in moves: coords[i] = (x, moves[y])   # the right-hand arms only
+    g.recalcBounds(glyf)
+font.save(path)
+PY
+}
 instance() { # variable-font axes... -> /tmp/tn-inst.ttf
   src=$1; shift
   uv run -q --with fonttools fonttools varLib.instancer "$src" "$@" -o /tmp/tn-inst.ttf -q
@@ -40,7 +62,7 @@ instance src/Inter-VF.ttf wght=400 opsz=14; subset /tmp/tn-inst.ttf inter-regula
 instance src/Inter-VF.ttf wght=600 opsz=14; subset /tmp/tn-inst.ttf inter-semibold.ttf; emit semibold inter-semibold.ttf
 instance src/Inter-VF.ttf wght=600 opsz=32; subset /tmp/tn-inst.ttf inter-display.ttf;  emit display inter-display.ttf
 instance src/Outfit-VF.ttf wght=700;        subset /tmp/tn-inst.ttf outfit-bold.ttf;    emit outfit outfit-bold.ttf
-instance src/PixelifySans-VF.ttf wght=700;  subset /tmp/tn-inst.ttf pixelify-bold.ttf;  emit pixel_bold pixelify-bold.ttf
+instance src/PixelifySans-VF.ttf wght=700;  subset /tmp/tn-inst.ttf pixelify-bold.ttf;  open_c pixelify-bold.ttf; emit pixel_bold pixelify-bold.ttf
 instance src/PixelifySans-VF.ttf wght=400;  subset /tmp/tn-inst.ttf pixelify-regular.ttf; emit pixel pixelify-regular.ttf
 subset src/DotGothic16-Regular.ttf dotgothic.ttf; emit dot dotgothic.ttf
 instance src/Antonio-VF.ttf wght=600;        subset /tmp/tn-inst.ttf antonio-semibold.ttf; emit condensed antonio-semibold.ttf
