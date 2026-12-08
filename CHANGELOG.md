@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The pull that brings the sheet is also known when the finger lifts. A glass that is slow to draw (a quarter of a second for the pressed look of a key, on a small processor) reads a quick pull only twice, down at the edge and lifted further down, and nothing between: the pull was then never seen. The lift is not a tap on what the finger came down on. `tn-render --flick` plays such a pull.
+
 ### Changed
 
 - A page that slides to the next, and the screen's sheet as it comes down and goes up, slide as pictures: one is taken of what is to move before it does, and each step copies pixels instead of drawing the page again. On a large glass with a small processor a slide was a few steps a second, each a whole page drawn. There is a moment's wait while the pictures are taken, and a page does not change while it slides. Where there is no memory for the pictures a page slides as it did, and the sheet is there at once. The page behind the sheet is dimmed from the first step, with no fade.
