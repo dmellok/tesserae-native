@@ -133,7 +133,8 @@ struct tn {
     lv_timer_t *mark_timer;
     bool mark_down;
     lv_timer_t *pull_timer;      /* watches for the pull that brings the sheet */
-    bool pull_down, pull_live;   /* a finger is down; it came down at the top edge and may yet be a pull */
+    lv_indev_t *pull_indev;      /* the finger it is told of */
+    bool pull_live;              /* a finger came down at the top edge and may yet be a pull */
     lv_point_t pull_from;        /* where it came down */
     lv_obj_t *sheet;             /* over the page: the screen's own sheet, pulled down from the top edge, or NULL */
     int light;                   /* how bright a hand has set the glass on that sheet, percent of what "rest" allows */

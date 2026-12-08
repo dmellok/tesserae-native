@@ -1525,31 +1525,63 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
  * scrolls, nor through a part that keeps its gestures (a bar, a pad), and it
  * forgets where it began when the finger starts slowly. A glass also seldom
  * reads a finger at its very edge, so the edge is its top sixth. */
-static void pull_tick(lv_timer_t *timer)
+static bool pull_far_enough(tn_t *tn, lv_indev_t *indev)
 {
-    tn_t *tn = lv_timer_get_user_data(timer);
-    lv_indev_t *indev = NULL;
-    while ((indev = lv_indev_get_next(indev)) != NULL)
-        if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER && lv_indev_get_display(indev) == tn->display) break;
-    if (!indev) return;
-    const bool down = lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED;
     lv_point_t at;
     lv_indev_get_point(indev, &at);
     const int32_t tall = lv_display_get_vertical_resolution(tn->display);
-    if (down && !tn->pull_down) {
-        tn->pull_from = at;
-        tn->pull_live = at.y <= tall / 6 && tn->scene && !tn->theme.ink && !tn->sheet &&
-                        tn_flag(tn->scene, "sheet", true);
-    } else if (down && tn->pull_live) {
-        const int32_t dx = LV_ABS(at.x - tn->pull_from.x), dy = at.y - tn->pull_from.y;
-        if (dx > tall / 10 && dx > dy) tn->pull_live = false;   /* across, not down: a page's swipe */
-        else if (dy >= tall / 10 && dy > dx * 2) {
-            tn->pull_live = false;
-            lv_indev_wait_release(indev);   /* the finger lifting is not a tap on what it came down on */
-            if (!tn->sheet) sheet_open(tn, true);
+    const int32_t dx = LV_ABS(at.x - tn->pull_from.x), dy = at.y - tn->pull_from.y;
+    if (dx > tall / 10 && dx > dy) tn->pull_live = false;   /* across, not down: a page's swipe */
+    return tn->pull_live && dy >= tall / 10 && dy > dx * 2;
+}
+
+/* The finger coming down and lifting, as the touch device says it. A glass
+ * that is slow to draw may read a quick pull only twice, once down at the
+ * edge and once lifted further down, so the lift is asked the same question
+ * as every step between. It is then no tap on what the finger came down on. */
+static void pull_event(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    lv_indev_t *indev = lv_event_get_current_target(e);
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
+        lv_indev_get_point(indev, &tn->pull_from);
+        tn->pull_live = tn->pull_from.y <= lv_display_get_vertical_resolution(tn->display) / 6 && tn->scene &&
+                        !tn->theme.ink && !tn->sheet && tn_flag(tn->scene, "sheet", true);
+        return;
+    }
+    if (!tn->pull_live) return;
+    const bool pulled = pull_far_enough(tn, indev);
+    tn->pull_live = false;
+    if (!pulled) return;
+    lv_indev_reset(indev, NULL);
+    if (!tn->sheet) sheet_open(tn, true);
+}
+
+static lv_indev_t *pull_finger(tn_t *tn)
+{
+    lv_indev_t *indev = NULL;
+    while ((indev = lv_indev_get_next(indev)) != NULL)
+        if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER && lv_indev_get_display(indev) == tn->display) break;
+    return indev;
+}
+
+static void pull_tick(lv_timer_t *timer)
+{
+    tn_t *tn = lv_timer_get_user_data(timer);
+    lv_indev_t *indev = pull_finger(tn);
+    if (indev != tn->pull_indev) {   /* the host makes its touch device when it likes */
+        tn->pull_indev = indev;
+        tn->pull_live = false;
+        if (indev) {
+            lv_indev_add_event_cb(indev, pull_event, LV_EVENT_PRESSED, tn);
+            lv_indev_add_event_cb(indev, pull_event, LV_EVENT_RELEASED, tn);
         }
     }
-    tn->pull_down = down;
+    if (!indev || !tn->pull_live || lv_indev_get_state(indev) != LV_INDEV_STATE_PRESSED) return;
+    if (!pull_far_enough(tn, indev)) return;
+    tn->pull_live = false;
+    lv_indev_wait_release(indev);   /* the finger lifting is not a tap on what it came down on */
+    if (!tn->sheet) sheet_open(tn, true);
 }
 
 /* ---- the mark where the glass is touched -------------------------------------- */
@@ -1632,6 +1664,7 @@ void tn_destroy(tn_t *tn)
     if (tn->retheme_timer) lv_timer_delete(tn->retheme_timer);
     lv_timer_delete(tn->rest_timer);
     lv_timer_delete(tn->pull_timer);
+    if (tn->pull_indev && pull_finger(tn) == tn->pull_indev) lv_indev_remove_event_cb_with_user_data(tn->pull_indev, pull_event, tn);
     tn_keys_close(tn);
     if (tn->lock) lv_obj_delete(tn->lock);
     if (tn->ringing) lv_obj_delete(tn->ringing);
