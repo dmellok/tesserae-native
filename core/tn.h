@@ -105,6 +105,31 @@ bool tn_glass_rect(const tn_t *tn, int32_t out[4]);
  * over whole, as any picture. */
 bool tn_glass_frame(tn_t *tn, const char *key, int32_t w, int32_t h);
 void tn_glass_lay(tn_t *tn, int32_t y, int32_t rows, uint16_t *pixels);
+/* A playing camera's frame has come for `key`: true when it is to be let go
+ * unseen, because a finger is on the glass, something is scrolling or the
+ * page is changing (and for a moment after). The ask counts as answered, and
+ * the next is made when the glass is still again. A host checks this before it
+ * decodes anything, so a gesture never waits on a camera. */
+bool tn_frame_unwanted(tn_t *tn, const char *key);
+/* Whether cameras hush during gestures (on unless turned off): a switch for
+ * measuring what it is worth. */
+void tn_hush(tn_t *tn, bool on);
+/* The host says its display buffer holds the whole page as last drawn (one
+ * full-screen buffer, LVGL's direct mode). A picture of the page is then a
+ * copy of that buffer, not a second drawing of the page. */
+void tn_page_kept(tn_t *tn, bool kept);
+/* Up to `n` pages (at most 8) are kept built while another is up, with a
+ * picture of each as it was last shown: turning to one is then the picture,
+ * and what changed on the page while it was away, drawn again; not the whole
+ * page built and drawn. The pages either side of the one that is up are
+ * built and drawn ahead, while nobody touches the glass. Each costs the
+ * page's objects, and a picture the size of the glass. 0, the default: a
+ * page is built when it is turned to, and goes when it is left. */
+void tn_keep_pages(tn_t *tn, int n);
+/* Whether the sheet slides straight onto the glass where the host can write
+ * to it (glass_rows) and keeps the page in its buffer (on unless turned off):
+ * a switch for measuring what it is worth. */
+void tn_sheet_straight(tn_t *tn, bool on);
 /* 1 for a glass that takes luma, 2 for one that takes RGB565. */
 int tn_image_bytes_per_pixel(const tn_t *tn);
 

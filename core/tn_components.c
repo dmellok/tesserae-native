@@ -2531,6 +2531,35 @@ static bool s_glass_ending;
 static void glass_end(picture_t *p, bool gone);
 static void picture_ask(picture_t *p, bool again);
 
+/* A camera is the dearest thing a lit glass draws, and it is never what the
+ * hand is doing: while a finger is down, while anything scrolls or coasts,
+ * while the page changes and for HUSH_AFTER_MS after, a playing camera asks
+ * for nothing and lets go of a frame that comes unseen. It keeps the frame it
+ * had. Then it catches up with one ask. */
+#define HUSH_AFTER_MS 600
+void tn_hush(tn_t *tn, bool on) { if (tn) tn->hush_off = !on; }
+
+static bool tn_hushed(tn_t *tn)
+{
+    if (tn->theme.ink || tn->hush_off) return false;
+    if (tn->sheet && !lv_obj_get_style_bg_opa(tn->sheet, 0)) return true;   /* under the sheet's picture of the page: nothing shows */
+    bool busy = lv_display_get_screen_prev(tn->display) != NULL;
+    for (lv_indev_t *i = lv_indev_get_next(NULL); i && !busy; i = lv_indev_get_next(i)) {
+        if (lv_indev_get_type(i) != LV_INDEV_TYPE_POINTER) continue;
+        const lv_display_t *on = lv_indev_get_display(i);
+        if (on && on != tn->display) continue;
+        if (lv_indev_get_state(i) == LV_INDEV_STATE_PRESSED || lv_indev_get_scroll_obj(i)) busy = true;
+    }
+    if (busy) {
+        tn->hush_at = lv_tick_get();
+        tn->hushing = true;
+        return true;
+    }
+    if (tn->hushing && lv_tick_elaps(tn->hush_at) < HUSH_AFTER_MS) return true;
+    tn->hushing = false;
+    return false;
+}
+
 /* Whether a playing camera's next frame may be asked for now, the last one
  * having just come. Frames are asked for no closer together than the scene
  * says, give or take a quarter: a camera giving exactly that many comes a
@@ -2906,7 +2935,7 @@ bool tn_glass_frame(tn_t *tn, const char *key, int32_t w, int32_t h)
     free(p->rows);
     p->rows = NULL;
     /* The next is asked for now, to be on its way while this one is decoded. */
-    if (lv_obj_is_visible(p->holder) && picture_due(p)) picture_ask(p, true);
+    if (lv_obj_is_visible(p->holder) && picture_due(p) && !tn_hushed(tn)) picture_ask(p, true);
     return true;
 }
 
@@ -2926,6 +2955,32 @@ void tn_glass_lay(tn_t *tn, int32_t y, int32_t rows, uint16_t *pixels)
         count++;
     }
     if (count) p->tn->host.glass_rows(p->rect.x1, p->fy + y + first, w, count, pixels + (size_t)first * p->fw + left, p->fw, p->tn->host.ctx);
+}
+
+static void picture_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first);
+
+bool tn_frame_unwanted(tn_t *tn, const char *key)
+{
+    if (!tn || !key || !tn_hushed(tn)) return false;
+    bool unwanted = false;
+    for (int i = 0; i < tn->binding_count; i++) {
+        tn_binding_t *b = &tn->bindings[i];
+        if (b->apply != picture_apply || strcmp(b->key, key) != 0) continue;
+        picture_t *p = b->state;
+        if (!p->plays) return false;   /* a still is always taken: it is asked for once */
+        p->waiting = false;
+        unwanted = true;
+    }
+    return unwanted;
+}
+
+void tn_glass_let_go(tn_t *tn)
+{
+    if (!s_glass_of || s_glass_of->tn != tn) return;
+    /* Without asking the host for its last frame whole: a decode, a tenth of a
+     * second on the D1001, for a picture about to be under something else. */
+    s_glass_of->banded = false;
+    glass_end(s_glass_of, false);
 }
 
 /* The part of the glass a playing camera has. */
@@ -2987,7 +3042,7 @@ static void picture_show(picture_t *p)
     /* A camera's next frame is asked for now, not when this one has been
      * drawn: the asking and the drawing are two tasks' work on a device, and
      * one waiting for the other halves what it shows. */
-    if (p->plays && lv_obj_is_visible(p->holder) && picture_due(p)) picture_ask(p, true);
+    if (p->plays && lv_obj_is_visible(p->holder) && picture_due(p) && !tn_hushed(p->tn)) picture_ask(p, true);
 }
 
 /* The value bound to a picture's key is a word for which picture it is: when
@@ -3001,7 +3056,12 @@ static void picture_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fi
 }
 
 static void picture_sized(lv_event_t *e) { picture_ask(lv_event_get_user_data(e), false); }
-static void picture_again(lv_timer_t *timer) { picture_ask(lv_timer_get_user_data(timer), true); }
+static void picture_again(lv_timer_t *timer)
+{
+    picture_t *p = lv_timer_get_user_data(timer);
+    lv_obj_t *screen = lv_obj_get_screen(p->holder);
+    if (screen == lv_display_get_screen_active(lv_obj_get_display(screen))) picture_ask(p, true);   /* not for a page kept out of sight */
+}
 static void picture_gone(lv_event_t *e)
 {
     picture_t *p = lv_event_get_user_data(e);
@@ -3131,6 +3191,7 @@ static void picture_live(lv_timer_t *timer)
 {
     picture_t *p = lv_timer_get_user_data(timer);
     if (!lv_obj_is_visible(p->holder)) return;
+    if (tn_hushed(p->tn)) return;
     if (p->waiting && lv_tick_elaps(p->asked_at) < LIVE_LOST_MS) return;
     picture_ask(p, true);
 }

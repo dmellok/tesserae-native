@@ -35,7 +35,36 @@ static int fixed_hour = -1, fixed_minute, fixed_second;
 static bool finger_down;
 static int finger_x, finger_y;
 
-static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) { (void)a; (void)px; lv_display_flush_ready(d); }
+/* TN_KEEP=n in the environment: pages kept (tn_keep_pages), and a glass of
+ * its own that what is flushed and what is written past LVGL (glass_rows) go
+ * onto, checked against LVGL's buffer as the run goes: for the sanitizer, and
+ * for the pictures that stand for pages and the sheet written straight on. */
+static uint16_t *panel;
+static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
+{
+    if (panel)
+        for (int32_t y = a->y1; y <= a->y2; y++)
+            memcpy(panel + (size_t)y * W + a->x1, (uint16_t *)(void *)px + (size_t)y * W + a->x1, (size_t)lv_area_get_width(a) * 2);
+    lv_display_flush_ready(d);
+}
+
+static void glass_rows(int32_t x, int32_t y, int32_t w, int32_t rows, const uint16_t *px, int32_t stride, void *ctx)
+{
+    (void)ctx;
+    if (x < 0 || y < 0 || w < 1 || rows < 1 || x + w > W || y + rows > H) {
+        fprintf(stderr, "glass_rows off the glass: %d,%d %dx%d\n", (int)x, (int)y, (int)w, (int)rows);
+        abort();
+    }
+    for (int32_t r = 0; r < rows; r++) memcpy(panel + (size_t)(y + r) * W + x, px + (size_t)r * stride, (size_t)w * 2);
+}
+
+/* Where the glass is not what LVGL's buffer holds, between pictures: how many pixels. */
+static int glass_differs(void)
+{
+    int n = 0;
+    for (size_t i = 0; panel && i < (size_t)W * H; i++) n += panel[i] != ((uint16_t *)(void *)frame)[i];
+    return n;
+}
 
 static void pointer(lv_indev_t *indev, lv_indev_data_t *data)
 {
@@ -250,8 +279,12 @@ int main(int argc, char **argv)
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, pointer);
 
-    tn_host_t host = {.action = action, .local_time = fixed_hour >= 0 ? local_time : NULL, .image_wanted = image_wanted};
+    const char *keep = colour ? getenv("TN_KEEP") : NULL;
+    if (keep) panel = calloc((size_t)W * H, 2);
+    tn_host_t host = {.action = action, .local_time = fixed_hour >= 0 ? local_time : NULL, .image_wanted = image_wanted,
+                      .glass_rows = keep ? glass_rows : NULL};
     tn_t *tn = tn_create(display, glass, &host);
+    if (keep) { tn_page_kept(tn, true); tn_keep_pages(tn, atoi(keep)); }
     the_tn = tn;
     tn_touch_mark(tn, mark);
     char err[128];
@@ -290,6 +323,10 @@ int main(int argc, char **argv)
             if (flick) { finger_x = stroke[2]; finger_y = stroke[3]; flick = false; }
         }
         lv_timer_handler();
+        if (panel && now_ms % 400 == 0) {
+            const int off = glass_differs();
+            if (off) printf("glass differs at %u ms: %d pixels\n", (unsigned)now_ms, off);
+        }
         if (frames > 0 && every > 0 && now_ms % every == 0 && shot < frames) {
             char path[512];
             const char *dot = strrchr(argv[2], '.');

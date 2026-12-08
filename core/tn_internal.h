@@ -125,6 +125,9 @@ struct tn {
     int rest_shown;              /* ...and how bright it is on its way there */
     char panel[24];              /* the scene's "_panel": which of a screen's panels this is, so a change of panel is known from a save */
     lv_obj_t *opened;            /* over the page: a picture that was tapped open to the whole glass */
+    uint32_t hush_at;            /* when a finger, a scroll or a page change was last seen (tn_hushed) */
+    bool hushing;
+    bool hush_off;               /* tn_hush(tn, false): cameras play through gestures, for measuring the difference */
     /* The scene's timers, counted whatever page is up: the value each is kept under, and what is sent when it runs out. */
     struct { char key[40], done[48]; } timers[4];
     lv_obj_t *ringing;           /* over everything: the alarm, while it rings */
@@ -137,6 +140,46 @@ struct tn {
     bool pull_live;              /* a finger came down at the top edge and may yet be a pull */
     lv_point_t pull_from;        /* where it came down */
     lv_obj_t *sheet;             /* over the page: the screen's own sheet, pulled down from the top edge, or NULL */
+    lv_draw_buf_t *sheet_page;   /* the page as it was when the sheet came down, for the slide back up, or NULL */
+    bool page_kept;              /* the display's buffer holds the page as shown (tn_page_kept) */
+    /* While a picture stands over the page (a slide, the sheet), what changes
+     * under it is noted here, so that when the picture goes without the page
+     * being drawn again, only that is (tn_core.c, "Pictures that go quietly"). */
+    bool watching, stale_all;
+    int stale_n;
+    lv_area_t stale[8];
+    lv_obj_t *slide_img;         /* the picture of a page slide while it is up, or NULL */
+    bool slide_over;             /* ...and it has come to rest */
+    lv_draw_buf_t *closing_page; /* the page as it is under a sheet going away, for its last picture */
+    lv_obj_t *closing_over;      /* that sheet, once it has slid away, until it goes */
+    lv_timer_t *quiet_timer;     /* the one-shot that lets a picture go once its last step is drawn, or NULL */
+    /* The sheet sliding straight onto the glass (tn_core.c, "The sheet straight onto the glass"). */
+    lv_obj_t *sheet_sliding;     /* what holds it while it does, or NULL */
+    lv_draw_buf_t *sheet_dim;    /* the dimmed page under it */
+    lv_area_t sheet_at;          /* where its picture is on the glass at rest */
+    int32_t sheet_v;             /* how far it is from there */
+    bool sheet_first;            /* the first step: the dimmed page goes on all of the glass */
+    /* A page's slide written straight onto the glass: the two pages, read
+     * where they are. `slide_held` is a kept page's picture it reads, which is
+     * not to go while it slides (picture_drop). */
+    const lv_draw_buf_t *slide_left, *slide_right, *slide_held;
+    bool sheet_lvgl;             /* tn_sheet_straight(tn, false): LVGL draws each step, for measuring the difference */
+    /* Pages kept built while another is up, each with a picture of itself as
+     * it was last shown, and where it has changed since (tn_core.c, "Pages
+     * that are kept"). The page that is up is among them. */
+    struct tn_kept {
+        int page;                /* -1: a free place */
+        lv_obj_t *screen, *root;
+        void *built;             /* its part of tn->built, for an editor, while it is not up */
+        int built_count;
+        lv_draw_buf_t *picture;  /* the page as the glass showed it, or NULL */
+        bool all;                /* ...all of which is stale */
+        int dirty_n;
+        lv_area_t dirty[8];      /* ...or these places of it */
+        uint32_t used;           /* when it was last up, for which one goes */
+    } kept[8];
+    int keep_n;                  /* how many the host has room for (tn_keep_pages); 0: none */
+    lv_timer_t *prep_timer;      /* builds and draws the pages a swipe lands on while the glass is idle */
     int light;                   /* how bright a hand has set the glass on that sheet, percent of what "rest" allows */
     bool saving;                 /* the page a resting glass shows is up */
     int save_back;               /* the page that was up before it */
@@ -175,6 +218,8 @@ lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node);
 void tn_clock_tick(tn_t *tn);
 /* Lock or open the glass as the scene's "lock" says; called a few times a second. */
 void tn_lock_tick(tn_t *tn);
+/* A camera that writes to the glass itself lets go of it, and is drawn the usual way. */
+void tn_glass_let_go(tn_t *tn);
 /* Put the keys of an entry away, with nothing sent. */
 void tn_keys_close(tn_t *tn);
 /* The scene's "alerts", built over every page; called when a scene is loaded. */
