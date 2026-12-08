@@ -132,6 +132,8 @@ struct tn {
     lv_obj_t *mark;              /* over everything: where the glass is being touched, when a host asks to have it shown */
     lv_timer_t *mark_timer;
     bool mark_down;
+    lv_obj_t *sheet;             /* over the page: the screen's own sheet, pulled down from the top edge, or NULL */
+    int light;                   /* how bright a hand has set the glass on that sheet, percent of what "rest" allows */
     bool saving;                 /* the page a resting glass shows is up */
     int save_back;               /* the page that was up before it */
 };
