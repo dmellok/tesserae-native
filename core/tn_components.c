@@ -6840,7 +6840,12 @@ static void confirm_open(tn_t *tn, lv_obj_t *target, const cJSON *spec)
     lv_obj_set_style_pad_top(row, tn_px(tn, 10), 0);
     lv_obj_add_event_cb(confirm_key(tn, row, tn_str(spec, "no", "Cancel"), false), confirm_no, LV_EVENT_CLICKED, c);
     lv_obj_add_event_cb(confirm_key(tn, row, tn_str(spec, "yes", "Yes"), true), confirm_yes, LV_EVENT_CLICKED, c);
-    if (tn->alerts) lv_obj_move_foreground(tn->alerts);
+    /* An alert is still seen over a question asked from the page. One asked
+     * from the alert itself (the key that opens the door, on the door bell)
+     * stands over it: under it, nobody could answer. */
+    bool from_alert = false;
+    for (lv_obj_t *o = target; o && tn->alerts; o = lv_obj_get_parent(o)) from_alert |= o == tn->alerts;
+    if (tn->alerts && !from_alert) lv_obj_move_foreground(tn->alerts);
     if (tn->veil) lv_obj_move_foreground(tn->veil);
 }
 
