@@ -331,6 +331,9 @@ bool tn_set(tn_t *tn, const char *key, const char *value_json)
     }
     if (held) cJSON_ReplaceItemInObjectCaseSensitive(tn->data, key, value);
     else cJSON_AddItemToObject(tn->data, key, value);
+    /* "_touch_mark": the host's server turns the ring where the glass is
+     * touched on or off (a screen being filmed). */
+    if (strcmp(key, "_touch_mark") == 0) tn_touch_mark(tn, cJSON_IsTrue(value));
     const size_t key_len = strlen(key);
     for (int i = 0; i < tn->binding_count; i++) {
         tn_binding_t *b = &tn->bindings[i];
@@ -927,12 +930,16 @@ static bool draws(lv_obj_t *o)
     return false;
 }
 
+/* The ring where the glass is touched is not counted: it is gone a moment
+ * after the finger lifts, and what it covered is drawn again then. */
 static bool nothing_over_pages(tn_t *tn)
 {
     lv_obj_t *layers[2] = {lv_display_get_layer_top(tn->display), lv_display_get_layer_sys(tn->display)};
     for (int l = 0; l < 2; l++)
-        for (uint32_t i = 0; layers[l] && i < lv_obj_get_child_count(layers[l]); i++)
-            if (draws(lv_obj_get_child(layers[l], (int32_t)i))) return false;
+        for (uint32_t i = 0; layers[l] && i < lv_obj_get_child_count(layers[l]); i++) {
+            lv_obj_t *o = lv_obj_get_child(layers[l], (int32_t)i);
+            if (o != tn->mark && draws(o)) return false;
+        }
     return true;
 }
 
@@ -959,6 +966,14 @@ static void page_leave(tn_t *tn, struct tn_kept *k)
     if (!k->picture) return;
     for (int32_t y = 0; y < h; y++)
         memcpy(k->picture->data + (size_t)y * k->picture->header.stride, held->data + (size_t)y * held->header.stride, (size_t)w * 2);
+    /* The ring where the finger was is in the copy: it is drawn again from the page. */
+    if (tn->mark && !lv_obj_has_flag(tn->mark, LV_OBJ_FLAG_HIDDEN)) {
+        lv_area_t ring;
+        lv_obj_get_coords(tn->mark, &ring);
+        lv_area_increase(&ring, 4, 4);
+        const lv_area_t glass = {0, 0, w - 1, h - 1};
+        if (lv_area_intersect(&ring, &ring, &glass)) kept_note(k, &ring);
+    }
     /* What LVGL has still to draw is not in it yet. */
     for (uint32_t i = 0; i < d->inv_p; i++)
         if (!d->inv_area_joined[i]) kept_note(k, &d->inv_areas[i]);
@@ -1597,9 +1612,14 @@ static bool sheet_direct_ok(tn_t *tn)
 }
 
 
+static void mark_opa(void *obj, int32_t v);
 static void direct_begin(tn_t *tn, lv_obj_t *over)
 {
     tn_glass_let_go(tn);   /* a camera writing to the glass would write over the sheet */
+    if (tn->mark) {   /* the ring would stand still over what slides: it goes now, not as it fades */
+        lv_anim_delete(tn->mark, mark_opa);
+        lv_obj_add_flag(tn->mark, LV_OBJ_FLAG_HIDDEN);
+    }
     tn->sheet_sliding = over;
     lv_timer_pause(lv_display_get_refr_timer(tn->display));
 }
@@ -1991,8 +2011,22 @@ static lv_obj_t *sheet_words(tn_t *tn, lv_obj_t *parent, const char *text, int f
  * words rolling are no change to the page under it (s_own). */
 static void sheet_roll(void *o, int32_t v) { own_move(o, v, true); }
 
-/* The card at the sheet's foot: what the host says of itself, or the names
- * of those who made Tesserae going by, as the credits of a film do. */
+static void sheet_said(tn_t *tn, lv_obj_t *said, bool thanks);
+
+#define CREDITS_READ_MS 6000
+static void credits_wait(void *o, int32_t v) { (void)o; (void)v; }
+
+/* The credits have gone by: the card the names were on (the names' window's
+ * parent) says the host's words again. */
+static void credits_over(lv_anim_t *a)
+{
+    tn_t *tn = lv_anim_get_user_data(a);
+    lv_obj_t *window = lv_obj_get_parent(a->var), *said = window ? lv_obj_get_parent(window) : NULL;
+    if (tn && said) sheet_said(tn, said, false);
+}
+
+/* The card at the sheet's foot: what the host says of itself, or the credits,
+ * the names of those who made Tesserae going by, as the credits of a film do. */
 static void sheet_said(tn_t *tn, lv_obj_t *said, bool thanks)
 {
     const int32_t was = lv_obj_get_height(said);
@@ -2004,7 +2038,7 @@ static void sheet_said(tn_t *tn, lv_obj_t *said, bool thanks)
         const int32_t tall = LV_MAX(was, tn_px(tn, 96));
         lv_obj_set_flex_flow(said, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_height(said, tall);
-        lv_obj_t *head = sheet_words(tn, said, "Made by", FACE_REGULAR, 13, SHEET_MUTED);
+        lv_obj_t *head = sheet_words(tn, said, "Credits", FACE_REGULAR, 13, SHEET_MUTED);
         lv_obj_set_width(head, lv_pct(100));
         lv_obj_t *window = sheet_box(said, SHEET_CARD, 0);
         lv_obj_set_width(window, lv_pct(100));
@@ -2035,16 +2069,23 @@ static void sheet_said(tn_t *tn, lv_obj_t *said, bool thanks)
         }
         lv_obj_update_layout(said);
         const int32_t view = lv_obj_get_height(window), run = lv_obj_get_height(names);
+        /* The names go by once, and the card says the host's words again. A
+         * list too short to roll is read for a while first. */
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, names);
+        lv_anim_set_user_data(&a, tn);
+        lv_anim_set_completed_cb(&a, credits_over);
         if (tn->theme.motion && run > view) {
-            lv_anim_t a;
-            lv_anim_init(&a);
-            lv_anim_set_var(&a, names);
             lv_anim_set_exec_cb(&a, sheet_roll);
             lv_anim_set_values(&a, view, -run);
             lv_anim_set_duration(&a, (uint32_t)(view + run) * 1000 / (uint32_t)LV_MAX(tn_px(tn, 22), 1));
-            lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-            lv_anim_start(&a);
+        } else {
+            lv_anim_set_exec_cb(&a, credits_wait);
+            lv_anim_set_values(&a, 0, 1);
+            lv_anim_set_duration(&a, CREDITS_READ_MS);
         }
+        lv_anim_start(&a);
         return;
     }
     lv_obj_set_flex_flow(said, LV_FLEX_FLOW_COLUMN);
