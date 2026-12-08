@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- `"style": "text"` on a `clock`: the time alone, as a line of plain text with no card, in the node's own `font`, `font_size`, `color` and `align` (a `number` when none is given). It follows `hours` and is written again each minute, as the card is. The card itself is unchanged.
+- `"ends": "square"` on a `bar` squares its ends, track and fill alike, lying or standing as a fader. Without it, or with any other value, a bar is drawn as before (round-ended, square in `os7`). `radius` is still not read on a bar, so saved scenes that carry it look as they did.
+
+### Fixed
+
+- Pixelify Sans bold (`pixel-bold`, the `os7` titles and labels) drew C as O and c as o at every size: at weight 700 the opening was 34 units in 1000 high. `assets/fonts/build_fonts.sh` now cuts the arms of the two letters back to the bold's own grid (the accented forms follow), and the embedded face is rebuilt. Every C and c in that face changes, and nothing else.
+
 ### Fixed
 
 - The pull that brings the sheet is also known when the finger lifts. A glass that is slow to draw (a quarter of a second for the pressed look of a key, on a small processor) reads a quick pull only twice, down at the edge and lifted further down, and nothing between: the pull was then never seen. The lift is not a tap on what the finger came down on. `tn-render --flick` plays such a pull.

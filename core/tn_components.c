@@ -1059,6 +1059,24 @@ static void time_text_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool 
     k->has = true;
 }
 
+/* A text that says the time, of a kind ("24", "12", "date", ...): it is
+ * written again each minute, and with "flip" it turns as a flip clock does. */
+static void says_time(tn_t *tn, lv_obj_t *l, const cJSON *node, const char *says)
+{
+    static const char *KINDS[] = {"24", "12", "date", "weekday", "day", "hour", "minute", "day-number", "weekday-short", "month-short"};
+    time_text_t *k = calloc(1, sizeof *k);
+    if (!k) return;
+    k->minute = -1;
+    for (int i = 0; i < 10; i++) if (strcmp(says, KINDS[i]) == 0) k->kind = i;
+    k->flip = (int)tn_num(node, "flip", 0);
+    k->left = k->flip > 0 ? (int)tn_num(node, "flip_start", 4) : 0;
+    if (k->flip > 0) {
+        lv_obj_set_style_transform_pivot_x(l, lv_pct(50), 0);
+        lv_obj_set_style_transform_pivot_y(l, lv_pct(50), 0);
+    }
+    tn_bind(tn, "", l, time_text_apply, k);
+}
+
 static void turn_time_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first);
 
 static void timers_tick(tn_t *tn);
@@ -1120,6 +1138,18 @@ static void clock_fit(lv_event_t *e)
 
 static lv_obj_t *build_clock(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
+    if (strcmp(tn_str(node, "style", ""), "text") == 0) {
+        /* "style": "text": the time alone as a line of text, no card. Its face,
+         * size and colour are the node's own (font, font_size, color, as on any
+         * text); without them it is set as a "number". */
+        lv_obj_t *l = text(tn, parent, "", TN_TYPE_NUMBER, tn_flag(node, "muted", false));
+        lv_obj_set_width(l, lv_pct(100));
+        const char *align = tn_str(node, "align", "left");
+        lv_obj_set_style_text_align(l, strcmp(align, "center") == 0 ? LV_TEXT_ALIGN_CENTER
+                                       : strcmp(align, "right") == 0 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+        says_time(tn, l, node, strcmp(tn_str(node, "hours", "24"), "12") == 0 ? "12" : "24");
+        return l;
+    }
     clock_face_t *k = calloc(1, sizeof *k);
     if (!k) return NULL;
     k->tn = tn;
@@ -1414,19 +1444,7 @@ static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     }
     const char *says = tn_str(node, "time", NULL);
     if (says) {
-        static const char *KINDS[] = {"24", "12", "date", "weekday", "day", "hour", "minute", "day-number", "weekday-short", "month-short"};
-        time_text_t *k = calloc(1, sizeof *k);
-        if (k) {
-            k->minute = -1;
-            for (int i = 0; i < 10; i++) if (strcmp(says, KINDS[i]) == 0) k->kind = i;
-            k->flip = (int)tn_num(node, "flip", 0);
-            k->left = k->flip > 0 ? (int)tn_num(node, "flip_start", 4) : 0;
-            if (k->flip > 0) {
-                lv_obj_set_style_transform_pivot_x(l, lv_pct(50), 0);
-                lv_obj_set_style_transform_pivot_y(l, lv_pct(50), 0);
-            }
-            tn_bind(tn, "", l, time_text_apply, k);
-        }
+        says_time(tn, l, node, says);
         return l;
     }
     const char *key = tn_str(node, "bind", NULL);
@@ -4110,6 +4128,13 @@ static lv_obj_t *build_bar(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *bar = level_bar(tn, parent, s);
     lv_obj_set_height(bar, tn_px(tn, (int32_t)tn_num(node, "size", s->action[0] ? 16 : 8)));
     if (!s->action[0]) lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);   /* it shows, it is not dragged */
+    /* "ends": "square": square ends on the track and the fill alike. Anything
+     * else, or none, keeps the look's own (round, or square in os7). "radius"
+     * is not read: saved scenes carry it and were drawn without it. */
+    if (strcmp(tn_str(node, "ends", ""), "square") == 0) {
+        lv_obj_set_style_radius(bar, 0, 0);
+        lv_obj_set_style_radius(bar, 0, LV_PART_INDICATOR);
+    }
     slider_paint(s);
     /* Its own colours, when the scene gives them: the filled part and the rest. */
     lv_color_t c;
@@ -5942,7 +5967,8 @@ static void place(tn_t *tn, lv_obj_t *o, const cJSON *node)
     const char *type = tn_str(node, "type", "");
     int32_t v;
     if (length_of(tn, node, "w", &v)) lv_obj_set_width(o, v);
-    else if (strcmp(type, "text") == 0) lv_obj_set_width(o, LV_SIZE_CONTENT);
+    else if (strcmp(type, "text") == 0 || (strcmp(type, "clock") == 0 && strcmp(tn_str(node, "style", ""), "text") == 0))
+        lv_obj_set_width(o, LV_SIZE_CONTENT);   /* a text, and a clock that is only its time, as wide as it says */
     if (length_of(tn, node, "h", &v)) lv_obj_set_height(o, v);
     int32_t x = 0, y = 0;
     length_of(tn, node, "x", &x);

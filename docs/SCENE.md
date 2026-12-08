@@ -47,7 +47,7 @@ Every node has a `type`. A type the renderer does not know is left out, so an ol
 | `row`, `col` | `gap`, `align`, `cross`, `children` | Children side by side, or stacked. A child may carry `grow`. |
 | `card` | `label`, `icon`, `gap`, `align`, `cross`, `children` | A plain card around other nodes. |
 
-| `stack` | `children` | A live stack: several nodes in one place, of which one is seen. A child may carry `"while": "<key>"` (with `is`): it is in the running only while that value is on. The first child in the running is shown; a child with no `while` is always in the running, so the last of them is what the place shows when nothing is going on. Nothing around the stack moves when it changes. With several going on at once, dots at the side say so and a tap on them turns to the next. `"settle"` is how many seconds a tile stays once it is shown (30 on paper, 0 on a lit glass), so values that come and go do not make paper print again and again; a tap on the dots is not kept waiting. |
+| `stack` | `children` | A live stack: several nodes in one place, of which one is seen. A child may carry `"while": "<key>"` (with `is`): it is in the running only while that value is on. The first child in the running is shown; a child with no `while` is always in the running, so the last of them is what the place shows when nothing is going on. Nothing around the stack moves when it changes. It fills its place (in a free box, the `x`, `y`, `w`, `h` it is given, or the whole box), and every child is set to fill the stack: a child's own `x`, `y`, `w` and `h` are not read. With several going on at once, dots at the side say so and a tap on them turns to the next. `"settle"` is how many seconds a tile stays once it is shown (30 on paper, 0 on a lit glass), so values that come and go do not make paper print again and again; a tap on the dots is not kept waiting. |
 
 `align` places the children along the container's flow and `cross` across it: `start`, `center`, `end`, and for
 `align` also `between`, `around` and `evenly`.
@@ -73,7 +73,7 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 | `text` | `text` or `bind`, `style`, `muted`, `align` (`left`, `center`, `right`), `roll` | A line of text. With `"roll": true` a line too long for its place rolls round on a lit glass and ends in dots on paper. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. |
 | `icon` | `icon`, `size`, `muted` | An icon. |
 | `key` | `icon`, `size`, `action`, and `bind` with `icon_on` | A round key that sends `action`. With `bind`, it shows `icon_on` while the value is on or `"playing"`. |
-| `bar` | `bind`, `min`, `max`, `size`, and `action` with `step` | A bar filled to a value. With `action` it takes a finger and sends the new number. Given more height than width (in a free box) it stands up and fills from the foot, and the finger is read up and down. With `of` it goes on by itself: `bind` is how far something was, in seconds, when it was read, `of` a key holding the whole, `since` a key holding when it was read (unix seconds or an ISO 8601 time) and `running` a key that is on (or `"playing"`) while it goes on. Between the house's words a lit glass counts a second at a time; paper shows where it stood. A record's progress is `{"type": "bar", "bind": "pos", "of": "length", "since": "pos_at", "running": "playing"}`. |
+| `bar` | `bind`, `min`, `max`, `size`, `color`, `track`, `ends`, and `action` with `step` | A bar filled to a value. Its ends are round (square in `os7`); `"ends": "square"` squares them, track and fill alike, standing or lying (any other value keeps the round ends). `radius` is not read on a bar. With `action` it takes a finger and sends the new number. Given more height than width (in a free box) it stands up and fills from the foot, and the finger is read up and down. With `of` it goes on by itself: `bind` is how far something was, in seconds, when it was read, `of` a key holding the whole, `since` a key holding when it was read (unix seconds or an ISO 8601 time) and `running` a key that is on (or `"playing"`) while it goes on. Between the house's words a lit glass counts a second at a time; paper shows where it stood. A record's progress is `{"type": "bar", "bind": "pos", "of": "length", "since": "pos_at", "running": "playing"}`. |
 | `space` | `grow` | Empty room that takes what is left. |
 | `graph` | `history`, `history2`, `kind` (`line`, `area`, `step`, `bars`), `range`, `unit`, `precision`, `base`, and `series`, `stacked`, `axes`, `grid`, `legend`, `scrub` | History as a line or bars. `history2` is a second series drawn behind the first; `range` writes the highest and lowest beside it; `base` draws a line under it. With `series` it draws several, with times along its foot, a scale, a legend and a finger to read it with: see "Graphs". The `chart` card takes all of these too. |
 | `heatmap` | `bind`, `rows` (7), `gap`, `radius`, `color`, `empty` | A grid of squares, each as dark as its number is large: a year of days. Bound to a list of numbers, or a list of lists (weeks of days), read column by column. Five tones between `empty` and `color`. |
@@ -86,6 +86,13 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 A bound `text` shows a number with `precision`, `prefix` and `unit`. A `text` with `"time"` says the time or the day and keeps it:
 `"24"` or `"12"` (the time), `"date"` (Wednesday 2 December), `"weekday"`, `"day"` (2 December), and the parts by themselves for a clock of cards: `"hour"`, `"minute"`, `"day-number"`, `"weekday-short"` (Wed), `"month-short"` (Dec). With `"flip": ms` such a text closes to its middle and opens again on the new figure when it changes, as the leaves of a flip clock fall. When the page comes up each such card turns through a few earlier figures to the one it should show (`"flip_start"`: how many, 4 by default). A `key` with `label` carries a word under its icon
 and is a rounded bar; `hold: true` on a `key` or a `box` sends its action on a long press only.
+
+A rolling text (`"roll": true`) keeps to the top of its place; it is not centred in its height. Its place must be at
+least one line high in the face it is set in, or a line that fits across rolls upward out of sight instead, and is
+blank much of the time. One line is about 1.2 times `font_size` for `regular`, `semibold`, `display`, `pixel` and
+`pixel-bold` (24 at 20, 29 at 24, 38 at 32), 1.25 times for `outfit` and `condensed`, and 1.4 times for `dot` (28 at
+20, 34 at 24). Give a rolling text in a face of its own an `h` of that much: without `h` its height is the line of the
+style it was made in (`body` unless `style` says otherwise), not of its `font_size`.
 
 ### A hold
 
@@ -174,23 +181,38 @@ Any node, anywhere, also takes:
 |---|---|
 | `font`, `font_size`, `letter_space`, `color` | The face (`regular`, `semibold`, `display`, `outfit`, `pixel`, `pixel-bold`, `dot`, `condensed`, `chicago`), its size in design pixels, and the colour of its text. The pixel faces are sharp at multiples of 16. `chicago` is the old Macintosh's system face, pixel for pixel: set it at 15 (or 30, 45) on a glass at a whole multiple of the design size, and with `"scale"` chosen so that it is, every pixel of it is whole. |
 | `accent` | `"#RRGGBB"`, or `"@key"` for a colour held as a value (a lamp's own colour; the page's accent stands while there is none): this node, and what is in it, drawn with an accent of its own instead of the page's. What is written on the accent turns black or white to be read on it. Paper keeps its inks. |
-| `when`, `unless` | A key: the node is there only while its value is on (or equals the node's `is`), or only while it is not. |
+| `when`, `unless` | A key: the node is there only while its value is on (or equals the node's `is`), or only while it is not. On is `true`, a number other than 0, or the string `"on"`, `"true"` or `"playing"`. `is` may be any JSON value, a string most often (`"is": "heat"`); it must equal the value exactly, in type and in case. |
 
 `blink` on any node flashes it: `{"period": ms, "on": ms, "delay": ms, "low": percent, "bind": key}` shows it for `on`
 of every `period` and at `low` opacity (0 by default) for the rest. With `"smooth": true` it breathes: down to `low` and up again, eased. `delay` sets one node behind another, so a row of
 them chases. `drift` moves a node to and fro: `{"x": px, "y": px, "period": ms, "delay": ms, "back": true}`, eased, and
-with `"back": false` it starts again from where it began. With `bind` either runs only while the value is on. Neither
-runs on paper.
+with `"back": false` it starts again from where it began. With `bind` either runs only while the value is on (`true`, a
+number other than 0, `"on"` or `"true"`; not `"playing"`, and there is no `is` here). Neither runs on paper. The defaults: `period` 1000 (40 at the least), `on` half the period, `delay` 0, `low`
+0, `smooth` false; `x` and `y` 0 (design pixels), `back` true, when it takes half the period out and half back.
 
 `motion` on any node, an icon most of all, makes it move on a lit glass: `"spin"` (a fan, a wait), `"pulse"` (it
 swells and settles), `"beat"` (twice, as a heart), `"swing"` (to and fro about its middle), `"shake"` (a bell: a
 rattle, then still), `"bounce"` (up and down again, then still) or `"float"` (a slow rise and fall). As a word it
 runs always. As `{"kind": "spin", "bind": key, "is": value, "period": ms, "delay": ms}` it runs while the value is on
 (or equals `is`) and stands as it was drawn while it is not: a fan that turns while the fan is on. It stands still
-on paper. `scenes/motion.json` shows them all.
+on paper. `scenes/motion.json` shows them all. How far each goes, and its `period` when none is given (100 at the
+least):
 
-`spin` on a `line` or an `arc` turns it while a value is on: `{"bind": key, "period": ms, "origin": [x, y],
-"reverse": false}`. A line turns about `origin`, an arc about its centre. Nothing turns on paper.
+| Kind | Period | Movement |
+|---|---|---|
+| `spin` | 1600 | One whole turn clockwise about its middle. |
+| `pulse` | 1800 | Grows to 114% (scale 256 to 292) and back; it never shrinks below its size. |
+| `beat` | 1200 | Two swells in the first 40% of the period, to 119% and then 111%, then still. |
+| `swing` | 2400 | Turns 14 degrees either way about its middle. |
+| `shake` | 2200 | Four swings of up to 20 degrees either way, dying away over the first half, then still. |
+| `bounce` | 1500 | Up 10 design pixels and down again in the first 60%, then still. |
+| `float` | 3200 | 4 design pixels either way, down first, smoothly. |
+
+`spin` on a `line` or an `arc` turns it while a value is on (or equals `is`): `{"bind": key, "is": value, "period":
+ms, "origin": [x, y], "reverse": false}`, one turn in `period` (3000 by default). A line turns about `origin`, an arc
+about its centre. Nothing turns on paper. `spin` needs `bind`: without one an arc stands still, and a line is not
+drawn at all. For a line or an arc that always turns, use `"motion": "spin"` (about the middle of its box) or bind
+`spin` to a key that is always on.
 
 `turn` stands a node at an angle instead of spinning it. By a value: `{"bind": key, "min": 0, "max": 100, "from":
 -135, "to": 135}` (degrees, clockwise, added to how it is drawn), for the needle of a dial or a knob that turns with
@@ -224,7 +246,7 @@ the nearest of them and a gradient becomes bands, so a page for paper is best dr
 | `value` | `label`, `icon`, `bind`, `unit`, `precision`, `caption` or `caption_bind`, `history` | A large number, with an optional line of history under it. |
 | `gauge` | `label`, `icon`, `bind`, `unit`, `min`, `max`, `precision` | A number inside an arc. |
 | `toggle` | `label`, `icon`, `bind`, `action`, `on`, `off` | An on/off state. A tap flips it at once and sends `action` with the new state. |
-| `clock` | `label`, `icon`, `hours` (`"24"` or `"12"`), `date`, `caption_bind` | The time, and the date under it. |
+| `clock` | `label`, `icon`, `hours` (`"24"` or `"12"`), `date`, `caption_bind`, `style` | The time, and the date under it, on a card. The time is set in the look's figure face at one of six sizes (112, 96, 80, 66, 54, 44) chosen by the card's width only, never smaller than 44, so a narrow or short card clips it; `color` tints it, but `font`, `font_size`, `letter_space` and `align` are not read. With `"style": "text"` it is the time alone, a line of plain text with no card: it takes `font`, `font_size`, `color`, `letter_space`, `align`, `muted`, `flip` and `flip_start` as a `text` does, follows `hours`, is written again each minute, and is set as a `number` when neither `font` nor `font_size` is given (`font_size` alone sets it in `regular`, as on any node). It is the same as a `text` with `"time": "24"` or `"12"`. |
 | `list` | `label`, `icon`, `bind`, `max`, `action` | Rows from a list. An item is a string or `{text, detail, icon}`. With `action`, each row has a box to tick (`{text, id, done}`) and a tap sends `{"id", "done"}`. |
 | `chart` | `label`, `icon`, `bind`, `unit`, `history` | A line of history filling the card, with the latest value. |
 | `button` | `label`, `icon`, `action` or `page` | Sends `action`, or shows page number `page`. |
