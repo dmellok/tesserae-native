@@ -929,13 +929,21 @@ static int rest_page(const tn_t *tn, const cJSON *from)
  * how bright the glass is, and what the host says of itself (the value
  * "_sys": an object of names and words, such as its network and firmware).
  * It is the screen's, not the scene's: it looks the same over every page,
- * whatever the scene's theme. A choice is sent as an action: "_panel" with
+ * dark over a dark scene and light over a light one. A choice is sent as an action: "_panel" with
  * the panel's id, "_light" with the level. `"sheet": false` on a scene: none. */
-#define SHEET_GROUND 0x1C1C1F
-#define SHEET_CARD   0x2A2A2F
-#define SHEET_KEY    0x3A3A40
-#define SHEET_TEXT   0xF2F2F4
-#define SHEET_MUTED  0x8E8E96
+/* Tesserae's own colours, as its pages have them, dark or light as the scene
+ * under it is: warm ink and paper, and the mark's red for what is chosen. */
+typedef struct { uint32_t ground, card, key, down, text, muted, handle; } sheet_look_t;
+static const sheet_look_t SHEET_DARK = {0x141310, 0x232019, 0x34302A, 0x4A453C, 0xF1EEE4, 0x807C70, 0x4A453C};
+static const sheet_look_t SHEET_LIGHT = {0xE7E4DC, 0xF7F5F0, 0xE1DDD2, 0xCFCABD, 0x1B1A16, 0x837F73, 0xB9B4A6};
+static const sheet_look_t *s_sheet = &SHEET_DARK;
+#define SHEET_GROUND (s_sheet->ground)
+#define SHEET_CARD   (s_sheet->card)
+#define SHEET_KEY    (s_sheet->key)
+#define SHEET_TEXT   (s_sheet->text)
+#define SHEET_MUTED  (s_sheet->muted)
+#define SHEET_RED    0xD0493C
+#define SHEET_ON_RED 0xFFFDF8
 
 static void light_tell(tn_t *tn)
 {
@@ -1073,6 +1081,7 @@ static void sheet_mark(lv_obj_t *parent, int32_t side)
 static void sheet_open(tn_t *tn, bool animate)
 {
     if (tn->sheet) lv_obj_delete(tn->sheet);
+    s_sheet = lv_color_brightness(tn->theme.page) < 128 ? &SHEET_DARK : &SHEET_LIGHT;
     const int32_t gap = tn_px(tn, 12), pad = tn_px(tn, 22), round = tn_px(tn, 14);
     lv_obj_t *over = lv_obj_create(lv_display_get_layer_top(tn->display));
     tn->sheet = over;
@@ -1126,15 +1135,15 @@ static void sheet_open(tn_t *tn, bool animate)
             if (!id[0]) continue;
             const bool up = strcmp(id, tn->panel) == 0;
             lv_obj_t *key = sheet_box(box, SHEET_KEY, tn_px(tn, 10));
-            if (up) lv_obj_set_style_bg_color(key, tn->theme.accent, 0);
-            lv_obj_set_style_bg_color(key, lv_color_hex(0x55555C), LV_STATE_PRESSED);
+            if (up) lv_obj_set_style_bg_color(key, lv_color_hex(SHEET_RED), 0);
+            lv_obj_set_style_bg_color(key, lv_color_hex(s_sheet->down), LV_STATE_PRESSED);
             lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_remove_flag(key, LV_OBJ_FLAG_EVENT_BUBBLE);
             lv_obj_set_size(key, tn_px(tn, 104), tn_px(tn, 50));
             lv_obj_set_user_data(key, (void *)id);   /* the scene's own words: they last as long as the sheet */
             lv_obj_add_event_cb(key, sheet_panel, LV_EVENT_CLICKED, tn);
             lv_obj_t *name = sheet_words(tn, key, tn_str(one, "name", id), FACE_REGULAR, 14, SHEET_TEXT);
-            if (up) lv_obj_set_style_text_color(name, tn_color_on(tn->theme.accent), 0);
+            if (up) lv_obj_set_style_text_color(name, lv_color_hex(SHEET_ON_RED), 0);
             lv_obj_set_width(name, tn_px(tn, 92));
             lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
             lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
@@ -1176,7 +1185,7 @@ static void sheet_open(tn_t *tn, bool animate)
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(bar, lv_color_hex(SHEET_KEY), 0);
-    lv_obj_set_style_bg_color(bar, tn->theme.accent, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(SHEET_RED), LV_PART_INDICATOR);
     lv_obj_add_event_cb(bar, sheet_light, LV_EVENT_PRESSED, tn);
     lv_obj_add_event_cb(bar, sheet_light, LV_EVENT_PRESSING, tn);
     lv_obj_add_event_cb(bar, sheet_light, LV_EVENT_RELEASED, tn);
@@ -1221,7 +1230,7 @@ static void sheet_open(tn_t *tn, bool animate)
     sheet_words(tn, whose, "tesserae", FACE_REGULAR, 13, SHEET_MUTED);
 
     /* The handle it is pushed back up by. */
-    lv_obj_t *handle = sheet_box(card, 0x5A5A62, LV_RADIUS_CIRCLE);
+    lv_obj_t *handle = sheet_box(card, s_sheet->handle, LV_RADIUS_CIRCLE);
     lv_obj_set_size(handle, tn_px(tn, 64), tn_px(tn, 4));
     lv_obj_set_style_align(handle, LV_ALIGN_CENTER, 0);
     lv_obj_set_style_margin_top(handle, tn_px(tn, 2), 0);
