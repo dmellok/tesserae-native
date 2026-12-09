@@ -2721,6 +2721,7 @@ typedef struct picture_s {
     uint32_t again_ms;          /* how often it is asked for again, when it is (0: never) */
     bool quiet;                 /* asks for nothing: it has been tapped open, and the picture over it has its key */
     bool shown;                 /* has had a picture: the next one is a change, and fades in */
+    bool missed;                /* let an ask go by while nobody was looking: asks when the glass wakes */
     struct picture_s *from;     /* for a picture opened to the whole glass: the one that was tapped */
     bool direct;                /* its frames go to the glass past LVGL */
     lv_area_t rect;             /* the part of the glass it has */
@@ -2760,13 +2761,16 @@ static void picture_ask(picture_t *p, bool again);
  * hand is doing: while a finger is down, while anything scrolls or coasts,
  * while the page changes and for HUSH_AFTER_MS after, a playing camera asks
  * for nothing and lets go of a frame that comes unseen. It keeps the frame it
- * had. Then it catches up with one ask. */
+ * had. Then it catches up with one ask. So too while nobody is looking: the
+ * glass is dark, or rests on the page that was up (rest_tick). */
 #define HUSH_AFTER_MS 600
 void tn_hush(tn_t *tn, bool on) { if (tn) tn->hush_off = !on; }
 
 static bool tn_hushed(tn_t *tn)
 {
-    if (tn->theme.ink || tn->hush_off) return false;
+    if (tn->theme.ink) return false;
+    if (tn->asleep) return true;
+    if (tn->hush_off) return false;
     if (tn->sheet && !lv_obj_get_style_bg_opa(tn->sheet, 0)) return true;   /* under the sheet's picture of the page: nothing shows */
     bool busy = lv_display_get_screen_prev(tn->display) != NULL;
     for (lv_indev_t *i = lv_indev_get_next(NULL); i && !busy; i = lv_indev_get_next(i)) {
@@ -3285,7 +3289,22 @@ static void picture_again(lv_timer_t *timer)
 {
     picture_t *p = lv_timer_get_user_data(timer);
     lv_obj_t *screen = lv_obj_get_screen(p->holder);
-    if (screen == lv_display_get_screen_active(lv_obj_get_display(screen))) picture_ask(p, true);   /* not for a page kept out of sight */
+    if (screen != lv_display_get_screen_active(lv_obj_get_display(screen))) return;   /* not for a page kept out of sight */
+    if (p->tn->asleep && !p->tn->theme.ink) { p->missed = true; return; }   /* nor for a glass nobody is looking at */
+    picture_ask(p, true);
+}
+
+void tn_pictures_woke(tn_t *tn)
+{
+    for (int i = 0; i < tn->binding_count; i++) {
+        tn_binding_t *b = &tn->bindings[i];
+        if (b->apply != picture_apply) continue;
+        picture_t *p = b->state;
+        if (!p->missed) continue;
+        p->missed = false;
+        lv_obj_t *screen = lv_obj_get_screen(p->holder);
+        if (screen == lv_display_get_screen_active(lv_obj_get_display(screen))) picture_ask(p, true);
+    }
 }
 static void picture_gone(lv_event_t *e)
 {

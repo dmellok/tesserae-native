@@ -33,7 +33,8 @@ Host:
     ./build/tn-render scenes/home.json out/ink.png --glass ink4 --time 09:41 --at 200
     ./build/tn-render scenes/colour-paper.json out/ink6.png --glass ink6 --time 09:41 --at 200
 
-`--set key=json@ms` sets a value at a time, `--tap x,y@ms` taps, `--frames n --every ms` writes a sequence.
+`--set key=json@ms` sets a value at a time, `--tap x,y@ms` taps, `--frames n --every ms` writes a sequence,
+`--asks` prints each picture the scene asks for and when.
 
 Browser (needs Emscripten; `.tools/emsdk` is a local copy, not committed):
 

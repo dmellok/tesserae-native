@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- A camera stops while nobody is looking at the glass. When the glass is dark (`off_after`, or the house's `switch`), or rests with the page that was up left on it, a live image asks for no frames and keeps the one it had, and a picture with `every` lets its asks go by. The touch that wakes the glass has each ask once, then go on as before. Until now a camera left up on a resting or dark glass played on all night, and so did the server's stream from the house. A `page` the scene rests on is there to be seen, so a camera on it still plays, until the glass goes dark. Paper is unchanged. `tn-render --asks` prints each picture asked for and when, which shows it.
 - An opacity past 100 percent is drawn as 100, and one below 0 as 0: `fill_opa` (on a box and a polygon), `border_opa`, `shadow_opa`, `glow_opa` and a blink's `low`. A scene that wrote one as a byte (`"fill_opa": 255`) was drawn at about half, because 255 percent came to 650 and was cut down to the 0 to 255 LVGL takes, which C leaves undefined: each build could draw it differently. A value from 0 to 100 is drawn as before. `scenes/opacity.json` shows the edges.
 - Pixelify Sans bold (`pixel-bold`, the `os7` titles and labels) drew C as O and c as o at every size: at weight 700 the opening was 34 units in 1000 high. `assets/fonts/build_fonts.sh` now cuts the arms of the two letters back to the bold's own grid (the accented forms follow), and the embedded face is rebuilt. Every C and c in that face changes, and nothing else.
 

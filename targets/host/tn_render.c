@@ -129,9 +129,11 @@ static void give(const char *arg)
 /* Without one, a picture is a ramp, so its place and size can be seen. No
  * border: a rounded frame would cut it at the corners. */
 static tn_t *the_tn;
+static bool tell_asks;   /* --asks: each picture asked for, and when */
 static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
 {
     (void)ctx;
+    if (tell_asks) fprintf(stderr, "asked %s %dx%d (at %u ms)\n", key, (int)w, (int)h, (unsigned)now_ms);
     const int bytes = tn_image_bytes_per_pixel(the_tn);
     uint8_t *px = malloc((size_t)w * h * bytes);
     if (!px) return;
@@ -259,6 +261,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--every")) { every = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--image")) { give(v); i++; }
         else if (!strcmp(a, "--mark")) mark = true;   /* show where the glass is touched */
+        else if (!strcmp(a, "--asks")) tell_asks = true;   /* say each picture asked for: what a resting glass costs */
         else if (!strcmp(a, "--reload")) { reload_every = (uint32_t)atoi(v); i++; }   /* load the scene again every so many ms: for finding what a page leaves behind */
         else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe") || !strcmp(a, "--flick") || !strcmp(a, "--drag") || !strcmp(a, "--key")) && event_count < 64) {
             event_t *e = &events[event_count++];

@@ -2652,6 +2652,12 @@ static void rest_tick(lv_timer_t *timer)
         if (asleep || tn->saving) lv_obj_add_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
         else lv_obj_remove_flag(tn->veil, LV_OBJ_FLAG_CLICKABLE);
     }
+    /* Nobody is looking when the glass is dark, or when it rests with the
+     * page that was up left on it: its pictures ask for nothing, and a camera
+     * keeps the frame it had. A page the scene rests on is there to be seen. */
+    const bool unseen = level * tn->light / 100 <= 0 || (asleep && !tn->saving);
+    if (tn->asleep && !unseen) { tn->asleep = false; tn_pictures_woke(tn); }
+    tn->asleep = unseen;
     tn_lock_tick(tn);
 }
 
