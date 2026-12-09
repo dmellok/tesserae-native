@@ -3443,7 +3443,9 @@ static void picture_live(lv_timer_t *timer)
 /* "every": seconds on an image: the picture is asked for again that often, a
  * camera's still. "live": true, or frames a second: a camera as it is, on a
  * lit glass; paper, which cannot keep up and should not try, takes a still a
- * minute. */
+ * minute. A host that cannot keep up asks no faster than it can: the rate is
+ * the most the renderer asks for, not a promise. */
+#define LIVE_FPS_MOST 30   /* the rate of most cameras; 15 until a board could show 30 */
 static void picture_every(tn_t *tn, lv_obj_t *holder, const cJSON *node)
 {
     const cJSON *live = cJSON_GetObjectItemCaseSensitive(node, "live");
@@ -3454,7 +3456,7 @@ static void picture_every(tn_t *tn, lv_obj_t *holder, const cJSON *node)
     const double least = tn->theme.ink ? 60 : 2;
     if ((seconds <= 0 && !runs) || !holder) return;
     double fps = cJSON_IsNumber(live) ? live->valuedouble : 5;
-    if (fps > 15) fps = 15;
+    if (fps > LIVE_FPS_MOST) fps = LIVE_FPS_MOST;
     for (int i = 0; i < tn->binding_count; i++) {
         tn_binding_t *b = &tn->bindings[i];
         if (b->obj != holder || b->apply != picture_apply) continue;
