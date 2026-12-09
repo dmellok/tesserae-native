@@ -140,7 +140,9 @@ int tn_brightness(const tn_t *tn);
  * gone a moment after it lifts. For a host whose touches are played to it (a
  * demonstration being filmed, with no hand in the picture), so that a page
  * which answers a touch is seen to have been touched. Off unless asked for;
- * a paper glass has none. */
+ * a paper glass has none. This is the host's own say (the value "_touch_mark"
+ * is the same); a person may also turn the ring on from the screen's sheet
+ * (the scene's "touch_ring"), and it shows while either is on. */
 void tn_touch_mark(tn_t *tn, bool on);
 
 /* Pages. */

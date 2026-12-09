@@ -1,0 +1,76 @@
+{
+  "scene": 0,
+  "theme": "dark",
+  "_name": "Hall screen",
+  "_panel": "main",
+  "_panels": [
+    {
+      "id": "main",
+      "name": "Control panel"
+    },
+    {
+      "id": "evening",
+      "name": "Evening"
+    },
+    {
+      "id": "away",
+      "name": "Away"
+    }
+  ],
+  "pages": [
+    {
+      "id": "first",
+      "root": {
+        "type": "grid",
+        "cols": 2,
+        "rows": 1,
+        "children": [
+          {
+            "type": "card",
+            "label": "Sheet",
+            "icon": "arrow-down",
+            "children": [
+              {
+                "type": "text",
+                "style": "title",
+                "text": "Pull down from the top"
+              },
+              {
+                "type": "text",
+                "muted": true,
+                "text": "The screen's own sheet: panels, light, touch."
+              }
+            ]
+          },
+          {
+            "type": "clock",
+            "label": "Hall",
+            "icon": "house"
+          }
+        ]
+      }
+    },
+    {
+      "id": "second",
+      "root": {
+        "type": "card",
+        "label": "Second page",
+        "icon": "arrow-right",
+        "children": [
+          {
+            "type": "text",
+            "style": "title",
+            "text": "A swipe came here"
+          }
+        ]
+      }
+    }
+  ],
+  "data": {
+    "_sys": {
+      "Network": "Example Wi-Fi",
+      "Address": "192.0.2.20",
+      "Firmware": "1.0.0"
+    }
+  }
+}

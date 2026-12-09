@@ -5504,7 +5504,7 @@ static void plot_touch(lv_event_t *e)
     lv_point_t at;
     lv_indev_get_point(indev, &at);
     if (code == LV_EVENT_PRESSED) { p->press_x = at.x; p->press_y = at.y; p->moved = false; }
-    else if (abs(at.x - p->press_x) > tn_px(p->tn, 8)) p->moved = true;
+    else if (abs(at.x - p->press_x) > tn_touch_reach(p->tn, tn_px(p->tn, 8))) p->moved = true;
     if (p->down && p->fx == at.x) return;
     p->down = true;
     p->fx = at.x;
