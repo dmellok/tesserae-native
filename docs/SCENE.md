@@ -285,7 +285,7 @@ the nearest of them and a gradient becomes bands, so a page for paper is best dr
 | `actions` | `label`, `icon`, `bind`, `caption_bind`, `keys` | A word of state and up to five keys under it. A key is `{icon, action}`. For a cover, a vacuum, an alarm, a timer. |
 | `chips` | `label`, `icon`, `bind`, `options` or `options_bind`, `action` | A few choices as tiles, the one in force filled. A tap sends `action` with the choice. |
 | `print` | `label`, `icon`, `bind` (how far, 0 to 100), `state`, `remaining` (with `remaining_in`: `min`, `h` or `s`), `layer`, `layers`, `nozzle`, `bed`, `title`, `art` | A print job: how far it is as a figure and a bar, what the printer says of itself, how long is left, which layer of how many, how hot, and what is being made. Any key left out is left off the card. |
-| `image` | `label`, `icon`, `bind`, `frame`, `every` | A picture, in a card or (`frame: false`) bare. The host supplies it; see "Pictures". With `every` (seconds) it is asked for again that often: a camera's still. With `"live": true` (or a number, frames a second, 5 unless said and 15 at most) it is a camera as it is: the next picture is asked for as soon as the last has come, so the host and the road to it set the pace, and only while the picture is seen. Paper takes a still a minute instead. |
+| `image` | `label`, `icon`, `bind`, `frame`, `every` | A picture, in a card or (`frame: false`) bare. The host supplies it; see "Pictures". With `every` (seconds) it is asked for again that often: a camera's still. With `"live": true` (or a number, frames a second, 5 unless said and 15 at most) it is a camera as it is: the next picture is asked for as soon as the last has come, so the host and the road to it set the pace, and only while the picture is seen: not on another page, nor while the glass rests or is dark (see "Rest"). Paper takes a still a minute instead. |
 
 `icon` is the name of any Phosphor icon (phosphoricons.com, 1,530 of them); the renderer carries them all in the bold weight. A scene that says `"icons": "regular"` gets the lighter weight for the common ones and the bold for the rest.
 
@@ -422,6 +422,11 @@ bright as it gets while in use. A touch wakes it, and that touch does nothing el
 the dark does not also turn a lamp on. While the value under `wake` is on (somebody is in the room) it stays awake,
 and an alert wakes it. A host with a backlight is told the level (`brightness` in `tn.h`); without one the picture
 itself is darkened, which looks the same and saves no power. Paper does not rest.
+
+Nobody is looking at a glass that is dark, or one that rests with the page that was up still on it: its pictures ask
+for nothing. A camera keeps the frame it had, and a picture with `every` lets its asks go by. At the touch that wakes
+the glass each asks once and goes on. A `page` it rests on is there to be seen, so a camera on that page plays, until
+the glass goes dark.
 
 
 What a resting glass shows, beyond going dim:

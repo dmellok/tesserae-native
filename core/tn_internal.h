@@ -128,6 +128,7 @@ struct tn {
     uint32_t hush_at;            /* when a finger, a scroll or a page change was last seen (tn_hushed) */
     bool hushing;
     bool hush_off;               /* tn_hush(tn, false): cameras play through gestures, for measuring the difference */
+    bool asleep;                 /* nobody is looking: the glass is dark, or rests on the page that was up. Pictures ask for nothing */
     /* The scene's timers, counted whatever page is up: the value each is kept under, and what is sent when it runs out. */
     struct { char key[40], done[48]; } timers[4];
     lv_obj_t *ringing;           /* over everything: the alarm, while it rings */
@@ -224,6 +225,8 @@ const lv_image_dsc_t *tn_image(const tn_t *tn, const char *key);
 
 /* tn_components.c */
 void tn_images_changed(tn_t *tn, const char *key);
+/* The glass is looked at again: a picture that let an ask go by while it slept asks now. */
+void tn_pictures_woke(tn_t *tn);
 lv_obj_t *tn_build_picture(tn_t *tn, lv_obj_t *parent, const char *key);
 /* os7: the menu bar across the top of a page, with the pages as its titles. */
 lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page);
