@@ -4,6 +4,8 @@
 
 ### Added
 
+- A `text` writes a time a value holds against the glass's own clock, so a countdown keeps moving between the house's answers: `"until": key` (`14 min`, `1 h 20 min`, then `Now`), `"since": key` (`3 min ago`, `just now`) and `"clock_of": key` with `"format"` (`H`, `HH`, `h`, `mm`, `a`, `ddd`, `D`, `MMM`; default `H:mm`). The value is unix seconds or an ISO 8601 time. `now`, `unit` and `prefix` change the words; a value that is missing or not a time writes the node's `text`. Written again each minute, on paper too, as a text of the time is, and they work inside `each` with `$` paths. `scenes/live-time.json` shows them. A text without these keys is drawn as before.
+- `tn-render --date YYYY-MM-DD`: the day `--time` is on (2 December 2026 when not given, as before). The fixed clock now also turns the day at midnight and fills in the day of the year.
 - `"style": "text"` on a `clock`: the time alone, as a line of plain text with no card, in the node's own `font`, `font_size`, `color` and `align` (a `number` when none is given). It follows `hours` and is written again each minute, as the card is. The card itself is unchanged.
 - `"ends": "square"` on a `bar` squares its ends, track and fill alike, lying or standing as a fader. Without it, or with any other value, a bar is drawn as before (round-ended, square in `os7`). `radius` is still not read on a bar, so saved scenes that carry it look as they did.
 

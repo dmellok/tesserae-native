@@ -70,7 +70,7 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 
 | Type | Keys | Shows |
 |---|---|---|
-| `text` | `text` or `bind`, `style`, `muted`, `align` (`left`, `center`, `right`), `roll` | A line of text. With `"roll": true` a line too long for its place rolls round on a lit glass and ends in dots on paper. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. |
+| `text` | `text` or `bind`, `style`, `muted`, `align` (`left`, `center`, `right`), `roll`; or `until`, `since`, `clock_of` with `now`, `unit`, `format`, `prefix` | A line of text. With `"roll": true` a line too long for its place rolls round on a lit glass and ends in dots on paper. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. With `until`, `since` or `clock_of` it writes a time a value holds against the glass's own clock: see "Times a value holds". |
 | `icon` | `icon`, `size`, `muted` | An icon. |
 | `key` | `icon`, `size`, `action`, and `bind` with `icon_on` | A round key that sends `action`. With `bind`, it shows `icon_on` while the value is on or `"playing"`. |
 | `bar` | `bind`, `min`, `max`, `size`, `color`, `track`, `ends`, and `action` with `step` | A bar filled to a value. Its ends are round (square in `os7`); `"ends": "square"` squares them, track and fill alike, standing or lying (any other value keeps the round ends). `radius` is not read on a bar. With `action` it takes a finger and sends the new number. Given more height than width (in a free box) it stands up and fills from the foot, and the finger is read up and down. With `of` it goes on by itself: `bind` is how far something was, in seconds, when it was read, `of` a key holding the whole, `since` a key holding when it was read (unix seconds or an ISO 8601 time) and `running` a key that is on (or `"playing"`) while it goes on. Between the house's words a lit glass counts a second at a time; paper shows where it stood. A record's progress is `{"type": "bar", "bind": "pos", "of": "length", "since": "pos_at", "running": "playing"}`. |
@@ -93,6 +93,30 @@ blank much of the time. One line is about 1.2 times `font_size` for `regular`, `
 `pixel-bold` (24 at 20, 29 at 24, 38 at 32), 1.25 times for `outfit` and `condensed`, and 1.4 times for `dot` (28 at
 20, 34 at 24). Give a rolling text in a face of its own an `h` of that much: without `h` its height is the line of the
 style it was made in (`body` unless `style` says otherwise), not of its `font_size`.
+
+### Times a value holds
+
+A `text` may bind a time (unix seconds, or an ISO 8601 time such as `"2026-12-02T10:30:00+11:00"`) and write it
+itself, so a countdown keeps moving between the house's answers. It is written again each time the glass's clock turns
+a minute, on paper as well as on a lit glass, as a `text` with `"time"` is; a paper glass that sleeps shows it as it
+stood when it last woke.
+
+| Key | Writes |
+|---|---|
+| `"until": key` | Minutes until that time: `14 min`, and over an hour `1 h 20 min` (`2 h` on the hour). `Now` once it has come, or the word in `now`. |
+| `"since": key` | Minutes since that time: `3 min ago`, `1 h 5 min ago`. `just now` under a minute, or the word in `now`. |
+| `"clock_of": key` | That moment in the glass's own time, as `format` says (default `"H:mm"`). |
+
+`unit` takes the place of ` min` (`"unit": "m"` writes `14m`, `1 h 20m`). `prefix` goes before what is written
+(`"prefix": "in "` writes `in 14 min`), but not before the `now` word. The minutes are whole minutes, counted from the
+start of the glass's present minute and rounded down. In `format`, `H` and `HH` are the hour of 24 (`9`, `09`), `h`
+the hour of 12, `mm` the minutes, `a` am or pm, `ddd` the day (`Wed`), `D` the day of the month, `MMM` the month
+(`Dec`); every other character is written as it is, so a word such as `at` in a format is read as `a` and `t`. An ISO
+time with no zone is a time of the glass's own day; one with `Z` or an offset, and unix seconds, are moved into the
+glass's zone. A value that is missing, `null` or not a time writes the node's `text`, or nothing.
+
+They work inside `each` with `$` paths: `{"type": "text", "until": "$.estimated", "text": "--"}`.
+`scenes/live-time.json` has all three, alone and in a list of departures.
 
 ### A hold
 
