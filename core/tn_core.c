@@ -1566,7 +1566,9 @@ static int rest_page(const tn_t *tn, const cJSON *from)
  * It is the screen's, not the scene's: it looks the same over every page,
  * dark over a dark scene and light over a light one. A choice is sent as an action: "_panel" with
  * the panel's id, "_light" with the level, "_touch" with "light", "normal" or
- * "firm", "_touch_ring" with true or false. `"sheet": false` on a scene: none. */
+ * "firm", "_touch_ring" with true or false. A host that can start again has
+ * a key for it at the head, which goes to the host, not the house
+ * (tn_host_t's restart). `"sheet": false` on a scene: none. */
 /* Tesserae's own colours, as its pages have them, dark or light as the scene
  * under it is: warm ink and paper, and the mark's red for what is chosen. */
 typedef struct { uint32_t ground, card, key, down, text, muted, handle; } sheet_look_t;
@@ -2107,6 +2109,53 @@ static void sheet_ring(lv_event_t *e)
     tn_emit(tn, "_touch_ring", tn->mark_own ? "true" : "false");
 }
 
+/* Start the host again, from a key at the head of the sheet (only where the
+ * host can: tn_host_t's restart). The first tap only asks: the key goes red
+ * and says to tap it again, and goes back by itself when it is left. The
+ * second tap starts the host again. A touch by mistake does not. The key's
+ * user data is the timer that takes the asking back, while it asks. */
+#define RESTART_ASKS_MS 4000
+
+static void restart_paint(lv_obj_t *key, const char *word, bool asking)
+{
+    lv_obj_set_style_bg_color(key, lv_color_hex(asking ? SHEET_RED : SHEET_KEY), 0);
+    const uint32_t n = lv_obj_get_child_count(key);
+    for (uint32_t i = 0; i < n; i++)
+        lv_obj_set_style_text_color(lv_obj_get_child(key, (int32_t)i), lv_color_hex(asking ? SHEET_ON_RED : SHEET_TEXT), 0);
+    if (n) lv_label_set_text(lv_obj_get_child(key, (int32_t)n - 1), word);
+}
+
+static void restart_unask(lv_timer_t *timer)
+{
+    lv_obj_t *key = lv_timer_get_user_data(timer);
+    lv_obj_set_user_data(key, NULL);
+    lv_timer_delete(timer);
+    restart_paint(key, "Restart", false);
+}
+
+static void restart_gone(lv_event_t *e)
+{
+    lv_timer_t *asking = lv_obj_get_user_data(lv_event_get_current_target(e));
+    if (asking) lv_timer_delete(asking);
+}
+
+static void sheet_restart(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    lv_obj_t *key = lv_event_get_current_target(e);
+    lv_timer_t *asking = lv_obj_get_user_data(key);
+    if (!asking) {
+        lv_obj_set_user_data(key, lv_timer_create(restart_unask, RESTART_ASKS_MS, key));
+        restart_paint(key, "Tap again to restart", true);
+        return;
+    }
+    lv_timer_delete(asking);
+    lv_obj_set_user_data(key, NULL);
+    lv_obj_remove_flag(key, LV_OBJ_FLAG_CLICKABLE);
+    restart_paint(key, "Restarting", true);
+    if (tn->host.restart) tn->host.restart(tn->host.ctx);
+}
+
 static lv_obj_t *sheet_box(lv_obj_t *parent, uint32_t fill, int32_t radius)
 {
     lv_obj_t *o = lv_obj_create(parent);
@@ -2306,9 +2355,38 @@ static void sheet_open(tn_t *tn, bool animate)
     lv_obj_set_style_pad_row(card, gap, 0);
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
 
+    /* The screen's name, and the key that starts it again where the host can
+     * (see sheet_restart). */
     lv_obj_t *head = sheet_box(card, SHEET_GROUND, 0);
     lv_obj_set_size(head, lv_pct(100), LV_SIZE_CONTENT);
-    sheet_words(tn, head, tn_str(tn->scene, "_name", "Screen"), FACE_SEMIBOLD, 20, SHEET_TEXT);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(head, gap, 0);
+    lv_obj_t *named = sheet_words(tn, head, tn_str(tn->scene, "_name", "Screen"), FACE_SEMIBOLD, 20, SHEET_TEXT);
+    lv_obj_set_flex_grow(named, 1);
+    lv_label_set_long_mode(named, LV_LABEL_LONG_MODE_DOTS);
+    char icon[8];
+    if (tn->host.restart) {
+        lv_obj_t *again = sheet_box(head, SHEET_KEY, tn_px(tn, 10));
+        lv_obj_set_style_bg_color(again, lv_color_hex(s_sheet->down), LV_STATE_PRESSED);
+        lv_obj_add_flag(again, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_remove_flag(again, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_set_size(again, LV_SIZE_CONTENT, tn_px(tn, 34));
+        lv_obj_set_style_pad_hor(again, tn_px(tn, 12), 0);
+        lv_obj_set_style_pad_column(again, tn_px(tn, 8), 0);
+        lv_obj_set_flex_flow(again, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(again, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_ext_click_area(again, tn_px(tn, 6));
+        if (tn_icon_utf8("arrows-clockwise", icon)) {
+            lv_obj_t *turn = lv_label_create(again);
+            lv_label_set_text(turn, icon);
+            lv_obj_set_style_text_font(turn, font_get(tn, FACE_ICONS, tn_px(tn, 18)), 0);
+            lv_obj_set_style_text_color(turn, lv_color_hex(SHEET_TEXT), 0);
+        }
+        sheet_words(tn, again, "Restart", FACE_REGULAR, 14, SHEET_TEXT);
+        lv_obj_add_event_cb(again, sheet_restart, LV_EVENT_CLICKED, tn);
+        lv_obj_add_event_cb(again, restart_gone, LV_EVENT_DELETE, tn);
+    }
 
     /* A wide glass has two columns: the panels and, under them, what the
      * host says of itself, beside the light and the touch. A narrow one has
@@ -2395,7 +2473,6 @@ static void sheet_open(tn_t *tn, bool animate)
     lv_obj_set_flex_flow(light, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(light, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(light, gap, 0);
-    char icon[8];
     if (tn_icon_utf8("sun", icon)) {
         lv_obj_t *sun = lv_label_create(light);
         lv_label_set_text(sun, icon);
