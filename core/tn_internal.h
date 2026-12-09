@@ -181,6 +181,13 @@ struct tn {
     int keep_n;                  /* how many the host has room for (tn_keep_pages); 0: none */
     lv_timer_t *prep_timer;      /* builds and draws the pages a swipe lands on while the glass is idle */
     int light;                   /* how bright a hand has set the glass on that sheet, percent of what "rest" allows */
+    int touch;                   /* how firm a touch is taken, as set on that sheet: TN_TOUCH_NORMAL, _LIGHT or _FIRM */
+    lv_indev_t *touch_indev;     /* the finger whose own settings are below, as the host made it */
+    uint8_t touch_scroll;        /* its own: how far it goes before a scroll, */
+    uint8_t touch_gesture;       /* ...and before a swipe, */
+    uint16_t touch_hold;         /* ...and how long it stays before a hold (ms) */
+    bool mark_host;              /* the host, or its server's Demo ("_touch_mark"), has the ring shown */
+    bool mark_own;               /* a hand has it shown, on that sheet (the scene's "touch_ring") */
     bool saving;                 /* the page a resting glass shows is up */
     int save_back;               /* the page that was up before it */
 };
@@ -192,6 +199,13 @@ lv_color_t tn_color_on(lv_color_t c);
 
 /* Design pixels to glass pixels. */
 int32_t tn_px(const tn_t *tn, int32_t design);
+
+/* How firm a touch is taken (the scene's "touch", set on the screen's sheet). */
+enum { TN_TOUCH_NORMAL = 0, TN_TOUCH_LIGHT, TN_TOUCH_FIRM };
+/* How far a finger goes before it is moving and not tapping, for the
+ * renderer's own measures of that (`px` at Normal): less at Light, more at
+ * Firm. Normal is `px` itself. */
+int32_t tn_touch_reach(const tn_t *tn, int32_t px);
 const lv_font_t *tn_font(tn_t *tn, tn_type_t type);
 const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px);
 const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px);

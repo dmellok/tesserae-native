@@ -1549,11 +1549,13 @@ static int rest_page(const tn_t *tn, const cJSON *from)
 
 /* A lit glass has a sheet of its own, pulled down from the top edge: which of
  * the screen's panels is up (the scene's "_panels", which the server sets),
- * how bright the glass is, and what the host says of itself (the value
+ * how bright the glass is, how firm a touch is taken and whether the ring
+ * where it lands shows, and what the host says of itself (the value
  * "_sys": an object of names and words, such as its network and firmware).
  * It is the screen's, not the scene's: it looks the same over every page,
  * dark over a dark scene and light over a light one. A choice is sent as an action: "_panel" with
- * the panel's id, "_light" with the level. `"sheet": false` on a scene: none. */
+ * the panel's id, "_light" with the level, "_touch" with "light", "normal" or
+ * "firm", "_touch_ring" with true or false. `"sheet": false` on a scene: none. */
 /* Tesserae's own colours, as its pages have them, dark or light as the scene
  * under it is: warm ink and paper, and the mark's red for what is chosen. */
 typedef struct { uint32_t ground, card, key, down, text, muted, handle; } sheet_look_t;
@@ -1986,6 +1988,102 @@ static void sheet_light(lv_event_t *e)
     }
 }
 
+/* ---- how firm a touch is taken, and the ring where it lands ------------------
+ *
+ * The sheet's "Touch": how far a finger goes before it scrolls or swipes and
+ * does not tap, and how long it stays before it holds. Normal is the finger as
+ * the host made it, untouched: LVGL's own, 10 px to scroll, 50 px to swipe and
+ * 400 ms to hold. Light is three fifths of the distances and three quarters of
+ * the time (6 px, 30 px, 300 ms): a light or quick finger is still read as
+ * moving, and a hold is still well past a tap. Firm is eight fifths and seven
+ * quarters (16 px, 80 px, 700 ms): a finger that shakes on a tap, or rests a
+ * moment, is still a tap. The renderer's own distances (the pull that brings
+ * the sheet, a finger reading along a graph) go by the same share. Paper is
+ * left as it is: it has no sheet to set it on. */
+static const struct { int reach, hold; } TOUCH_FEEL[] = {
+    [TN_TOUCH_NORMAL] = {100, 100},
+    [TN_TOUCH_LIGHT] = {60, 75},
+    [TN_TOUCH_FIRM] = {160, 175},
+};
+static const char *const TOUCH_NAMES[] = {[TN_TOUCH_NORMAL] = "normal", [TN_TOUCH_LIGHT] = "light", [TN_TOUCH_FIRM] = "firm"};
+
+int32_t tn_touch_reach(const tn_t *tn, int32_t px)
+{
+    return tn->theme.ink ? px : px * TOUCH_FEEL[tn->touch].reach / 100;
+}
+
+static lv_indev_t *pull_finger(tn_t *tn);
+
+/* The finger as the level says, from its own settings: with Normal they are
+ * what they were. */
+static void touch_apply(tn_t *tn)
+{
+    lv_indev_t *indev = tn->theme.ink ? NULL : pull_finger(tn);
+    if (!indev) return;
+    if (indev != tn->touch_indev) {
+        tn->touch_indev = indev;
+        tn->touch_scroll = indev->scroll_limit;
+        tn->touch_gesture = indev->gesture_limit;
+        tn->touch_hold = indev->long_press_time;
+    }
+    const int reach = TOUCH_FEEL[tn->touch].reach, hold = TOUCH_FEEL[tn->touch].hold;
+    lv_indev_set_scroll_limit(indev, (uint8_t)LV_CLAMP(1, tn->touch_scroll * reach / 100, 255));
+    indev->gesture_limit = (uint8_t)LV_CLAMP(1, tn->touch_gesture * reach / 100, 255);
+    lv_indev_set_long_press_time(indev, (uint16_t)LV_CLAMP(1, (int32_t)tn->touch_hold * hold / 100, 65535));
+}
+
+/* The ring where the glass is touched shows while either wants it: the host
+ * or its server's Demo (tn_touch_mark, the value "_touch_mark"), or a hand on
+ * the sheet (the scene's "touch_ring"). Each turns off only its own. */
+static void mark_show(tn_t *tn, bool on);
+static void mark_want(tn_t *tn) { mark_show(tn, tn->mark_host || tn->mark_own); }
+
+/* The three keys of the level, the one chosen in red. */
+static void touch_keys_paint(lv_obj_t *keys, int touch)
+{
+    for (uint32_t i = 0; i < lv_obj_get_child_count(keys); i++) {
+        lv_obj_t *key = lv_obj_get_child(keys, (int32_t)i);
+        const bool on = (int)(intptr_t)lv_obj_get_user_data(key) - 1 == touch;
+        lv_obj_set_style_bg_color(key, lv_color_hex(on ? SHEET_RED : SHEET_KEY), 0);
+        lv_obj_t *word = lv_obj_get_child(key, 0);
+        if (word) lv_obj_set_style_text_color(word, lv_color_hex(on ? SHEET_ON_RED : SHEET_TEXT), 0);
+    }
+}
+
+static void sheet_touch(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    lv_obj_t *key = lv_event_get_current_target(e);
+    const int level = (int)(intptr_t)lv_obj_get_user_data(key) - 1;
+    if (level < TN_TOUCH_NORMAL || level > TN_TOUCH_FIRM || level == tn->touch) return;
+    tn->touch = level;
+    touch_apply(tn);
+    touch_keys_paint(lv_obj_get_parent(key), level);
+    char value[12];
+    snprintf(value, sizeof value, "\"%s\"", TOUCH_NAMES[level]);
+    tn_emit(tn, "_touch", value);
+}
+
+/* The switch: a track, red when on, with its knob at the end it is at. */
+static void ring_paint(lv_obj_t *track, bool on)
+{
+    lv_obj_set_style_bg_color(track, lv_color_hex(on ? SHEET_RED : SHEET_KEY), 0);
+    lv_obj_t *knob = lv_obj_get_child(track, 0);
+    if (!knob) return;
+    lv_obj_set_style_bg_color(knob, lv_color_hex(on ? SHEET_ON_RED : SHEET_MUTED), 0);
+    const int32_t inset = (lv_obj_get_style_height(track, 0) - lv_obj_get_style_height(knob, 0)) / 2;
+    lv_obj_align(knob, on ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, on ? -inset : inset, 0);
+}
+
+static void sheet_ring(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    tn->mark_own = !tn->mark_own;
+    mark_want(tn);
+    ring_paint(lv_obj_get_user_data(lv_event_get_current_target(e)), tn->mark_own);
+    tn_emit(tn, "_touch_ring", tn->mark_own ? "true" : "false");
+}
+
 static lv_obj_t *sheet_box(lv_obj_t *parent, uint32_t fill, int32_t radius)
 {
     lv_obj_t *o = lv_obj_create(parent);
@@ -2182,7 +2280,7 @@ static void sheet_open(tn_t *tn, bool animate)
 
     /* A wide glass has the panels beside the light and the card; a narrow
      * one has them under, across the whole width. */
-    const int32_t glass_w = lv_display_get_horizontal_resolution(tn->display), glass_h = lv_display_get_vertical_resolution(tn->display);
+    const int32_t glass_w = lv_display_get_horizontal_resolution(tn->display);
     const bool narrow = glass_w < tn_px(tn, 560);
     lv_obj_t *row = sheet_box(card, SHEET_GROUND, 0);
     lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
@@ -2194,23 +2292,39 @@ static void sheet_open(tn_t *tn, bool animate)
     /* Which panel is up, and the others to choose from. */
     const cJSON *panels = cJSON_GetObjectItemCaseSensitive(tn->scene, "_panels");
     if (cJSON_IsArray(panels) && cJSON_GetArraySize(panels) > 1) {
+        /* The title, and under it the keys in one row, from edge to edge of
+         * the card: more than it has room for scroll across, the last one
+         * cut by the edge to say so. */
         lv_obj_t *box = sheet_box(row, SHEET_CARD, round);
-        choices = box;
         lv_obj_set_height(box, LV_SIZE_CONTENT);
         if (narrow) lv_obj_set_width(box, lv_pct(100));
         else lv_obj_set_flex_grow(box, 1);
-        lv_obj_set_style_pad_all(box, gap, 0);
+        lv_obj_set_style_pad_ver(box, gap, 0);
         lv_obj_set_style_pad_row(box, tn_px(tn, 8), 0);
-        lv_obj_set_style_pad_column(box, tn_px(tn, 8), 0);
-        lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_style_clip_corner(box, true, 0);
+        lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
         lv_obj_t *title = sheet_words(tn, box, "Panel", FACE_REGULAR, 13, SHEET_MUTED);
         lv_obj_set_width(title, lv_pct(100));
+        lv_obj_set_style_pad_hor(title, gap, 0);
+        lv_obj_t *strip = sheet_box(box, SHEET_CARD, 0);
+        choices = strip;
+        lv_obj_set_size(strip, lv_pct(100), LV_SIZE_CONTENT);
+        lv_obj_set_style_pad_hor(strip, gap, 0);
+        lv_obj_set_style_pad_column(strip, tn_px(tn, 8), 0);
+        lv_obj_set_flex_flow(strip, LV_FLEX_FLOW_ROW);
+        /* A drag across it scrolls it, once the finger has gone as far as the
+         * touch's level says (LVGL's scroll limit); a key it began on is then
+         * not tapped. A tap between the keys is the sheet's, which stays. */
+        lv_obj_add_flag(strip, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_remove_flag(strip, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_set_scroll_dir(strip, LV_DIR_HOR);
+        lv_obj_set_scrollbar_mode(strip, LV_SCROLLBAR_MODE_OFF);
         const cJSON *one;
         cJSON_ArrayForEach(one, panels) {
             const char *id = tn_str(one, "id", "");
             if (!id[0]) continue;
             const bool up = strcmp(id, tn->panel) == 0;
-            lv_obj_t *key = sheet_box(box, SHEET_KEY, tn_px(tn, 10));
+            lv_obj_t *key = sheet_box(strip, SHEET_KEY, tn_px(tn, 10));
             if (up) lv_obj_set_style_bg_color(key, lv_color_hex(SHEET_RED), 0);
             lv_obj_set_style_bg_color(key, lv_color_hex(s_sheet->down), LV_STATE_PRESSED);
             lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);
@@ -2273,6 +2387,72 @@ static void sheet_open(tn_t *tn, bool animate)
     lv_obj_set_style_text_align(words, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_user_data(bar, words);
 
+    /* How firm a touch is taken, and whether the glass shows where it is
+     * touched: a row of three keys, and a switch. */
+    lv_obj_t *feel = sheet_box(side, SHEET_CARD, round);
+    lv_obj_set_size(feel, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_hor(feel, gap, 0);
+    lv_obj_set_style_pad_ver(feel, tn_px(tn, 10), 0);
+    lv_obj_set_style_pad_row(feel, tn_px(tn, 8), 0);
+    lv_obj_set_flex_flow(feel, LV_FLEX_FLOW_COLUMN);
+    lv_obj_t *firm = sheet_box(feel, SHEET_CARD, 0);
+    lv_obj_set_size(firm, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(firm, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(firm, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(firm, gap, 0);
+    if (tn_icon_utf8("hand-pointing", icon)) {
+        lv_obj_t *hand = lv_label_create(firm);
+        lv_label_set_text(hand, icon);
+        lv_obj_set_style_text_font(hand, font_get(tn, FACE_ICONS, tn_px(tn, 20)), 0);
+        lv_obj_set_style_text_color(hand, lv_color_hex(SHEET_TEXT), 0);
+    }
+    lv_obj_t *keys = sheet_box(firm, SHEET_CARD, 0);
+    lv_obj_set_height(keys, LV_SIZE_CONTENT);
+    lv_obj_set_flex_grow(keys, 1);
+    lv_obj_set_flex_flow(keys, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(keys, tn_px(tn, 6), 0);
+    static const struct { int level; const char *word; } FEELS[] = {
+        {TN_TOUCH_LIGHT, "Light"}, {TN_TOUCH_NORMAL, "Normal"}, {TN_TOUCH_FIRM, "Firm"},
+    };
+    for (size_t i = 0; i < sizeof FEELS / sizeof *FEELS; i++) {
+        lv_obj_t *key = sheet_box(keys, SHEET_KEY, tn_px(tn, 10));
+        lv_obj_set_style_bg_color(key, lv_color_hex(s_sheet->down), LV_STATE_PRESSED);
+        lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_remove_flag(key, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_set_height(key, tn_px(tn, 34));
+        lv_obj_set_flex_grow(key, 1);
+        lv_obj_set_user_data(key, (void *)(intptr_t)(FEELS[i].level + 1));
+        lv_obj_add_event_cb(key, sheet_touch, LV_EVENT_CLICKED, tn);
+        lv_obj_t *word = sheet_words(tn, key, FEELS[i].word, FACE_REGULAR, 14, SHEET_TEXT);
+        lv_obj_set_width(word, lv_pct(100));
+        lv_label_set_long_mode(word, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_style_text_align(word, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_center(word);
+    }
+    touch_keys_paint(keys, tn->touch);
+    lv_obj_t *ring = sheet_box(feel, SHEET_CARD, 0);
+    lv_obj_set_size(ring, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(ring, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(ring, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(ring, gap, 0);
+    lv_obj_add_flag(ring, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(ring, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_ext_click_area(ring, tn_px(tn, 6));
+    if (tn_icon_utf8("hand-tap", icon)) {
+        lv_obj_t *tap = lv_label_create(ring);
+        lv_label_set_text(tap, icon);
+        lv_obj_set_style_text_font(tap, font_get(tn, FACE_ICONS, tn_px(tn, 20)), 0);
+        lv_obj_set_style_text_color(tap, lv_color_hex(SHEET_TEXT), 0);
+    }
+    lv_obj_set_flex_grow(sheet_words(tn, ring, "Show touches", FACE_REGULAR, 15, SHEET_TEXT), 1);
+    lv_obj_t *track = sheet_box(ring, SHEET_KEY, LV_RADIUS_CIRCLE);
+    lv_obj_set_size(track, tn_px(tn, 44), tn_px(tn, 24));
+    lv_obj_t *knob = sheet_box(track, SHEET_MUTED, LV_RADIUS_CIRCLE);
+    lv_obj_set_size(knob, tn_px(tn, 18), tn_px(tn, 18));
+    ring_paint(track, tn->mark_own);
+    lv_obj_set_user_data(ring, track);
+    lv_obj_add_event_cb(ring, sheet_ring, LV_EVENT_CLICKED, tn);
+
     /* What the host says of itself, and whose sheet this is. A tap on the
      * mark turns the host's words into the names of those who made Tesserae
      * (the scene's "_credits", which the server sets), rolling by; another
@@ -2314,41 +2494,41 @@ static void sheet_open(tn_t *tn, bool animate)
     lv_obj_set_style_align(handle, LV_ALIGN_CENTER, 0);
     lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
 
-    /* However many panels there are, the sheet stays on the glass with a
-     * strip of the page below it, there to be tapped to put it away (a drag
-     * on the panels scrolls them): when it would run further, the panels'
-     * box is cut to fit and scrolls. */
+    /* The panels' keys: when they all fit, they share the row evenly; when
+     * they do not, as many whole ones as there is room for, no narrower than
+     * a key is, and close to half of the next showing at the edge, so it is
+     * seen there are more. The one that is up is in view. */
     if (choices) {
         lv_obj_update_layout(over);
-        /* As many keys to a row as there is room for, sharing it evenly. */
+        int32_t n = 0;
+        for (uint32_t i = 0; i < lv_obj_get_child_count(choices); i++)
+            if (lv_obj_get_user_data(lv_obj_get_child(choices, (int32_t)i))) n++;
         const int32_t inner = lv_obj_get_content_width(choices), between = tn_px(tn, 8), least = tn_px(tn, 104);
-        const int32_t across = LV_MAX((inner + between) / (least + between), 1), wide = (inner - (across - 1) * between) / across;
+        const int32_t view = lv_obj_get_width(choices) - lv_obj_get_style_pad_left(choices, 0);   /* to the card's edge */
+        int32_t wide = n > 0 ? (inner - (n - 1) * between) / n : least;
+        if (wide < least) {
+            int32_t whole = 1;
+            while ((view - (whole + 1) * between) * 100 / ((whole + 1) * 100 + 45) >= least) whole++;
+            wide = (view - whole * between) * 100 / (whole * 100 + 45);
+        }
         for (uint32_t i = 0; i < lv_obj_get_child_count(choices); i++) {
             lv_obj_t *key = lv_obj_get_child(choices, (int32_t)i);
-            if (!lv_obj_get_user_data(key)) continue;   /* the title */
+            if (!lv_obj_get_user_data(key)) continue;
             lv_obj_set_width(key, wide);
             lv_obj_t *name = lv_obj_get_child(key, 0);
             if (name) lv_obj_set_width(name, wide - tn_px(tn, 12));
         }
         lv_obj_update_layout(over);
-        const int32_t past = lv_obj_get_y(card) + lv_obj_get_height(card) - (glass_h - tn_px(tn, 64));
-        if (past > 0) {
-            const int32_t fits = LV_MAX(lv_obj_get_height(choices) - past, tn_px(tn, 80));
-            lv_obj_set_height(choices, fits);
-            lv_obj_add_flag(choices, LV_OBJ_FLAG_SCROLLABLE);
-            lv_obj_set_scroll_dir(choices, LV_DIR_VER);
-            lv_obj_set_scrollbar_mode(choices, LV_SCROLLBAR_MODE_ACTIVE);
-            lv_obj_set_style_bg_color(choices, lv_color_hex(SHEET_MUTED), LV_PART_SCROLLBAR);
-            lv_obj_set_style_width(choices, tn_px(tn, 3), LV_PART_SCROLLBAR);
-            lv_obj_set_style_radius(choices, LV_RADIUS_CIRCLE, LV_PART_SCROLLBAR);
-            /* The one that is up is in view. */
-            for (uint32_t i = 0; i < lv_obj_get_child_count(choices); i++) {
-                lv_obj_t *key = lv_obj_get_child(choices, (int32_t)i);
-                const char *id = lv_obj_get_user_data(key);
-                if (id && strcmp(id, tn->panel) == 0) { lv_obj_scroll_to_view(key, LV_ANIM_OFF); break; }
-            }
-            lv_obj_update_layout(over);
+        for (uint32_t i = 0; i < lv_obj_get_child_count(choices); i++) {
+            lv_obj_t *key = lv_obj_get_child(choices, (int32_t)i);
+            const char *id = lv_obj_get_user_data(key);
+            if (!id || strcmp(id, tn->panel) != 0) continue;
+            /* As near the middle as the row's ends allow, with its neighbours either side. */
+            const int32_t middle = lv_obj_get_x(key) + lv_obj_get_width(key) / 2 - lv_obj_get_width(choices) / 2;
+            lv_obj_scroll_by_bounded(choices, -middle, 0, LV_ANIM_OFF);
+            break;
         }
+        lv_obj_update_layout(over);
     }
 
     /* Where the pictures cannot be made it is there at once, with no slide. */
@@ -2459,8 +2639,9 @@ static bool pull_far_enough(tn_t *tn, lv_indev_t *indev)
     lv_indev_get_point(indev, &at);
     const int32_t tall = lv_display_get_vertical_resolution(tn->display);
     const int32_t dx = LV_ABS(at.x - tn->pull_from.x), dy = at.y - tn->pull_from.y;
-    if (dx > tall / 10 && dx > dy) tn->pull_live = false;   /* across, not down: a page's swipe */
-    return tn->pull_live && dy >= tall / 10 && dy > dx * 2;
+    const int32_t far = tn_touch_reach(tn, tall / 10);   /* a tenth, at Normal */
+    if (dx > far && dx > dy) tn->pull_live = false;   /* across, not down: a page's swipe */
+    return tn->pull_live && dy >= far && dy > dx * 2;
 }
 
 /* The finger coming down and lifting, as the touch device says it. A glass
@@ -2503,6 +2684,7 @@ static void pull_tick(lv_timer_t *timer)
         if (indev) {
             lv_indev_add_event_cb(indev, pull_event, LV_EVENT_PRESSED, tn);
             lv_indev_add_event_cb(indev, pull_event, LV_EVENT_RELEASED, tn);
+            touch_apply(tn);   /* as firm as the sheet says */
         }
     }
     if (!indev || !tn->pull_live || lv_indev_get_state(indev) != LV_INDEV_STATE_PRESSED) return;
@@ -2552,7 +2734,14 @@ static void mark_tick(lv_timer_t *timer)
 
 void tn_touch_mark(tn_t *tn, bool on)
 {
-    if (!tn || tn->theme.ink || on == (tn->mark != NULL)) return;
+    if (!tn) return;
+    tn->mark_host = on;
+    mark_want(tn);
+}
+
+static void mark_show(tn_t *tn, bool on)
+{
+    if (tn->theme.ink || on == (tn->mark != NULL)) return;
     if (!on) {
         lv_timer_delete(tn->mark_timer);
         lv_anim_delete(tn->mark, mark_opa);
@@ -2584,7 +2773,7 @@ void tn_touch_mark(tn_t *tn, bool on)
 void tn_destroy(tn_t *tn)
 {
     if (!tn) return;
-    tn_touch_mark(tn, false);
+    mark_show(tn, false);
     lv_anim_delete(tn, rest_light);
     if (tn->opened) lv_obj_delete(tn->opened);
     if (tn->sheet) lv_obj_delete(tn->sheet);
@@ -2601,6 +2790,7 @@ void tn_destroy(tn_t *tn)
     lv_timer_delete(tn->rest_timer);
     lv_timer_delete(tn->pull_timer);
     if (tn->pull_indev && pull_finger(tn) == tn->pull_indev) lv_indev_remove_event_cb_with_user_data(tn->pull_indev, pull_event, tn);
+    if (tn->touch_indev && pull_finger(tn) == tn->touch_indev) { tn->touch = TN_TOUCH_NORMAL; touch_apply(tn); }   /* the finger as it was made */
     tn_keys_close(tn);
     if (tn->lock) lv_obj_delete(tn->lock);
     if (tn->ringing) lv_obj_delete(tn->ringing);
@@ -2714,6 +2904,12 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     /* The level a hand set on the screen's sheet, as the server kept it. */
     const int light = LV_CLAMP(10, (int)tn_num(scene, "light", 100), 100);
     if (light != tn->light) { tn->light = light; light_tell(tn); }
+    /* And how firm a touch is taken, and the ring a hand chose there. */
+    const char *feel = tn_str(scene, "touch", "normal");
+    tn->touch = strcmp(feel, "light") == 0 ? TN_TOUCH_LIGHT : strcmp(feel, "firm") == 0 ? TN_TOUCH_FIRM : TN_TOUCH_NORMAL;
+    touch_apply(tn);
+    tn->mark_own = tn_flag(scene, "touch_ring", false);
+    mark_want(tn);
     if (sheet_up && !another && !tn->theme.ink && tn_flag(scene, "sheet", true)) sheet_open(tn, false);
     if (another) rest_rise(tn);
     return true;
