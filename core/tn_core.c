@@ -1951,9 +1951,21 @@ static void sheet_away(lv_event_t *e)
     sheet_close(tn, true);
 }
 
+/* Where the finger came down on a panel's key. A finger that has gone
+ * further than the touch's scroll limit before it lifts was dragging, not
+ * tapping: a key held fast under it (LVGL's press lock) would otherwise be
+ * chosen wherever it lifted, as it is in rows that do not scroll. */
+static lv_point_t s_panel_down;
+
 static void sheet_panel(lv_event_t *e)
 {
     tn_t *tn = lv_event_get_user_data(e);
+    lv_indev_t *indev = lv_indev_active();
+    lv_point_t at = {0, 0};
+    if (indev) lv_indev_get_point(indev, &at);
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED) { s_panel_down = at; return; }
+    const int32_t limit = indev ? indev->scroll_limit : 10;
+    if (indev && (LV_ABS(at.x - s_panel_down.x) > limit || LV_ABS(at.y - s_panel_down.y) > limit)) return;
     const char *id = lv_obj_get_user_data(lv_event_get_current_target(e));
     char value[40];
     if (!id || !id[0]) return;
@@ -2236,6 +2248,15 @@ static void sheet_mark(lv_obj_t *parent, int32_t side)
     }
 }
 
+/* The panels in rows on a wide glass (see sheet_open): at most this many
+ * rows, the left column at most this many design pixels taller than the
+ * right (a little under two rows of keys), and this much of the page left
+ * below the sheet. */
+#define SHEET_ROWS 3
+#define SHEET_ROWS_WIDE 720   /* and only on a glass this wide or wider, in design pixels: not a 320 x 240 one */
+#define SHEET_ROWS_OVER 100
+#define SHEET_PAGE_LEFT 64
+
 static void sheet_open(tn_t *tn, bool animate)
 {
     if (tn->sheet) lv_obj_delete(tn->sheet);
@@ -2278,8 +2299,9 @@ static void sheet_open(tn_t *tn, bool animate)
     lv_obj_set_size(head, lv_pct(100), LV_SIZE_CONTENT);
     sheet_words(tn, head, tn_str(tn->scene, "_name", "Screen"), FACE_SEMIBOLD, 20, SHEET_TEXT);
 
-    /* A wide glass has the panels beside the light and the card; a narrow
-     * one has them under, across the whole width. */
+    /* A wide glass has two columns: the panels and, under them, what the
+     * host says of itself, beside the light and the touch. A narrow one has
+     * the panels under everything else, across the whole width. */
     const int32_t glass_w = lv_display_get_horizontal_resolution(tn->display);
     const bool narrow = glass_w < tn_px(tn, 560);
     lv_obj_t *row = sheet_box(card, SHEET_GROUND, 0);
@@ -2288,6 +2310,14 @@ static void sheet_open(tn_t *tn, bool animate)
     lv_obj_set_style_pad_column(row, gap, 0);
     lv_obj_set_style_pad_row(row, gap, 0);
     lv_obj_t *choices = NULL;
+    lv_obj_t *left = NULL;   /* the wide glass's left column */
+    if (!narrow) {
+        left = sheet_box(row, SHEET_GROUND, 0);
+        lv_obj_set_height(left, LV_SIZE_CONTENT);
+        lv_obj_set_flex_grow(left, 1);
+        lv_obj_set_flex_flow(left, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(left, gap, 0);
+    }
 
     /* Which panel is up, and the others to choose from. */
     const cJSON *panels = cJSON_GetObjectItemCaseSensitive(tn->scene, "_panels");
@@ -2295,10 +2325,8 @@ static void sheet_open(tn_t *tn, bool animate)
         /* The title, and under it the keys in one row, from edge to edge of
          * the card: more than it has room for scroll across, the last one
          * cut by the edge to say so. */
-        lv_obj_t *box = sheet_box(row, SHEET_CARD, round);
-        lv_obj_set_height(box, LV_SIZE_CONTENT);
-        if (narrow) lv_obj_set_width(box, lv_pct(100));
-        else lv_obj_set_flex_grow(box, 1);
+        lv_obj_t *box = sheet_box(left ? left : row, SHEET_CARD, round);
+        lv_obj_set_size(box, lv_pct(100), LV_SIZE_CONTENT);
         lv_obj_set_style_pad_ver(box, gap, 0);
         lv_obj_set_style_pad_row(box, tn_px(tn, 8), 0);
         lv_obj_set_style_clip_corner(box, true, 0);
@@ -2331,6 +2359,7 @@ static void sheet_open(tn_t *tn, bool animate)
             lv_obj_remove_flag(key, LV_OBJ_FLAG_EVENT_BUBBLE);
             lv_obj_set_size(key, tn_px(tn, 104), tn_px(tn, 50));
             lv_obj_set_user_data(key, (void *)id);   /* the scene's own words: they last as long as the sheet */
+            lv_obj_add_event_cb(key, sheet_panel, LV_EVENT_PRESSED, tn);
             lv_obj_add_event_cb(key, sheet_panel, LV_EVENT_CLICKED, tn);
             lv_obj_t *name = sheet_words(tn, key, tn_str(one, "name", id), FACE_REGULAR, 14, SHEET_TEXT);
             if (up) lv_obj_set_style_text_color(name, lv_color_hex(SHEET_ON_RED), 0);
@@ -2457,7 +2486,7 @@ static void sheet_open(tn_t *tn, bool animate)
      * mark turns the host's words into the names of those who made Tesserae
      * (the scene's "_credits", which the server sets), rolling by; another
      * tap brings the words back. */
-    lv_obj_t *foot = sheet_box(side, SHEET_GROUND, 0);
+    lv_obj_t *foot = sheet_box(left ? left : side, SHEET_GROUND, 0);
     lv_obj_set_size(foot, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(foot, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -2497,7 +2526,13 @@ static void sheet_open(tn_t *tn, bool animate)
     /* The panels' keys: when they all fit, they share the row evenly; when
      * they do not, as many whole ones as there is room for, no narrower than
      * a key is, and close to half of the next showing at the edge, so it is
-     * seen there are more. The one that is up is in view. */
+     * seen there are more. The one that is up is in view.
+     *
+     * A wide glass (SHEET_ROWS_WIDE) may lay them in rows instead, as many to a row as fit, so
+     * that six or so are seen at once: up to SHEET_ROWS rows, while the
+     * left column stays no more than SHEET_ROWS_OVER taller than the right
+     * and the sheet leaves SHEET_PAGE_LEFT of the page below it. Past that
+     * they are one row that scrolls across, as on a narrow glass. */
     if (choices) {
         lv_obj_update_layout(over);
         int32_t n = 0;
@@ -2506,6 +2541,20 @@ static void sheet_open(tn_t *tn, bool animate)
         const int32_t inner = lv_obj_get_content_width(choices), between = tn_px(tn, 8), least = tn_px(tn, 104);
         const int32_t view = lv_obj_get_width(choices) - lv_obj_get_style_pad_left(choices, 0);   /* to the card's edge */
         int32_t wide = n > 0 ? (inner - (n - 1) * between) / n : least;
+        if (wide < least && left && glass_w >= tn_px(tn, SHEET_ROWS_WIDE)) {
+            const int32_t across = LV_MAX((inner + between) / (least + between), 1), need = (n + across - 1) / across;
+            const int32_t step = lv_obj_get_height(lv_obj_get_child(choices, 0)) + tn_px(tn, 8);   /* a row of keys more */
+            const int32_t over_by = lv_obj_get_height(left) - lv_obj_get_height(side);
+            const int32_t room = lv_display_get_vertical_resolution(tn->display) - tn_px(tn, SHEET_PAGE_LEFT) -
+                                 (lv_obj_get_y(card) + lv_obj_get_height(card));
+            const int32_t more = need - 1;
+            if (need <= SHEET_ROWS && over_by + more * step <= tn_px(tn, SHEET_ROWS_OVER) && more * step <= room) {
+                lv_obj_set_flex_flow(choices, LV_FLEX_FLOW_ROW_WRAP);
+                lv_obj_set_style_pad_row(choices, tn_px(tn, 8), 0);
+                lv_obj_remove_flag(choices, LV_OBJ_FLAG_SCROLLABLE);
+                wide = (inner - (across - 1) * between) / across;
+            }
+        }
         if (wide < least) {
             int32_t whole = 1;
             while ((view - (whole + 1) * between) * 100 / ((whole + 1) * 100 + 45) >= least) whole++;
