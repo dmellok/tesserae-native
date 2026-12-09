@@ -3871,7 +3871,7 @@ static void moves(tn_t *tn, lv_obj_t *o, const cJSON *node)
         if (m->period < 40) m->period = 40;
         m->on = (int32_t)tn_num(spec, "on", m->period / 2);
         m->delay = (int32_t)tn_num(spec, "delay", 0);
-        m->low = (uint8_t)(tn_num(spec, "low", 0) * 255 / 100);
+        m->low = tn_opa(spec, "low", 0);
         m->dx = tn_px(tn, (int32_t)tn_num(spec, "x", 0));
         m->dy = tn_px(tn, (int32_t)tn_num(spec, "y", 0));
         m->back = tn_flag(spec, "back", true);
@@ -6063,7 +6063,7 @@ static void paint(tn_t *tn, lv_obj_t *o, const cJSON *style, lv_style_selector_t
     tint(tn, o, style, "shadow", TINT_SHADOW, sel);
     if (color_of(tn, style, "fill", &c)) {
         lv_obj_set_style_bg_color(o, c, sel);
-        lv_obj_set_style_bg_opa(o, (lv_opa_t)(tn_num(style, "fill_opa", 100) * 255 / 100), sel);
+        lv_obj_set_style_bg_opa(o, tn_opa(style, "fill_opa", 100), sel);
         lv_obj_set_style_bg_grad_dir(o, LV_GRAD_DIR_NONE, sel);
     }
     if (color_of(tn, style, "fill_to", &c)) {
@@ -6089,7 +6089,7 @@ static void paint(tn_t *tn, lv_obj_t *o, const cJSON *style, lv_style_selector_t
     if (color_of(tn, style, "glow", &c)) {
         /* Light around it, as from a lamp or a lit key. */
         lv_obj_set_style_shadow_color(o, c, sel);
-        lv_obj_set_style_shadow_opa(o, (lv_opa_t)(tn_num(style, "glow_opa", 70) * 255 / 100), sel);
+        lv_obj_set_style_shadow_opa(o, tn_opa(style, "glow_opa", 70), sel);
         lv_obj_set_style_shadow_width(o, tn_px(tn, (int32_t)tn_num(style, "glow_size", 16)), sel);
         lv_obj_set_style_shadow_spread(o, tn_px(tn, (int32_t)tn_num(style, "glow_spread", 0)), sel);
         lv_obj_set_style_shadow_offset_x(o, 0, sel);
@@ -6098,7 +6098,7 @@ static void paint(tn_t *tn, lv_obj_t *o, const cJSON *style, lv_style_selector_t
     if (color_of(tn, style, "border", &c)) {
         lv_obj_set_style_border_color(o, c, sel);
         lv_obj_set_style_border_width(o, tn_px(tn, (int32_t)tn_num(style, "border_width", 2)), sel);
-        lv_obj_set_style_border_opa(o, (lv_opa_t)(tn_num(style, "border_opa", 100) * 255 / 100), sel);
+        lv_obj_set_style_border_opa(o, tn_opa(style, "border_opa", 100), sel);
     }
     const cJSON *radius = cJSON_GetObjectItemCaseSensitive(style, "radius");
     if (cJSON_IsNumber(radius)) lv_obj_set_style_radius(o, tn_px(tn, (int32_t)radius->valuedouble), sel);
@@ -6107,7 +6107,7 @@ static void paint(tn_t *tn, lv_obj_t *o, const cJSON *style, lv_style_selector_t
     if (color_of(tn, style, "shadow", &c)) {
         /* A shadow thrown by x and y, hard unless it is given a blur. */
         lv_obj_set_style_shadow_color(o, c, sel);
-        lv_obj_set_style_shadow_opa(o, (lv_opa_t)(tn_num(style, "shadow_opa", 100) * 255 / 100), sel);
+        lv_obj_set_style_shadow_opa(o, tn_opa(style, "shadow_opa", 100), sel);
         lv_obj_set_style_shadow_width(o, tn_px(tn, (int32_t)tn_num(style, "shadow_blur", 0)), sel);
         lv_obj_set_style_shadow_offset_x(o, tn_px(tn, (int32_t)tn_num(style, "shadow_x", 0)), sel);
         lv_obj_set_style_shadow_offset_y(o, tn_px(tn, (int32_t)tn_num(style, "shadow_y", 4)), sel);
@@ -7224,7 +7224,7 @@ static lv_obj_t *build_polygon(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         if (far_y < (int32_t)s->p[i].y) far_y = (int32_t)s->p[i].y;
     }
     s->has_fill = color_of(tn, node, "fill", &s->fill);
-    s->fill_opa = (lv_opa_t)(tn_num(node, "fill_opa", 100) * 255 / 100);
+    s->fill_opa = tn_opa(node, "fill_opa", 100);
     s->has_line = color_of(tn, node, "border", &s->line);
     s->line_w = tn_px(tn, (int32_t)tn_num(node, "border_width", 2));
     if (!s->has_fill && !s->has_line) { s->has_fill = true; s->fill = tn->theme.text; }

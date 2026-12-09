@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- An opacity past 100 percent is drawn as 100, and one below 0 as 0: `fill_opa` (on a box and a polygon), `border_opa`, `shadow_opa`, `glow_opa` and a blink's `low`. A scene that wrote one as a byte (`"fill_opa": 255`) was drawn at about half, because 255 percent came to 650 and was cut down to the 0 to 255 LVGL takes, which C leaves undefined: each build could draw it differently. A value from 0 to 100 is drawn as before. `scenes/opacity.json` shows the edges.
 - Pixelify Sans bold (`pixel-bold`, the `os7` titles and labels) drew C as O and c as o at every size: at weight 700 the opening was 34 units in 1000 high. `assets/fonts/build_fonts.sh` now cuts the arms of the two letters back to the bold's own grid (the accented forms follow), and the embedded face is rebuilt. Every C and c in that face changes, and nothing else.
 
 ### Fixed

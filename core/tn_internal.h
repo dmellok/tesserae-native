@@ -243,3 +243,5 @@ void tn_build_alerts(tn_t *tn);
 const char *tn_str(const cJSON *node, const char *key, const char *fallback);
 double tn_num(const cJSON *node, const char *key, double fallback);
 bool tn_flag(const cJSON *node, const char *key, bool fallback);
+/* An opacity the scene gives in percent, held to 0..100. */
+lv_opa_t tn_opa(const cJSON *node, const char *key, double fallback);

@@ -1,0 +1,698 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "dots": false,
+ "slide": false,
+ "pages": [
+  {
+   "id": "opacity",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "radius": 0,
+    "children": [
+     {
+      "type": "box",
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 480,
+      "fill": "#E0218A",
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 200,
+      "y": 0,
+      "w": 200,
+      "h": 480,
+      "fill": "#2B4BFF",
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 400,
+      "y": 0,
+      "w": 200,
+      "h": 480,
+      "fill": "#00A896",
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 600,
+      "y": 0,
+      "w": 200,
+      "h": 480,
+      "fill": "#FFC21A",
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 20,
+      "w": 130,
+      "h": 26,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "fill_opa",
+        "x": 8,
+        "y": 4,
+        "w": 120,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 13,
+        "color": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 135,
+      "w": 130,
+      "h": 26,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "border_opa",
+        "x": 8,
+        "y": 4,
+        "w": 120,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 13,
+        "color": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 250,
+      "w": 130,
+      "h": 26,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "shadow_opa",
+        "x": 8,
+        "y": 4,
+        "w": 120,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 13,
+        "color": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 16,
+      "y": 365,
+      "w": 130,
+      "h": 26,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "polygon fill_opa",
+        "x": 8,
+        "y": 4,
+        "w": 120,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 13,
+        "color": "#000000"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 160,
+      "y": 20,
+      "w": 70,
+      "h": 70,
+      "fill": "#000000",
+      "fill_opa": -20,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 160,
+      "y": 135,
+      "w": 70,
+      "h": 70,
+      "border": "#000000",
+      "border_width": 10,
+      "border_opa": -20,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 160,
+      "y": 250,
+      "w": 60,
+      "h": 60,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "shadow": "#000000",
+      "shadow_x": 10,
+      "shadow_y": 10,
+      "shadow_opa": -20,
+      "shadow_blur": 12
+     },
+     {
+      "type": "polygon",
+      "x": 160,
+      "y": 365,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        70,
+        0
+       ],
+       [
+        35,
+        70
+       ]
+      ],
+      "fill": "#000000",
+      "fill_opa": -20
+     },
+     {
+      "type": "box",
+      "x": 160,
+      "y": 446,
+      "w": 70,
+      "h": 24,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "-20",
+        "x": 0,
+        "y": 3,
+        "w": 70,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 14,
+        "color": "#000000",
+        "align": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 250,
+      "y": 20,
+      "w": 70,
+      "h": 70,
+      "fill": "#000000",
+      "fill_opa": 0,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 250,
+      "y": 135,
+      "w": 70,
+      "h": 70,
+      "border": "#000000",
+      "border_width": 10,
+      "border_opa": 0,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 250,
+      "y": 250,
+      "w": 60,
+      "h": 60,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "shadow": "#000000",
+      "shadow_x": 10,
+      "shadow_y": 10,
+      "shadow_opa": 0,
+      "shadow_blur": 12
+     },
+     {
+      "type": "polygon",
+      "x": 250,
+      "y": 365,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        70,
+        0
+       ],
+       [
+        35,
+        70
+       ]
+      ],
+      "fill": "#000000",
+      "fill_opa": 0
+     },
+     {
+      "type": "box",
+      "x": 250,
+      "y": 446,
+      "w": 70,
+      "h": 24,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "0",
+        "x": 0,
+        "y": 3,
+        "w": 70,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 14,
+        "color": "#000000",
+        "align": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 340,
+      "y": 20,
+      "w": 70,
+      "h": 70,
+      "fill": "#000000",
+      "fill_opa": 25,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 340,
+      "y": 135,
+      "w": 70,
+      "h": 70,
+      "border": "#000000",
+      "border_width": 10,
+      "border_opa": 25,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 340,
+      "y": 250,
+      "w": 60,
+      "h": 60,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "shadow": "#000000",
+      "shadow_x": 10,
+      "shadow_y": 10,
+      "shadow_opa": 25,
+      "shadow_blur": 12
+     },
+     {
+      "type": "polygon",
+      "x": 340,
+      "y": 365,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        70,
+        0
+       ],
+       [
+        35,
+        70
+       ]
+      ],
+      "fill": "#000000",
+      "fill_opa": 25
+     },
+     {
+      "type": "box",
+      "x": 340,
+      "y": 446,
+      "w": 70,
+      "h": 24,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "25",
+        "x": 0,
+        "y": 3,
+        "w": 70,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 14,
+        "color": "#000000",
+        "align": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 430,
+      "y": 20,
+      "w": 70,
+      "h": 70,
+      "fill": "#000000",
+      "fill_opa": 50,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 430,
+      "y": 135,
+      "w": 70,
+      "h": 70,
+      "border": "#000000",
+      "border_width": 10,
+      "border_opa": 50,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 430,
+      "y": 250,
+      "w": 60,
+      "h": 60,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "shadow": "#000000",
+      "shadow_x": 10,
+      "shadow_y": 10,
+      "shadow_opa": 50,
+      "shadow_blur": 12
+     },
+     {
+      "type": "polygon",
+      "x": 430,
+      "y": 365,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        70,
+        0
+       ],
+       [
+        35,
+        70
+       ]
+      ],
+      "fill": "#000000",
+      "fill_opa": 50
+     },
+     {
+      "type": "box",
+      "x": 430,
+      "y": 446,
+      "w": 70,
+      "h": 24,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "50",
+        "x": 0,
+        "y": 3,
+        "w": 70,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 14,
+        "color": "#000000",
+        "align": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 520,
+      "y": 20,
+      "w": 70,
+      "h": 70,
+      "fill": "#000000",
+      "fill_opa": 100,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 520,
+      "y": 135,
+      "w": 70,
+      "h": 70,
+      "border": "#000000",
+      "border_width": 10,
+      "border_opa": 100,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 520,
+      "y": 250,
+      "w": 60,
+      "h": 60,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "shadow": "#000000",
+      "shadow_x": 10,
+      "shadow_y": 10,
+      "shadow_opa": 100,
+      "shadow_blur": 12
+     },
+     {
+      "type": "polygon",
+      "x": 520,
+      "y": 365,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        70,
+        0
+       ],
+       [
+        35,
+        70
+       ]
+      ],
+      "fill": "#000000",
+      "fill_opa": 100
+     },
+     {
+      "type": "box",
+      "x": 520,
+      "y": 446,
+      "w": 70,
+      "h": 24,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "100",
+        "x": 0,
+        "y": 3,
+        "w": 70,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 14,
+        "color": "#000000",
+        "align": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 610,
+      "y": 20,
+      "w": 70,
+      "h": 70,
+      "fill": "#000000",
+      "fill_opa": 150,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 610,
+      "y": 135,
+      "w": 70,
+      "h": 70,
+      "border": "#000000",
+      "border_width": 10,
+      "border_opa": 150,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 610,
+      "y": 250,
+      "w": 60,
+      "h": 60,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "shadow": "#000000",
+      "shadow_x": 10,
+      "shadow_y": 10,
+      "shadow_opa": 150,
+      "shadow_blur": 12
+     },
+     {
+      "type": "polygon",
+      "x": 610,
+      "y": 365,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        70,
+        0
+       ],
+       [
+        35,
+        70
+       ]
+      ],
+      "fill": "#000000",
+      "fill_opa": 150
+     },
+     {
+      "type": "box",
+      "x": 610,
+      "y": 446,
+      "w": 70,
+      "h": 24,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "150",
+        "x": 0,
+        "y": 3,
+        "w": 70,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 14,
+        "color": "#000000",
+        "align": "center"
+       }
+      ]
+     },
+     {
+      "type": "box",
+      "x": 700,
+      "y": 20,
+      "w": 70,
+      "h": 70,
+      "fill": "#000000",
+      "fill_opa": 255,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 700,
+      "y": 135,
+      "w": 70,
+      "h": 70,
+      "border": "#000000",
+      "border_width": 10,
+      "border_opa": 255,
+      "radius": 0
+     },
+     {
+      "type": "box",
+      "x": 700,
+      "y": 250,
+      "w": 60,
+      "h": 60,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "shadow": "#000000",
+      "shadow_x": 10,
+      "shadow_y": 10,
+      "shadow_opa": 255,
+      "shadow_blur": 12
+     },
+     {
+      "type": "polygon",
+      "x": 700,
+      "y": 365,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        70,
+        0
+       ],
+       [
+        35,
+        70
+       ]
+      ],
+      "fill": "#000000",
+      "fill_opa": 255
+     },
+     {
+      "type": "box",
+      "x": 700,
+      "y": 446,
+      "w": 70,
+      "h": 24,
+      "fill": "#FFFFFF",
+      "radius": 0,
+      "children": [
+       {
+        "type": "text",
+        "text": "255",
+        "x": 0,
+        "y": 3,
+        "w": 70,
+        "h": 18,
+        "font": "semibold",
+        "font_size": 14,
+        "color": "#000000",
+        "align": "center"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
