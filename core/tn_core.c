@@ -34,6 +34,17 @@ bool tn_flag(const cJSON *node, const char *key, bool fallback)
     return cJSON_IsBool(v) ? cJSON_IsTrue(v) : fallback;
 }
 
+/* An opacity the scene gives in percent. Past 100 is all of it and below 0 none: 255, written as if it were a
+   byte, would otherwise come to 650 and be cut down to an lv_opa_t, which C leaves undefined (a host drew it at
+   about half). */
+lv_opa_t tn_opa(const cJSON *node, const char *key, double fallback)
+{
+    const double pct = tn_num(node, key, fallback);
+    if (!(pct > 0)) return LV_OPA_TRANSP;
+    if (pct >= 100) return LV_OPA_COVER;
+    return (lv_opa_t)(pct * 255 / 100);
+}
+
 /* Black or white, whichever reads on a colour. */
 lv_color_t tn_color_on(lv_color_t c)
 {

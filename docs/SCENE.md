@@ -189,7 +189,7 @@ The look of a box: `fill`, `fill_to` with `grad` (`v`, `h`, or `radial`: from th
 in percent for where the middle is and `grad_size` for how far it spreads) for a gradient, `fill_opa` (percent),
 `border` with `border_width` and `border_opa` (percent), `radius`, `color` (of the text and icons in it), `shadow` (a colour) with `shadow_x`,
 `shadow_y`, `shadow_blur`, `shadow_opa`, and `glow` (a colour) with `glow_size`, `glow_opa`, `glow_spread` for light
-around it. `cut` cuts the corners instead of rounding them: a number for all four, or `[top-left, top-right,
+around it. Each `_opa` is a percent from 0 to 100: more is taken as 100 and less as 0. `cut` cuts the corners instead of rounding them: a number for all four, or `[top-left, top-right,
 bottom-right, bottom-left]`; a cut box is filled flat, throws no shadow or glow, and does not clip what is in it to
 the cut. `down` is an object of the same keys for while a finger is on it, and `on` for while the
 value of `bind` is on (or equals `is`); both also take `move: [x, y]`, so a key can go down. `"ease": ms` on the box makes those
