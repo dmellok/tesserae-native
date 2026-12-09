@@ -1077,6 +1077,181 @@ static void says_time(tn_t *tn, lv_obj_t *l, const cJSON *node, const char *says
     tn_bind(tn, "", l, time_text_apply, k);
 }
 
+/* A text that writes a time a value holds against the glass's clock, so a
+ * countdown keeps moving between the house's answers:
+ *   "until": key     minutes until it: "14 min", "1 h 20 min"; "Now" once it is here
+ *   "since": key     minutes since it: "3 min ago", "1 h 5 min ago"; "just now" under a minute
+ *   "clock_of": key  the moment in the glass's own time, as "format" says (default "H:mm")
+ * The value is unix seconds or an ISO 8601 time ("2026-12-02T10:30:00+11:00");
+ * an ISO time with no zone is a time of the glass's own day. "now" is the word
+ * for "Now" or "just now" (written without the prefix), "unit" takes the
+ * place of " min", "prefix" goes before. A value that is missing or not a time writes the node's "text".
+ * Written again each minute, as a text of the time is, on paper too. */
+enum { LIVE_UNTIL, LIVE_SINCE, LIVE_CLOCK };
+typedef struct { int kind; bool has; int64_t minute; char prefix[16], unit[16], now[32], format[32], fallback[96], last[128]; } live_time_t;
+
+static int64_t days_from_civil(int y, int m, int d);
+
+/* Unix seconds from a value; *zoned is false for an ISO time that names no
+ * zone, whose seconds are then those of the glass's own clock. */
+static bool live_when(const cJSON *v, double *t, bool *zoned)
+{
+    *zoned = true;
+    if (cJSON_IsNumber(v)) { *t = v->valuedouble; return *t > 0; }
+    if (!cJSON_IsString(v)) return false;
+    const char *s = v->valuestring;
+    while (*s == ' ') s++;
+    char *end;
+    const double n = strtod(s, &end);
+    if (end != s && *end == 0 && !strchr(s, '-') && !strchr(s, ':')) { *t = n; return n > 0; }   /* "1764633600" */
+    int y, mo, d, h = 0, mi = 0, used = 0;
+    double sec = 0;
+    if (sscanf(s, "%4d-%2d-%2d%n", &y, &mo, &d, &used) != 3 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+    const char *p = s + used;
+    if ((*p == 'T' || *p == 't' || *p == ' ') && isdigit((unsigned char)p[1])) {
+        if (sscanf(p + 1, "%2d:%2d%n", &h, &mi, &used) != 2 || h > 24 || mi > 59) return false;
+        p += 1 + used;
+        if (*p == ':') { sec = strtod(p + 1, &end); p = end; }
+    }
+    *t = (double)days_from_civil(y, mo, d) * 86400.0 + h * 3600.0 + mi * 60.0 + sec;
+    int zh = 0, zm = 0;
+    if (*p == 'Z' || *p == 'z') return true;
+    if ((*p == '+' || *p == '-') && sscanf(p + 1, "%2d%*1[:]%2d", &zh, &zm) >= 1) {
+        if (zm == 0 && isdigit((unsigned char)p[3]) && isdigit((unsigned char)p[4])) zm = (p[3] - '0') * 10 + (p[4] - '0');   /* +1100 */
+        *t -= (*p == '-' ? -1 : 1) * (zh * 3600.0 + zm * 60.0);
+        return true;
+    }
+    *zoned = false;
+    return true;
+}
+
+/* The glass's clock as seconds of its own day count, and its distance from
+ * UTC: the host's clock against the chip's, 0 when that cannot be believed. */
+static bool live_now(tn_t *tn, int64_t *local, int *zone)
+{
+    struct tm now;
+    if (tn->host.local_time) {
+        if (!tn->host.local_time(&now, tn->host.ctx)) return false;
+    } else {
+        time_t t = time(NULL);
+        struct tm *lt = localtime(&t);
+        if (!lt) return false;
+        now = *lt;
+    }
+    if (now.tm_year < 100) return false;   /* a clock with no year is no clock to count from */
+    *local = days_from_civil(now.tm_year + 1900, now.tm_mon + 1, now.tm_mday) * 86400 + now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec;
+    const time_t utc = time(NULL);
+    int64_t off = *local - (int64_t)utc;
+    off = (off >= 0 ? off + 450 : off - 450) / 900 * 900;   /* zones go by quarter hours */
+    *zone = utc < 1600000000 || off > 14 * 3600 || off < -14 * 3600 ? 0 : (int)off;
+    return true;
+}
+
+/* A moment as the "format" says: H HH h mm a ddd D MMM; anything else as it is. */
+static void live_clock_say(const char *format, const struct tm *t, char *buf, size_t n)
+{
+    static const char *DAYS[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    static const char *MONTHS[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    size_t at = 0;
+    buf[0] = 0;
+    for (const char *f = format; *f && at + 1 < n;) {
+        char part[8];
+        int twelve = t->tm_hour % 12 == 0 ? 12 : t->tm_hour % 12;
+        if (strncmp(f, "HH", 2) == 0) { snprintf(part, sizeof part, "%02d", t->tm_hour); f += 2; }
+        else if (*f == 'H') { snprintf(part, sizeof part, "%d", t->tm_hour); f++; }
+        else if (*f == 'h') { snprintf(part, sizeof part, "%d", twelve); f++; }
+        else if (strncmp(f, "mm", 2) == 0) { snprintf(part, sizeof part, "%02d", t->tm_min); f += 2; }
+        else if (*f == 'a') { snprintf(part, sizeof part, "%s", t->tm_hour < 12 ? "am" : "pm"); f++; }
+        else if (strncmp(f, "ddd", 3) == 0) { snprintf(part, sizeof part, "%s", DAYS[t->tm_wday % 7]); f += 3; }
+        else if (*f == 'D') { snprintf(part, sizeof part, "%d", t->tm_mday); f++; }
+        else if (strncmp(f, "MMM", 3) == 0) { snprintf(part, sizeof part, "%s", MONTHS[t->tm_mon % 12]); f += 3; }
+        else { part[0] = *f++; part[1] = 0; }
+        at += (size_t)snprintf(buf + at, n - at, "%s", part);
+        if (at >= n) at = n - 1;
+    }
+}
+
+/* Minutes as "14 min" or "1 h 20 min", with the unit the node gives. */
+static void live_minutes(int64_t m, const char *unit, const char *after, char *buf, size_t n)
+{
+    if (m < 60) snprintf(buf, n, "%lld%s%s", (long long)m, unit, after);
+    else if (m % 60 == 0) snprintf(buf, n, "%lld h%s", (long long)(m / 60), after);
+    else snprintf(buf, n, "%lld h %lld%s%s", (long long)(m / 60), (long long)(m % 60), unit, after);
+}
+
+static void live_time_write(tn_t *tn, tn_binding_t *b, const cJSON *value)
+{
+    live_time_t *k = b->state;
+    char said[96] = "", buf[128];
+    const char *bare = NULL;
+    double t;
+    bool zoned;
+    int64_t local = 0;
+    int zone = 0;
+    const bool clock = live_now(tn, &local, &zone);
+    k->minute = clock ? local / 60 : -1;
+    const bool when = live_when(value, &t, &zoned);
+    if (when && (clock || (k->kind == LIVE_CLOCK && !zoned))) {
+        /* The moment in the glass's own seconds; counted from the start of the present minute. */
+        const int64_t at = (int64_t)floor(t) + (zoned ? zone : 0), from = (local / 60) * 60;
+        if (k->kind == LIVE_CLOCK) {
+            const time_t own = (time_t)at;
+            struct tm civil;
+            if (gmtime_r(&own, &civil)) live_clock_say(k->format, &civil, said, sizeof said);
+        } else {
+            const int64_t d = k->kind == LIVE_UNTIL ? at - from : from - at;
+            const int64_t m = d >= 0 ? d / 60 : -((-d + 59) / 60);
+            if (m <= 0) bare = k->now;   /* "in Now" would not read: the word stands alone */
+            else live_minutes(m, k->unit, k->kind == LIVE_SINCE ? " ago" : "", said, sizeof said);
+        }
+    }
+    if (bare) snprintf(buf, sizeof buf, "%s", bare);
+    else if (said[0]) snprintf(buf, sizeof buf, "%s%s", k->prefix, said);
+    else snprintf(buf, sizeof buf, "%s", k->fallback);
+    if (k->has && strcmp(buf, k->last) == 0) return;   /* the same words: nothing to draw again */
+    k->has = true;
+    snprintf(k->last, sizeof k->last, "%s", buf);
+    lv_label_set_text(b->obj, buf);
+}
+
+static void live_time_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)first;
+    live_time_write(tn, b, value);
+}
+
+/* Each second from the clock's timer: written again when the minute has turned. */
+static void live_time_tick(tn_t *tn, tn_binding_t *b)
+{
+    live_time_t *k = b->state;
+    int64_t local;
+    int zone;
+    const int64_t minute = live_now(tn, &local, &zone) ? local / 60 : -1;
+    if (minute != k->minute) live_time_write(tn, b, tn_value(tn, b->key));
+}
+
+/* True when the node is such a text, and it is bound. */
+static bool live_time(tn_t *tn, lv_obj_t *l, const cJSON *node)
+{
+    static const char *KEYS[] = {"until", "since", "clock_of"};
+    for (int kind = 0; kind < 3; kind++) {
+        const char *key = tn_str(node, KEYS[kind], NULL);
+        if (!key || !key[0]) continue;
+        live_time_t *k = calloc(1, sizeof *k);
+        if (!k) return true;
+        k->kind = kind;
+        k->minute = -1;
+        snprintf(k->prefix, sizeof k->prefix, "%s", tn_str(node, "prefix", ""));
+        snprintf(k->unit, sizeof k->unit, "%s", tn_str(node, "unit", " min"));
+        snprintf(k->now, sizeof k->now, "%s", tn_str(node, "now", kind == LIVE_UNTIL ? "Now" : "just now"));
+        snprintf(k->format, sizeof k->format, "%s", tn_str(node, "format", "H:mm"));
+        snprintf(k->fallback, sizeof k->fallback, "%s", tn_str(node, "text", ""));
+        tn_bind(tn, key, l, live_time_apply, k);
+        return true;
+    }
+    return false;
+}
+
 static void turn_time_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first);
 
 static void timers_tick(tn_t *tn);
@@ -1091,6 +1266,7 @@ void tn_clock_tick(tn_t *tn)
         if (b->apply == clock_apply) clock_apply(tn, b, NULL, false);
         else if (b->apply == time_text_apply) time_text_apply(tn, b, NULL, false);
         else if (b->apply == turn_time_apply) turn_time_apply(tn, b, NULL, false);
+        else if (b->apply == live_time_apply) live_time_tick(tn, b);
     }
 }
 
@@ -1447,6 +1623,7 @@ static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         says_time(tn, l, node, says);
         return l;
     }
+    if (live_time(tn, l, node)) return l;
     const char *key = tn_str(node, "bind", NULL);
     /* Words looked up from the value ("map") are written by the map, not as the value itself. */
     if (cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(node, "map"), "text")) key = NULL;

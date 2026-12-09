@@ -1,0 +1,182 @@
+{
+  "scene": 0,
+  "data": {
+    "next_bus": "2026-12-02T10:22:00Z",
+    "boiled": "2026-12-02T09:04:30+00:00",
+    "fed": 1796205300,
+    "sunset": "2026-12-02T19:47:00",
+    "missing_time": null,
+    "late": "2026-12-02T10:01:00Z",
+    "departures": [
+      {
+        "line": "12",
+        "to": "Riverside",
+        "estimated": "2026-12-02T10:09:00Z"
+      },
+      {
+        "line": "40",
+        "to": "Harbour",
+        "estimated": "2026-12-02T10:31:00+00:00"
+      },
+      {
+        "line": "7",
+        "to": "Old Town",
+        "estimated": "2026-12-02T11:40:00Z"
+      },
+      {
+        "line": "N1",
+        "to": "Airport",
+        "estimated": "2026-12-02T23:05:00Z"
+      },
+      {
+        "line": "3",
+        "to": "Depot",
+        "estimated": "not yet"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "id": "live",
+      "root": {
+        "type": "grid",
+        "cols": 2,
+        "rows": 1,
+        "children": [
+          {
+            "type": "card",
+            "label": "By the glass's clock",
+            "icon": "clock",
+            "gap": 6,
+            "children": [
+              {
+                "type": "text",
+                "style": "caption",
+                "muted": true,
+                "text": "Next bus"
+              },
+              {
+                "type": "text",
+                "style": "title",
+                "until": "next_bus",
+                "prefix": "in "
+              },
+              {
+                "type": "text",
+                "style": "caption",
+                "muted": true,
+                "text": "Kettle boiled"
+              },
+              {
+                "type": "text",
+                "style": "strong",
+                "since": "boiled"
+              },
+              {
+                "type": "text",
+                "style": "caption",
+                "muted": true,
+                "text": "Cat fed (unix seconds)"
+              },
+              {
+                "type": "text",
+                "style": "strong",
+                "since": "fed",
+                "unit": "m"
+              },
+              {
+                "type": "text",
+                "style": "caption",
+                "muted": true,
+                "text": "Sunset (no zone)"
+              },
+              {
+                "type": "text",
+                "style": "strong",
+                "clock_of": "sunset",
+                "format": "h:mm a, ddd D MMM"
+              },
+              {
+                "type": "text",
+                "style": "caption",
+                "muted": true,
+                "text": "Overdue, and nothing known"
+              },
+              {
+                "type": "row",
+                "gap": 16,
+                "children": [
+                  {
+                    "type": "text",
+                    "style": "strong",
+                    "until": "late",
+                    "now": "Due"
+                  },
+                  {
+                    "type": "text",
+                    "style": "strong",
+                    "until": "missing_time",
+                    "text": "No time yet"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "card",
+            "label": "Departures",
+            "icon": "bus",
+            "children": [
+              {
+                "type": "each",
+                "bind": "departures",
+                "gap": 4,
+                "item": {
+                  "type": "box",
+                  "w": "100%",
+                  "h": 30,
+                  "children": [
+                    {
+                      "type": "text",
+                      "style": "strong",
+                      "bind": "$.line",
+                      "x": 0,
+                      "y": 4,
+                      "w": 40
+                    },
+                    {
+                      "type": "text",
+                      "bind": "$.to",
+                      "x": 40,
+                      "y": 4,
+                      "w": 104
+                    },
+                    {
+                      "type": "text",
+                      "muted": true,
+                      "clock_of": "$.estimated",
+                      "format": "HH:mm",
+                      "x": 146,
+                      "y": 4,
+                      "w": 52
+                    },
+                    {
+                      "type": "text",
+                      "style": "strong",
+                      "until": "$.estimated",
+                      "text": "--",
+                      "align": "right",
+                      "x": 196,
+                      "y": 4,
+                      "w": 136
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

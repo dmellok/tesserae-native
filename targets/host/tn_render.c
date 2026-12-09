@@ -1,7 +1,7 @@
 /* Headless render: a scene to PNG, with simulated time, values and taps.
  *
  *   tn-render scene.json out.png [--glass lcd|ink16|ink4|ink2|ink6] [--size 800x480]
- *             [--at ms] [--time HH:MM] [--set key=json@ms]... [--tap x,y@ms]...
+ *             [--at ms] [--time HH:MM[:SS]] [--date YYYY-MM-DD] [--set key=json@ms]... [--tap x,y@ms]...
  *             [--hold x,y@ms]... [--swipe x,y,x2,y2@ms]... [--flick x,y,x2,y2@ms]...
  *             [--drag x,y,x2,y2,ms@ms]... [--key name@ms]... [--reload ms]
  *             [--frames n --every ms] [--image key=picture.ppm]... [--mark]
@@ -35,6 +35,7 @@ static int greys = 4;   /* of a paper glass with greys */
 static tn_glass_t glass = TN_GLASS_LCD;
 static uint8_t *frame;
 static int fixed_hour = -1, fixed_minute, fixed_second;
+static int fixed_year = 2026, fixed_month = 12, fixed_day = 2;   /* --date: Wednesday 2 December 2026 unless told */
 static bool finger_down;
 static int finger_x, finger_y;
 
@@ -87,7 +88,17 @@ static bool local_time(struct tm *out, void *ctx)
     out->tm_hour = (int)(run / 3600u % 24u);
     out->tm_min = (int)(run / 60u % 60u);
     out->tm_sec = (int)(run % 60u);
-    out->tm_mday = 2; out->tm_mon = 11; out->tm_year = 126; out->tm_wday = 3;
+    /* The day of the given date (or the one after, once the clock has run past midnight). */
+    int y = fixed_year, m = fixed_month;
+    y -= m <= 2;
+    const long era = (y >= 0 ? y : y - 399) / 400;
+    const long yoe = y - era * 400, doy = (153L * (m + (m > 2 ? -3 : 9)) + 2) / 5 + fixed_day - 1;
+    const time_t days = (time_t)(era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468) + (time_t)(run / 86400u);
+    const time_t at = days * 86400;
+    struct tm day;
+    if (!gmtime_r(&at, &day)) return false;
+    out->tm_mday = day.tm_mday; out->tm_mon = day.tm_mon; out->tm_year = day.tm_year;
+    out->tm_wday = day.tm_wday; out->tm_yday = day.tm_yday;
     return true;
 }
 
@@ -243,6 +254,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--size")) { sscanf(v, "%dx%d", &W, &H); i++; }
         else if (!strcmp(a, "--at")) { at = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--time")) { sscanf(v, "%d:%d:%d", &fixed_hour, &fixed_minute, &fixed_second); i++; }
+        else if (!strcmp(a, "--date")) { sscanf(v, "%d-%d-%d", &fixed_year, &fixed_month, &fixed_day); i++; }   /* the day --time is on */
         else if (!strcmp(a, "--frames")) { frames = atoi(v); i++; }
         else if (!strcmp(a, "--every")) { every = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--image")) { give(v); i++; }
