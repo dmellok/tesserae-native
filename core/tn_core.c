@@ -2678,6 +2678,7 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     if (host) tn->host = *host;
     tn->scale_pct = 100;
     tn->data = cJSON_CreateObject();
+    tn->alerts_away = cJSON_CreateArray();
     tn_theme_pick(&tn->theme, NULL, glass);
     tn->clock_timer = lv_timer_create(clock_timer, 1000, tn);
     lv_display_add_event_cb(display, stale_note, LV_EVENT_INVALIDATE_AREA, tn);
@@ -2870,6 +2871,7 @@ void tn_destroy(tn_t *tn)
     for (int i = 0; i < tn->font_count; i++) lv_tiny_ttf_destroy(tn->fonts[i].font);
     cJSON_Delete(tn->scene);
     cJSON_Delete(tn->data);
+    cJSON_Delete(tn->alerts_away);
     free(tn->bindings);
     free(tn->built);
     free(tn->checker_px);
