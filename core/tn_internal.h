@@ -166,6 +166,7 @@ struct tn {
      * where they are. `slide_held` is a kept page's picture it reads, which is
      * not to go while it slides (picture_drop). */
     const lv_draw_buf_t *slide_left, *slide_right, *slide_held;
+    bool slide_by_host;          /* the host moves the slide (host.slide_begin said yes) */
     bool sheet_lvgl;             /* tn_sheet_straight(tn, false): LVGL draws each step, for measuring the difference */
     /* Pages kept built while another is up, each with a picture of itself as
      * it was last shown, and where it has changed since (tn_core.c, "Pages

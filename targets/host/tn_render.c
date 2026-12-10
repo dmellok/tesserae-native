@@ -62,6 +62,45 @@ static void glass_rows(int32_t x, int32_t y, int32_t w, int32_t rows, const uint
     for (int32_t r = 0; r < rows; r++) memcpy(panel + (size_t)(y + r) * W + x, px + (size_t)r * stride, (size_t)w * 2);
 }
 
+/* TN_SLIDE=1 as well as TN_KEEP: the host moves a page's slide itself
+ * (host.slide_begin and the rest), as the reTerminal D1001 does. The two pages
+ * are kept side by side, the leaving one as the glass showed it, and each
+ * step writes the glass from where it says along them. */
+static uint16_t *strip;   /* the left page then the right, row by row: 2W x H */
+static int32_t coming_at;
+static int slide_steps;
+static bool slide_begin(const uint16_t *coming, int32_t stride, bool forward, void *ctx)
+{
+    (void)ctx;
+    if (!strip) strip = malloc((size_t)W * 2 * H * 2);
+    if (!strip) return false;
+    const int32_t leaving_at = forward ? 0 : W;
+    coming_at = forward ? W : 0;
+    for (int32_t y = 0; y < H; y++) {
+        memcpy(strip + (size_t)y * 2 * W + leaving_at, panel + (size_t)y * W, (size_t)W * 2);
+        memcpy(strip + (size_t)y * 2 * W + coming_at, coming + (size_t)y * stride, (size_t)W * 2);
+    }
+    slide_steps = 0;
+    return true;
+}
+
+static void slide_step(int32_t at, void *ctx)
+{
+    (void)ctx;
+    if (at < 0 || at > W) {
+        fprintf(stderr, "slide_step off the pages: %d\n", (int)at);
+        abort();
+    }
+    for (int32_t y = 0; y < H; y++) memcpy(panel + (size_t)y * W, strip + (size_t)y * 2 * W + at, (size_t)W * 2);
+    slide_steps++;
+}
+
+static void slide_end(void *ctx)
+{
+    slide_step(coming_at, ctx);   /* the page that came, whole, also when the slide went before it was over */
+    printf("slide moved by the host in %d steps\n", slide_steps - 1);
+}
+
 /* Where the glass is not what LVGL's buffer holds, between pictures: how many pixels. */
 static int glass_differs(void)
 {
@@ -207,11 +246,14 @@ static void restart(void *ctx)
 
 static void save(const char *path)
 {
+    /* TN_SHOW_GLASS=1 with TN_KEEP: the glass the host keeps, not LVGL's
+     * buffer; the two differ while something is written straight on. */
+    const uint8_t *px = panel && getenv("TN_SHOW_GLASS") ? (const uint8_t *)panel : frame;
     uint8_t *rgb = malloc((size_t)W * H * 3);
     for (int i = 0; i < W * H; i++) {
         uint8_t r, g, b;
         if (glass == TN_GLASS_LCD || glass == TN_GLASS_INK6) {
-            uint16_t p = (uint16_t)(frame[2 * i] | frame[2 * i + 1] << 8);
+            uint16_t p = (uint16_t)(px[2 * i] | px[2 * i + 1] << 8);
             r = (uint8_t)(((p >> 11) & 31) * 255 / 31);
             g = (uint8_t)(((p >> 5) & 63) * 255 / 63);
             b = (uint8_t)((p & 31) * 255 / 31);
@@ -223,7 +265,7 @@ static void save(const char *path)
             }
         } else {
             int inks = glass == TN_GLASS_INK4 ? greys : 2;
-            const uint8_t level = inks == 16 ? tn_ink_dither(frame[i], 16, i % W, i / W) : tn_ink_level(frame[i], inks);
+            const uint8_t level = inks == 16 ? tn_ink_dither(px[i], 16, i % W, i / W) : tn_ink_level(px[i], inks);
             r = g = b = (uint8_t)(level * 255 / (inks - 1));
         }
         rgb[3 * i] = r; rgb[3 * i + 1] = g; rgb[3 * i + 2] = b;
@@ -310,8 +352,11 @@ int main(int argc, char **argv)
 
     const char *keep = colour ? getenv("TN_KEEP") : NULL;
     if (keep) panel = calloc((size_t)W * H, 2);
+    const bool slide = keep && getenv("TN_SLIDE");
     tn_host_t host = {.action = action, .local_time = fixed_hour >= 0 ? local_time : NULL, .image_wanted = image_wanted,
-                      .glass_rows = keep ? glass_rows : NULL, .restart = can_restart ? restart : NULL};
+                      .glass_rows = keep ? glass_rows : NULL, .restart = can_restart ? restart : NULL,
+                      .slide_begin = slide ? slide_begin : NULL, .slide_step = slide ? slide_step : NULL,
+                      .slide_end = slide ? slide_end : NULL};
     tn_t *tn = tn_create(display, glass, &host);
     if (keep) { tn_page_kept(tn, true); tn_keep_pages(tn, atoi(keep)); }
     the_tn = tn;
@@ -372,6 +417,7 @@ int main(int argc, char **argv)
     }
     if (frames == 0) save(argv[2]);
     tn_destroy(tn);
+    free(strip);
     free(json);
     return 0;
 }

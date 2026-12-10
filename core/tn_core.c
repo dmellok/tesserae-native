@@ -567,6 +567,10 @@ static void shot_x_straight(void *o, int32_t v)
     tn_t *tn = lv_obj_get_user_data(img);
     if (!tn || tn->sheet_sliding != img) return;
     /* The glass shows columns -v to -v + w of the two pages side by side. */
+    if (tn->slide_by_host) {
+        tn->host.slide_step(-v, tn->host.ctx);
+        return;
+    }
     const int32_t w = lv_display_get_horizontal_resolution(tn->display), h = lv_display_get_vertical_resolution(tn->display);
     glass_put(tn, tn->slide_left, -v, 0, 0, 0, w + v, h);
     glass_put(tn, tn->slide_right, 0, 0, w + v, 0, -v, h);
@@ -756,6 +760,10 @@ static bool slide_straight(tn_t *tn, lv_obj_t *to, bool forward, const lv_draw_b
     lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
     lv_anim_set_completed_cb(&a, shot_done);
     direct_begin(tn, img);
+    /* A host that moves the slide itself is given the coming page once, here. */
+    tn->slide_by_host = tn->host.slide_begin && tn->host.slide_step && tn->host.slide_end &&
+                        tn->host.slide_begin((const uint16_t *)next->data, (int32_t)(next->header.stride / 2), forward,
+                                             tn->host.ctx);
     lv_anim_start(&a);
     return true;
 }
@@ -1680,6 +1688,10 @@ static void refr_held(lv_event_t *e)
 static void direct_end(tn_t *tn, bool resync)
 {
     if (!tn->sheet_sliding) return;
+    if (tn->slide_by_host) {   /* before LVGL draws again: what it draws goes where the glass is now */
+        tn->slide_by_host = false;
+        tn->host.slide_end(tn->host.ctx);
+    }
     tn->sheet_sliding = NULL;
     tn->sheet_dim = NULL;
     tn->display->inv_p = 0;

@@ -67,6 +67,22 @@ typedef struct {
      * "Restarting" by then, and a host that lets the next frame reach the
      * glass first shows it. NULL: the sheet has no such key. */
     void (*restart)(void *ctx);
+    /* A page's slide moved by the glass itself, for a host that can show the
+     * two pages side by side from anywhere along them (the reTerminal D1001
+     * has its panel read each frame from further along, so a step costs
+     * nothing and no frame is half one step and half the next). Only for a
+     * slide straight onto the glass (glass_rows). `slide_begin`: `coming` is
+     * the page that slides in (RGB565, the display's size, `stride` pixels a
+     * row), from the right when `forward`; the glass shows the page that
+     * leaves. False: the host cannot this time, and the slide is written onto
+     * the glass a step at a time as without these. `slide_step`: the glass
+     * shows columns `at` to `at` + width - 1 of the two side by side, the
+     * left page's then the right's. `slide_end`: the slide is over, or went
+     * before it was; the glass shows the page that came, whole, and what is
+     * drawn after goes onto it. All three or none. */
+    bool (*slide_begin)(const uint16_t *coming, int32_t stride, bool forward, void *ctx);
+    void (*slide_step)(int32_t at, void *ctx);
+    void (*slide_end)(void *ctx);
     void *ctx;
 } tn_host_t;
 
