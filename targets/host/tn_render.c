@@ -3,7 +3,7 @@
  *   tn-render scene.json out.png [--glass lcd|ink16|ink4|ink2|ink6] [--size 800x480]
  *             [--at ms] [--time HH:MM[:SS]] [--date YYYY-MM-DD] [--set key=json@ms]... [--tap x,y@ms]...
  *             [--hold x,y@ms]... [--swipe x,y,x2,y2@ms]... [--flick x,y,x2,y2@ms]...
- *             [--drag x,y,x2,y2,ms@ms]... [--key name@ms]... [--reload ms]
+ *             [--drag x,y,x2,y2,ms@ms]... [--key name@ms]... [--reload ms] [--load scene.json@ms]...
  *             [--frames n --every ms] [--image key=picture.ppm]... [--mark]
  *
  * --at is how long the scene runs before the picture is taken (animations
@@ -25,7 +25,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
-typedef struct { uint32_t at; int kind; char key[64]; char json[512]; int x, y, x2, y2, ms; } event_t;   /* kind: 0 set, 1 tap, 2 hold, 4 swipe, 8 key, 16 flick, 32 drag */
+typedef struct { uint32_t at; int kind; char key[64]; char json[512]; int x, y, x2, y2, ms; } event_t;   /* kind: 0 set, 1 tap, 2 hold, 4 swipe, 8 key, 16 flick, 32 drag, 64 load */
 
 static uint32_t now_ms;
 static uint32_t tick(void) { return now_ms; }
@@ -197,6 +197,14 @@ static void action(const char *id, const char *value, void *ctx)
     fprintf(stderr, "action %s %s (at %u ms)\n", id, value, (unsigned)now_ms);
 }
 
+/* --restart: a host that can start again, so the sheet has the key for it.
+ * Asked, it says so and goes on drawing. */
+static void restart(void *ctx)
+{
+    (void)ctx;
+    fprintf(stderr, "restart (at %u ms)\n", (unsigned)now_ms);
+}
+
 static void save(const char *path)
 {
     uint8_t *rgb = malloc((size_t)W * H * 3);
@@ -242,7 +250,7 @@ int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: tn-render scene.json out.png [options]\n"); return 2; }
     uint32_t at = 2000, every = 0, reload_every = 0;
-    bool mark = false;
+    bool mark = false, can_restart = false;
     int frames = 0, event_count = 0;
     static event_t events[64];
     for (int i = 3; i < argc; i++) {
@@ -261,13 +269,15 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--every")) { every = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--image")) { give(v); i++; }
         else if (!strcmp(a, "--mark")) mark = true;   /* show where the glass is touched */
+        else if (!strcmp(a, "--restart")) can_restart = true;   /* the host can start again: the sheet has a key for it */
         else if (!strcmp(a, "--asks")) tell_asks = true;   /* say each picture asked for: what a resting glass costs */
         else if (!strcmp(a, "--reload")) { reload_every = (uint32_t)atoi(v); i++; }   /* load the scene again every so many ms: for finding what a page leaves behind */
-        else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe") || !strcmp(a, "--flick") || !strcmp(a, "--drag") || !strcmp(a, "--key")) && event_count < 64) {
+        else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe") || !strcmp(a, "--flick") || !strcmp(a, "--drag") || !strcmp(a, "--key") || !strcmp(a, "--load")) && event_count < 64) {
             event_t *e = &events[event_count++];
             const char *when = strrchr(v, '@');
             e->at = when ? (uint32_t)atoi(when + 1) : 0;
-            if (!strcmp(a, "--tap")) { e->kind = 1; sscanf(v, "%d,%d", &e->x, &e->y); }
+            if (!strcmp(a, "--load")) { e->kind = 64; snprintf(e->json, sizeof e->json, "%.*s", (int)((when ? when : v + strlen(v)) - v), v); }   /* another scene, as a panel changed on the screen */
+            else if (!strcmp(a, "--tap")) { e->kind = 1; sscanf(v, "%d,%d", &e->x, &e->y); }
             else if (!strcmp(a, "--hold")) { e->kind = 2; sscanf(v, "%d,%d", &e->x, &e->y); }
             else if (!strcmp(a, "--swipe")) { e->kind = 4; sscanf(v, "%d,%d,%d,%d", &e->x, &e->y, &e->x2, &e->y2); }
             else if (!strcmp(a, "--flick")) { e->kind = 16; sscanf(v, "%d,%d,%d,%d", &e->x, &e->y, &e->x2, &e->y2); }
@@ -301,7 +311,7 @@ int main(int argc, char **argv)
     const char *keep = colour ? getenv("TN_KEEP") : NULL;
     if (keep) panel = calloc((size_t)W * H, 2);
     tn_host_t host = {.action = action, .local_time = fixed_hour >= 0 ? local_time : NULL, .image_wanted = image_wanted,
-                      .glass_rows = keep ? glass_rows : NULL};
+                      .glass_rows = keep ? glass_rows : NULL, .restart = can_restart ? restart : NULL};
     tn_t *tn = tn_create(display, glass, &host);
     if (keep) { tn_page_kept(tn, true); tn_keep_pages(tn, atoi(keep)); }
     the_tn = tn;
@@ -319,6 +329,11 @@ int main(int argc, char **argv)
             event_t *e = &events[i];
             if (e->kind < 0 || e->at > now_ms) continue;
             if (e->kind == 8) tn_key(tn, e->key);
+            else if (e->kind == 64) {
+                char *other = slurp(e->json);
+                if (!other) fprintf(stderr, "--load: cannot read %s\n", e->json);
+                else { if (!tn_load(tn, other, err, sizeof err)) fprintf(stderr, "--load %s: %s\n", e->json, err); free(other); }
+            }
             else if (e->kind == 16) {
                 finger_x = e->x; finger_y = e->y; finger_down = true;
                 tap_up = now_ms + 160; flick = true; stroke[2] = e->x2; stroke[3] = e->y2;

@@ -2712,7 +2712,8 @@ static lv_obj_t *build_weather(tn_t *tn, lv_obj_t *parent, const cJSON *node)
  * one too. */
 #define GLASS_BAND_RUNS 8192
 
-typedef struct { uint16_t *runs; bool own; uint16_t row[GLASS_BAND + 1]; } glass_band_t;
+/* `covered`: something in the band is not see-through (tn_glass_bare). */
+typedef struct { uint16_t *runs; bool own, covered; uint16_t row[GLASS_BAND + 1]; } glass_band_t;
 
 typedef struct picture_s {
     tn_t *tn; lv_obj_t *holder, *image; char key[40]; int32_t asked_w, asked_h; lv_timer_t *again; uint32_t asked_at; bool waiting;
@@ -2934,6 +2935,8 @@ static bool glass_keep(picture_t *p, int b, const lv_area_t *strip, const lv_dra
     band->runs = runs;
     band->own = n > GLASS_BAND_RUNS;
     memcpy(band->row, row, sizeof row);
+    band->covered = false;
+    for (uint32_t i = 1; i < n && !band->covered; i += 3) band->covered = out[i] != 0;
     return true;
 }
 
@@ -3186,6 +3189,19 @@ void tn_glass_lay(tn_t *tn, int32_t y, int32_t rows, uint16_t *pixels)
     if (count) p->tn->host.glass_rows(p->rect.x1, p->fy + y + first, w, count, pixels + (size_t)first * p->fw + left, p->fw, p->tn->host.ctx);
 }
 
+bool tn_glass_bare(const tn_t *tn, int32_t y, int32_t rows)
+{
+    const picture_t *p = s_glass_of;
+    if (!p || p->tn != tn || !p->banded || !p->bands || rows < 1) return false;
+    /* The rows on the glass, within the camera's part of it: a row outside
+     * that part is not shown, and nothing lies over it. */
+    const int32_t from = LV_MAX(p->fy + y, p->rect.y1), to = LV_MIN(p->fy + y + rows - 1, p->rect.y2);
+    if (from > to) return true;
+    for (int b = (from - p->rect.y1) / GLASS_BAND; b <= (to - p->rect.y1) / GLASS_BAND && b < p->band_n; b++)
+        if (p->bands[b].covered) return false;
+    return true;
+}
+
 static void picture_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first);
 
 bool tn_frame_unwanted(tn_t *tn, const char *key)
@@ -3220,6 +3236,12 @@ bool tn_glass_rect(const tn_t *tn, int32_t out[4])
     out[0] = p->rect.x1; out[1] = p->rect.y1;
     out[2] = lv_area_get_width(&p->rect); out[3] = lv_area_get_height(&p->rect);
     return true;
+}
+
+const char *tn_glass_key(const tn_t *tn)
+{
+    const picture_t *p = s_glass_of;
+    return p && p->tn == tn ? p->key : NULL;
 }
 
 static void picture_ask(picture_t *p, bool again)
@@ -7536,11 +7558,63 @@ static void turns(tn_t *tn, lv_obj_t *o, const cJSON *node, lv_point_precise_t *
  * may be built again in that moment, when the host answers the alert's action
  * with a new scene). Paper is given longer: the glass takes a second or more
  * to show that the alert has gone, and a second tap in that time is still
- * meant for the alert. */
+ * meant for the alert.
+ *
+ * One that was put away, by a touch or by its time, stays away while its value
+ * stays on, over a scene loaded again that carries it too: a scene the server
+ * sends again, the same one saved, another panel with the same alert. Until now
+ * each of those built the alerts afresh and showed again every one whose value
+ * was on, so a "print finished" whose printer went on saying "finished" all day
+ * came back with every change. The glass knows it by its "while", "is" and
+ * "title" (alert_name), until the value is seen off, or a scene without it is
+ * loaded (alerts_away_keep_carried says why). A host that starts again has
+ * forgotten, and shows it once. */
 #define ALERT_DOUBLE_MS 600
 #define ALERT_QUIET_MS 700
 #define ALERT_QUIET_INK_MS 2500
+#define ALERTS_AWAY_MOST 32   /* names kept; past it, the oldest is let go */
 typedef struct { tn_t *tn; const cJSON *spec; lv_obj_t *holder, *shown; lv_timer_t *leave; bool on; uint32_t tapped; bool tapped_once; } alert_t;
+
+static void alert_name(const cJSON *spec, char *out, size_t n)
+{
+    const cJSON *is = cJSON_GetObjectItemCaseSensitive(spec, "is");
+    char *said = is ? cJSON_PrintUnformatted(is) : NULL;
+    snprintf(out, n, "%s\x1f%s\x1f%s", tn_str(spec, "while", ""), said ? said : "", tn_str(spec, "title", ""));
+    if (said) cJSON_free(said);
+}
+
+static int alert_away_at(const tn_t *tn, const char *name)
+{
+    int i = 0;
+    const cJSON *one;
+    cJSON_ArrayForEach(one, tn->alerts_away) {
+        if (cJSON_IsString(one) && strcmp(one->valuestring, name) == 0) return i;
+        i++;
+    }
+    return -1;
+}
+
+static bool alert_is_away(const tn_t *tn, const cJSON *spec)
+{
+    if (!tn->alerts_away) return false;
+    char name[160];
+    alert_name(spec, name, sizeof name);
+    return alert_away_at(tn, name) >= 0;
+}
+
+static void alert_away(tn_t *tn, const cJSON *spec, bool away)
+{
+    if (!tn->alerts_away) return;
+    char name[160];
+    alert_name(spec, name, sizeof name);
+    const int at = alert_away_at(tn, name);
+    if (away && at < 0) {
+        if (cJSON_GetArraySize(tn->alerts_away) >= ALERTS_AWAY_MOST) cJSON_DeleteItemFromArray(tn->alerts_away, 0);
+        cJSON_AddItemToArray(tn->alerts_away, cJSON_CreateString(name));
+    } else if (!away && at >= 0) {
+        cJSON_DeleteItemFromArray(tn->alerts_away, at);
+    }
+}
 
 static void alert_hide(alert_t *a)
 {
@@ -7563,6 +7637,7 @@ static void alert_tap(lv_event_t *e)
         if (!second) return;
     }
     alert_hide(a);
+    alert_away(tn, spec, true);
     {
         lv_indev_t *finger = lv_indev_active();
         if (finger) lv_indev_wait_release(finger);
@@ -7586,6 +7661,7 @@ static void alert_leave(lv_timer_t *timer)
     alert_t *a = lv_timer_get_user_data(timer);
     a->leave = NULL;   /* it runs once and deletes itself */
     alert_hide(a);
+    alert_away(a->tn, a->spec, true);
 }
 
 static void alert_drop(void *o, int32_t v) { lv_obj_set_style_translate_y(o, v, 0); }
@@ -7704,13 +7780,16 @@ static void alert_show(alert_t *a)
 
 static void alert_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
 {
-    (void)tn; (void)first;
+    (void)first;
     alert_t *a = b->state;
     const bool on = value_is(a->spec, value);
     if (on == a->on) return;
     a->on = on;
     if (on) alert_show(a);
-    else alert_hide(a);
+    else {
+        alert_hide(a);
+        alert_away(tn, a->spec, false);   /* off: the next time it is on, it is shown */
+    }
 }
 
 static void alert_gone(lv_event_t *e)
@@ -7720,10 +7799,32 @@ static void alert_gone(lv_event_t *e)
     a->leave = NULL;
 }
 
+/* Lets go of each alert put away that this scene does not carry. Its value is
+ * not watched while such a scene is up (a server sends only the values its
+ * scene reads), so it may go off and on again unseen: a second print finished.
+ * Kept, that one would not be shown; let go, the first may be shown once more
+ * when a scene with it comes back. */
+static void alerts_away_keep_carried(tn_t *tn, const cJSON *list)
+{
+    if (!tn->alerts_away) return;
+    for (int i = cJSON_GetArraySize(tn->alerts_away) - 1; i >= 0; i--) {
+        const cJSON *one = cJSON_GetArrayItem(tn->alerts_away, i);
+        bool carried = false;
+        const cJSON *spec;
+        char name[160];
+        cJSON_ArrayForEach(spec, list) {
+            alert_name(spec, name, sizeof name);
+            if (cJSON_IsString(one) && strcmp(one->valuestring, name) == 0) { carried = true; break; }
+        }
+        if (!carried) cJSON_DeleteItemFromArray(tn->alerts_away, i);
+    }
+}
+
 void tn_build_alerts(tn_t *tn)
 {
     if (tn->alerts) { lv_obj_delete(tn->alerts); tn->alerts = NULL; }
     const cJSON *list = tn->scene ? cJSON_GetObjectItemCaseSensitive(tn->scene, "alerts") : NULL;
+    alerts_away_keep_carried(tn, cJSON_IsArray(list) ? list : NULL);
     if (!cJSON_IsArray(list) || cJSON_GetArraySize(list) == 0) return;
     lv_obj_t *holder = box(lv_display_get_layer_top(tn->display));
     tn->alerts = holder;
@@ -7736,6 +7837,7 @@ void tn_build_alerts(tn_t *tn)
         a->tn = tn;
         a->spec = spec;
         a->holder = holder;
+        a->on = alert_is_away(tn, spec);   /* put away and still on: its value, when it comes, changes nothing */
         lv_obj_t *pin = box(holder);   /* nothing to see: it is what the alert's binding lives and dies with */
         lv_obj_add_flag(pin, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_event_cb(pin, alert_gone, LV_EVENT_DELETE, a);

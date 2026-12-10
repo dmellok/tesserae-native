@@ -89,6 +89,8 @@ struct tn {
 
     cJSON *scene;        /* the loaded document */
     cJSON *data;         /* key -> current value */
+    cJSON *alerts_away;  /* the alerts put away while their value is still on, by name (alert_name):
+                          * a scene loaded again does not bring them back */
     int page;
     int back_page;       /* where the way back from a detail page leads */
     bool shown;          /* a page has been put on the glass */
