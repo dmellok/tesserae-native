@@ -100,6 +100,9 @@ bool tn_take_image(tn_t *tn, const char *key, int32_t w, int32_t h, uint8_t *pix
  * shown. False when there is none. It changes only between one refresh and
  * the next, never during one. */
 bool tn_glass_rect(const tn_t *tn, int32_t out[4]);
+/* The key of the camera that has the glass, or NULL when none has it. Like
+ * tn_glass_rect, it changes only between one refresh and the next. */
+const char *tn_glass_key(const tn_t *tn);
 /* A frame of the camera that has the glass, for a host that decodes it a
  * band of rows at a time and would rather not hold it whole: a frame of `w` x
  * `h` pixels for the picture named `key` is about to come. True when it can
@@ -111,6 +114,14 @@ bool tn_glass_rect(const tn_t *tn, int32_t out[4]);
  * over whole, as any picture. */
 bool tn_glass_frame(tn_t *tn, const char *key, int32_t w, int32_t h);
 void tn_glass_lay(tn_t *tn, int32_t y, int32_t rows, uint16_t *pixels);
+/* Asked after tn_glass_frame() has said true: nothing at all lies over rows
+ * `y` to `y + rows - 1` of the frame where they are on the glass, not even
+ * something faint. A host that can put those rows there itself (a chip that
+ * scales and turns pictures as it copies them, in one pass) may then do
+ * that, and need not hand them over with tn_glass_lay(); the rest it hands
+ * over as before. False when anything lies over them, or no frame is coming
+ * a band at a time. */
+bool tn_glass_bare(const tn_t *tn, int32_t y, int32_t rows);
 /* A playing camera's frame has come for `key`: true when it is to be let go
  * unseen, because a finger is on the glass, something is scrolling or the
  * page is changing (and for a moment after). The ask counts as answered, and
