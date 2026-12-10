@@ -197,6 +197,14 @@ static void action(const char *id, const char *value, void *ctx)
     fprintf(stderr, "action %s %s (at %u ms)\n", id, value, (unsigned)now_ms);
 }
 
+/* --restart: a host that can start again, so the sheet has the key for it.
+ * Asked, it says so and goes on drawing. */
+static void restart(void *ctx)
+{
+    (void)ctx;
+    fprintf(stderr, "restart (at %u ms)\n", (unsigned)now_ms);
+}
+
 static void save(const char *path)
 {
     uint8_t *rgb = malloc((size_t)W * H * 3);
@@ -242,7 +250,7 @@ int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: tn-render scene.json out.png [options]\n"); return 2; }
     uint32_t at = 2000, every = 0, reload_every = 0;
-    bool mark = false;
+    bool mark = false, can_restart = false;
     int frames = 0, event_count = 0;
     static event_t events[64];
     for (int i = 3; i < argc; i++) {
@@ -261,6 +269,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--every")) { every = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--image")) { give(v); i++; }
         else if (!strcmp(a, "--mark")) mark = true;   /* show where the glass is touched */
+        else if (!strcmp(a, "--restart")) can_restart = true;   /* the host can start again: the sheet has a key for it */
         else if (!strcmp(a, "--asks")) tell_asks = true;   /* say each picture asked for: what a resting glass costs */
         else if (!strcmp(a, "--reload")) { reload_every = (uint32_t)atoi(v); i++; }   /* load the scene again every so many ms: for finding what a page leaves behind */
         else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe") || !strcmp(a, "--flick") || !strcmp(a, "--drag") || !strcmp(a, "--key") || !strcmp(a, "--load")) && event_count < 64) {
@@ -302,7 +311,7 @@ int main(int argc, char **argv)
     const char *keep = colour ? getenv("TN_KEEP") : NULL;
     if (keep) panel = calloc((size_t)W * H, 2);
     tn_host_t host = {.action = action, .local_time = fixed_hour >= 0 ? local_time : NULL, .image_wanted = image_wanted,
-                      .glass_rows = keep ? glass_rows : NULL};
+                      .glass_rows = keep ? glass_rows : NULL, .restart = can_restart ? restart : NULL};
     tn_t *tn = tn_create(display, glass, &host);
     if (keep) { tn_page_kept(tn, true); tn_keep_pages(tn, atoi(keep)); }
     the_tn = tn;

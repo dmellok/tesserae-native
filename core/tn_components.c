@@ -2712,7 +2712,8 @@ static lv_obj_t *build_weather(tn_t *tn, lv_obj_t *parent, const cJSON *node)
  * one too. */
 #define GLASS_BAND_RUNS 8192
 
-typedef struct { uint16_t *runs; bool own; uint16_t row[GLASS_BAND + 1]; } glass_band_t;
+/* `covered`: something in the band is not see-through (tn_glass_bare). */
+typedef struct { uint16_t *runs; bool own, covered; uint16_t row[GLASS_BAND + 1]; } glass_band_t;
 
 typedef struct picture_s {
     tn_t *tn; lv_obj_t *holder, *image; char key[40]; int32_t asked_w, asked_h; lv_timer_t *again; uint32_t asked_at; bool waiting;
@@ -2934,6 +2935,8 @@ static bool glass_keep(picture_t *p, int b, const lv_area_t *strip, const lv_dra
     band->runs = runs;
     band->own = n > GLASS_BAND_RUNS;
     memcpy(band->row, row, sizeof row);
+    band->covered = false;
+    for (uint32_t i = 1; i < n && !band->covered; i += 3) band->covered = out[i] != 0;
     return true;
 }
 
@@ -3186,6 +3189,19 @@ void tn_glass_lay(tn_t *tn, int32_t y, int32_t rows, uint16_t *pixels)
     if (count) p->tn->host.glass_rows(p->rect.x1, p->fy + y + first, w, count, pixels + (size_t)first * p->fw + left, p->fw, p->tn->host.ctx);
 }
 
+bool tn_glass_bare(const tn_t *tn, int32_t y, int32_t rows)
+{
+    const picture_t *p = s_glass_of;
+    if (!p || p->tn != tn || !p->banded || !p->bands || rows < 1) return false;
+    /* The rows on the glass, within the camera's part of it: a row outside
+     * that part is not shown, and nothing lies over it. */
+    const int32_t from = LV_MAX(p->fy + y, p->rect.y1), to = LV_MIN(p->fy + y + rows - 1, p->rect.y2);
+    if (from > to) return true;
+    for (int b = (from - p->rect.y1) / GLASS_BAND; b <= (to - p->rect.y1) / GLASS_BAND && b < p->band_n; b++)
+        if (p->bands[b].covered) return false;
+    return true;
+}
+
 static void picture_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first);
 
 bool tn_frame_unwanted(tn_t *tn, const char *key)
@@ -3220,6 +3236,12 @@ bool tn_glass_rect(const tn_t *tn, int32_t out[4])
     out[0] = p->rect.x1; out[1] = p->rect.y1;
     out[2] = lv_area_get_width(&p->rect); out[3] = lv_area_get_height(&p->rect);
     return true;
+}
+
+const char *tn_glass_key(const tn_t *tn)
+{
+    const picture_t *p = s_glass_of;
+    return p && p->tn == tn ? p->key : NULL;
 }
 
 static void picture_ask(picture_t *p, bool again)
