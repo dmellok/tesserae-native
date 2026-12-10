@@ -69,6 +69,17 @@ static const lv_font_t *font_get(tn_t *tn, int face, int32_t px)
     for (int i = 0; i < tn->font_count; i++)
         if (tn->fonts[i].face == face && tn->fonts[i].px == px) return tn->fonts[i].font;
     if (tn->font_count == TN_FONT_SLOTS) return LV_FONT_DEFAULT;
+    /* One the last scene had: taken back, not made again. */
+    for (int i = 0; i < tn->spare_font_count; i++) {
+        if (tn->spare_fonts[i].face != face || tn->spare_fonts[i].px != px) continue;
+        lv_font_t *kept = tn->spare_fonts[i].font;
+        tn->spare_fonts[i] = tn->spare_fonts[--tn->spare_font_count];
+        tn->fonts[tn->font_count].face = face;
+        tn->fonts[tn->font_count].px = px;
+        tn->fonts[tn->font_count].font = kept;
+        tn->font_count++;
+        return kept;
+    }
     const unsigned char *data = tn_font_regular;
     size_t len = tn_font_regular_len;
     if (face == FACE_SEMIBOLD) { data = tn_font_semibold; len = tn_font_semibold_len; }
@@ -90,6 +101,42 @@ static const lv_font_t *font_get(tn_t *tn, int face, int32_t px)
     tn->fonts[tn->font_count].font = font;
     tn->font_count++;
     return font;
+}
+
+static void fonts_spare_free_now(tn_t *tn)
+{
+    for (int i = 0; i < tn->spare_font_count; i++) lv_tiny_ttf_destroy(tn->spare_fonts[i].font);
+    tn->spare_font_count = 0;
+}
+
+static void fonts_spare_free(lv_timer_t *t)
+{
+    tn_t *tn = lv_timer_get_user_data(t);
+    tn->spare_timer = NULL;
+    fonts_spare_free_now(tn);
+}
+
+/* As a scene loads: its faces are set aside, to be taken back or freed. Not
+ * while something that outlives a scene is up and may be written in them
+ * (the keys of an entry, the lock, a ringing alarm): then they stay, as
+ * they always did, and are set aside at a later load. */
+static void fonts_set_aside(tn_t *tn)
+{
+    if (tn->keys || tn->lock || tn->ringing) return;
+    if (tn->spare_timer) { lv_timer_delete(tn->spare_timer); tn->spare_timer = NULL; }
+    fonts_spare_free_now(tn);   /* the last load's: a whole scene has gone by since */
+    memcpy(tn->spare_fonts, tn->fonts, sizeof tn->fonts);
+    tn->spare_font_count = tn->font_count;
+    tn->font_count = 0;
+}
+
+/* Once the new scene is up and the old pages are gone: what it did not take
+ * back is freed, a moment later, so nothing on its way out still draws in it. */
+static void fonts_spare_later(tn_t *tn)
+{
+    if (!tn->spare_font_count || tn->spare_timer) return;
+    tn->spare_timer = lv_timer_create(fonts_spare_free, 2000, tn);
+    lv_timer_set_repeat_count(tn->spare_timer, 1);
 }
 
 const lv_font_t *tn_font(tn_t *tn, tn_type_t type)
@@ -2984,6 +3031,8 @@ void tn_destroy(tn_t *tn)
     lv_screen_load(blank);
     if (old) lv_obj_delete(old);
     for (int i = 0; i < tn->font_count; i++) lv_tiny_ttf_destroy(tn->fonts[i].font);
+    if (tn->spare_timer) lv_timer_delete(tn->spare_timer);
+    fonts_spare_free_now(tn);
     cJSON_Delete(tn->scene);
     cJSON_Delete(tn->data);
     cJSON_Delete(tn->alerts_away);
@@ -3018,6 +3067,7 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     /* The alerts of the scene that is leaving hold on to its nodes: they go first. */
     if (tn->alerts) { lv_obj_delete(tn->alerts); tn->alerts = NULL; }
     kept_forget(tn);   /* the pages kept are built from the scene that is leaving */
+    if (!first) fonts_set_aside(tn);
     cJSON_Delete(tn->scene);
     tn->scene = scene;
 
@@ -3084,6 +3134,7 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     tn_build_alerts(tn);
     free(old_checker);
     free(old_stripes);
+    fonts_spare_later(tn);
     /* The level a hand set on the screen's sheet, as the server kept it. */
     const int light = LV_CLAMP(10, (int)tn_num(scene, "light", 100), 100);
     if (light != tn->light) { tn->light = light; light_tell(tn); }
