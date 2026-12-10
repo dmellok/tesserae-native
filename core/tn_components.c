@@ -2875,6 +2875,7 @@ static bool s_glass_ending;
 
 static void glass_end(picture_t *p, bool gone);
 static void picture_ask(picture_t *p, bool again);
+static bool picture_under_opened(const picture_t *p);
 
 /* A camera is the dearest thing a lit glass draws, and it is never what the
  * hand is doing: while a finger is down, while anything scrolls or coasts,
@@ -2938,6 +2939,10 @@ static bool glass_view(const picture_t *p, lv_area_t *rect, int32_t *fx, int32_t
     lv_display_t *display = lv_obj_get_display(p->holder);
     if (lv_obj_get_screen(p->holder) != lv_display_get_screen_active(display) || lv_display_get_screen_prev(display)) return false;
     if (!lv_obj_is_visible(p->holder)) return false;
+    /* A picture opened to the whole glass lies over it on the top layer, which
+     * its parents do not tell of. Took the glass, it was given the opened
+     * picture's frames, and as it asks for nothing the opened one stood still. */
+    if (picture_under_opened(p)) return false;
     lv_area_t at;
     lv_obj_get_coords(p->image, &at);
     if (p->direct ? (p->fw != (int32_t)dsc->header.w || p->fh != (int32_t)dsc->header.h)
@@ -3374,8 +3379,6 @@ static void picture_ask(picture_t *p, bool again)
     p->waiting = true;
     p->tn->host.image_wanted(p->key, w, h, p->tn->host.ctx);
 }
-
-static bool picture_under_opened(const picture_t *p);
 
 static void picture_show(picture_t *p)
 {
