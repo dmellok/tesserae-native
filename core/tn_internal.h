@@ -101,6 +101,14 @@ struct tn {
 
     struct { int face; int32_t px; lv_font_t *font; } fonts[TN_FONT_SLOTS];
     int font_count;
+    /* The faces of the scene before this one, set aside as it loaded: a size
+     * the new scene asks for again is taken back from here, and the rest are
+     * freed a moment after it is up (fonts_spare_free). Without this every
+     * size a screen had ever shown was kept, and once the slots were full a
+     * new size came out at LVGL's default, a few pixels high, until restart. */
+    struct { int face; int32_t px; lv_font_t *font; } spare_fonts[TN_FONT_SLOTS];
+    int spare_font_count;
+    lv_timer_t *spare_timer;
 
     lv_timer_t *clock_timer;
     lv_timer_t *retheme_timer;   /* a palette arrived: the page is built again once the fade is over */
