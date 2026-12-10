@@ -1,0 +1,10 @@
+{
+  "theme": "dark",
+  "_panel": "pressed-other",
+  "pages": [
+    {"id": "first", "root": {"type": "card", "label": "Another panel", "icon": "squares-four", "children": [
+      {"type": "text", "text": "Another panel opens on its first page", "style": "title"}]}},
+    {"id": "second", "root": {"type": "card", "label": "Another panel", "icon": "squares-four", "children": [
+      {"type": "text", "text": "Another panel's second page", "style": "title"}]}}
+  ]
+}

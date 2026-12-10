@@ -3062,6 +3062,10 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     const bool another = !first && panel[0] && tn->panel[0] && strcmp(panel, tn->panel) != 0;
     snprintf(tn->panel, sizeof tn->panel, "%s", panel);
     if (tn->opened) lv_obj_delete(tn->opened);   /* a picture opened over the scene that is leaving */
+    /* A question, a pad or the keyboard asked from the leaving scene answers for
+     * a node that is about to go: a yes there would press whatever is built in
+     * its place. It goes with the scene. */
+    tn_keys_close(tn);
     const bool sheet_up = tn->sheet != NULL;   /* it holds the leaving scene's words: it is made again from the new one */
     if (tn->sheet) lv_obj_delete(tn->sheet);
     /* The alerts of the scene that is leaving hold on to its nodes: they go first. */
@@ -3124,8 +3128,10 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
             cJSON_AddItemToObject(tn->data, item->string, cJSON_Duplicate(item, true));
     }
 
-    int page = tn->page < cJSON_GetArraySize(list) ? tn->page : 0;
-    if (first && page_bind_key(tn)) {   /* a glass that has just come up opens on the page its value names */
+    /* The same panel built again keeps its page; another panel opens on its
+     * first, not on whichever page the last one was left at. */
+    int page = !another && tn->page < cJSON_GetArraySize(list) ? tn->page : 0;
+    if ((first || another) && page_bind_key(tn)) {   /* or on the page its value names */
         const int named = page_bound(tn, tn_value(tn, page_bind_key(tn)));
         if (named >= 0) page = named;
     }
