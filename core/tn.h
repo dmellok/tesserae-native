@@ -61,6 +61,12 @@ typedef struct {
      * over with tn_take_image() or tn_set_image() before it returns. NULL, or
      * a host that cannot: the camera shows an older frame until its next. */
     void (*glass_frame)(const char *key, void *ctx);
+    /* Start the host again: asked from the screen's sheet, by a key there
+     * that has to be tapped twice. For a board that comes right with a
+     * restart, so that nobody has to reach for its power. The key says
+     * "Restarting" by then, and a host that lets the next frame reach the
+     * glass first shows it. NULL: the sheet has no such key. */
+    void (*restart)(void *ctx);
     void *ctx;
 } tn_host_t;
 
