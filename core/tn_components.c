@@ -572,6 +572,29 @@ static lv_obj_t *history(tn_t *tn, lv_obj_t *parent, lv_obj_t *owner, const char
     return c;
 }
 
+/* A rolling line goes round at a reading pace, four fifths of its own line
+ * height a second however long it is. Its time round was a fixed 9 s, so a
+ * long title in a big face raced across a big glass (9 Dec 2026). Paced again
+ * when its words or its face change; the time is set only when it differs,
+ * since setting it restyles the line and comes back here. */
+#define ROLLING LV_OBJ_FLAG_USER_2
+
+static void roll_pace(lv_obj_t *l)
+{
+    if (!lv_obj_has_flag(l, ROLLING)) return;
+    const lv_font_t *font = lv_obj_get_style_text_font(l, 0);
+    lv_point_t size;
+    lv_text_get_size(&size, lv_label_get_text(l), font, lv_obj_get_style_text_letter_space(l, 0), 0,
+                     LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int32_t speed = LV_MAX(16, lv_font_get_line_height(font) * 4 / 5);
+    const int32_t gap = lv_font_get_glyph_width(font, ' ', ' ') * LV_LABEL_WAIT_CHAR_COUNT;
+    uint32_t ms = (uint32_t)((int64_t)(size.x + gap) * 1000 / speed);
+    if (ms < 2000) ms = 2000;
+    if (lv_obj_get_style_anim_duration(l, 0) != ms) lv_obj_set_style_anim_duration(l, ms, 0);
+}
+
+static void roll_restyled(lv_event_t *e) { roll_pace(lv_event_get_target(e)); }
+
 /* ---- value ---------------------------------------------------------------- */
 
 static void caption_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
@@ -579,6 +602,7 @@ static void caption_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fi
     (void)tn; (void)first;
     lv_obj_t *label = *(lv_obj_t **)b->state;
     lv_label_set_text(label, cJSON_IsString(value) ? value->valuestring : "");
+    roll_pace(label);
 }
 
 static void bind_text(tn_t *tn, lv_obj_t *owner, lv_obj_t *label, const char *key)
@@ -1601,6 +1625,7 @@ static void label_fmt_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool 
     if (cJSON_IsString(value)) snprintf(buf, sizeof buf, "%s%s%s", f->prefix, value->valuestring, f->suffix);
     else if (cJSON_IsBool(value)) snprintf(buf, sizeof buf, "%s", cJSON_IsTrue(value) ? "On" : "Off");
     lv_label_set_text(b->obj, buf);
+    roll_pace(b->obj);
 }
 
 static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
@@ -1616,7 +1641,11 @@ static lv_obj_t *build_text(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (tn_flag(node, "roll", false)) {
         lv_label_set_long_mode(l, tn->theme.motion ? LV_LABEL_LONG_MODE_SCROLL_CIRCULAR : LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, 0)));
-        lv_obj_set_style_anim_duration(l, 9000, 0);
+        if (tn->theme.motion) {
+            lv_obj_add_flag(l, ROLLING);
+            lv_obj_add_event_cb(l, roll_restyled, LV_EVENT_STYLE_CHANGED, NULL);
+            roll_pace(l);
+        }
     }
     const char *says = tn_str(node, "time", NULL);
     if (says) {
