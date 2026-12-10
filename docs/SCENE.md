@@ -463,7 +463,10 @@ the night.
 | `close` | Which touch puts it away: `"tap"` (default), `"double"` (two taps close together; one alone does nothing) or `"none"` (only `for` does). |
 | `bare` | On a `"page"`: `true` leaves out the margin, for a picture that fills the glass. |
 
-An alert that was put away comes back when its value has been off and is on again. The touch that puts it away
+An alert that was put away comes back when its value has been off and is on again. Put away means tapped
+away or left after `for`. While the value stays on, the same scene sent again, or another panel with the same
+alert (`while`, `is` and `title`), does not bring it back. A panel without it does, once, when the panel with
+it comes back: the value was not watched in between. So does a restart of the screen. The touch that puts it away
 is the alert's alone: for a moment afterwards, and until the finger has lifted, nothing under it answers, so the
 page it covered is not pressed by the same tap.
 
