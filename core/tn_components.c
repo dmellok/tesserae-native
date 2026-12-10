@@ -575,8 +575,15 @@ static lv_obj_t *history(tn_t *tn, lv_obj_t *parent, lv_obj_t *owner, const char
 /* A rolling line goes round at a reading pace, four fifths of its own line
  * height a second however long it is. Its time round was a fixed 9 s, so a
  * long title in a big face raced across a big glass (9 Dec 2026). Paced again
- * when its words or its face change; the time is set only when it differs,
- * since setting it restyles the line and comes back here. */
+ * when its words or its face change.
+ *
+ * LVGL starts the roll when the words are set, with the time the line has then,
+ * and a new time alone does not start it again: the time is not a property that
+ * restyles the line. So a line whose words came from a value went round in the
+ * time of the words before, and a title that replaced an empty line (after a
+ * restart, say) went round in 2 s (10 Dec 2026). Once the new time is set the
+ * words are set again, as they are, which starts the roll with it; that does
+ * not restyle the line, so it does not come back here. */
 #define ROLLING LV_OBJ_FLAG_USER_2
 
 static void roll_pace(lv_obj_t *l)
@@ -590,7 +597,9 @@ static void roll_pace(lv_obj_t *l)
     const int32_t gap = lv_font_get_glyph_width(font, ' ', ' ') * LV_LABEL_WAIT_CHAR_COUNT;
     uint32_t ms = (uint32_t)((int64_t)(size.x + gap) * 1000 / speed);
     if (ms < 2000) ms = 2000;
-    if (lv_obj_get_style_anim_duration(l, 0) != ms) lv_obj_set_style_anim_duration(l, ms, 0);
+    if (lv_obj_get_style_anim_duration(l, 0) == ms) return;
+    lv_obj_set_style_anim_duration(l, ms, 0);
+    lv_label_set_text(l, NULL);
 }
 
 static void roll_restyled(lv_event_t *e) { roll_pace(lv_event_get_target(e)); }

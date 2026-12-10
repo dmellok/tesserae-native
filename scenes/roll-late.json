@@ -1,0 +1,15 @@
+{
+  "scene": 0,
+  "pages": [
+    {
+      "id": "home",
+      "root": {
+        "type": "col",
+        "children": [
+          { "type": "text", "style": "title", "bind": "title", "roll": true },
+          { "type": "text", "style": "body", "muted": true, "text": "A rolling title whose words come from a value after the page is built" }
+        ]
+      }
+    }
+  ]
+}
