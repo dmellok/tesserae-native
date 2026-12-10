@@ -478,6 +478,15 @@ static void on_gesture(lv_event_t *e)
     tn_t *tn = lv_event_get_user_data(e);
     lv_indev_t *indev = lv_indev_active();
     lv_dir_t dir = lv_indev_get_gesture_dir(indev);
+    /* A swipe is not a tap as well, whether or not it turns the page. LVGL
+     * sends the tile the finger came down on a click when it lifts, unless
+     * something scrolled, and a swipe across a page that does not scroll was
+     * taken for a tap on whatever it began on: a light turned on with every
+     * swipe that started on its tile (seen on the D1001 with touches played
+     * to it, 10 Dec 2026). A swipe past the last page, or up or down, is no
+     * different. A control that is dragged (a slider, a dial) keeps its
+     * swipes to itself and never comes here. */
+    lv_indev_wait_release(indev);
     if (is_detail(tn, tn->page)) {
         if (dir == LV_DIR_RIGHT) tn_show_page(tn, tn->back_page, true);
         return;
@@ -1249,7 +1258,19 @@ void tn_show_page(tn_t *tn, int index, bool animate)
          * Deleting the page on the glass in that case deleted it twice. */
         lv_obj_t *arriving = lv_display_get_screen_loading(tn->display);
         lv_obj_t *old = arriving && arriving != on_glass ? arriving : on_glass;
-        if (!pictured && picture) {
+        /* A kept page that comes up with no slide, where the host writes to
+         * the glass itself: its picture goes straight onto the glass and into
+         * the display's buffer, and the page is loaded with nothing drawn.
+         * Covered with its picture instead, the whole glass was drawn again by
+         * LVGL first: 77 to 97 ms on the Waveshare ESP32-S3-Touch-LCD-4, whose
+         * memory is what it waits on, against two copies of the glass. */
+        const bool straight = !pictured && picture && !move && !arriving && sheet_direct_ok(tn) && whole_picture(tn, picture);
+        if (straight) {
+            const int32_t w = lv_display_get_horizontal_resolution(tn->display), h = lv_display_get_vertical_resolution(tn->display);
+            glass_put(tn, picture, 0, 0, 0, 0, w, h);
+            buffer_put(tn, picture, 0, 0, 0, 0, w, h);
+            lv_display_enable_invalidation(tn->display, false);
+        } else if (!pictured && picture) {
             cover_with(tn, screen, picture);
             picture = NULL;
             tn->slide_over = true;
@@ -1257,6 +1278,11 @@ void tn_show_page(tn_t *tn, int index, bool animate)
         }
         lv_screen_load(screen);
         if (old && old != screen && !kept_on(tn, old)) lv_obj_delete(old);
+        if (straight) {
+            lv_obj_update_layout(screen);   /* its own placing is not a change to draw */
+            lv_display_enable_invalidation(tn->display, true);
+            for (int i = 0; i < since_n; i++) lv_inv_area(tn->display, &since[i]);   /* what changed while it was away */
+        }
         if (!pictured && fresh && animate && slides && tn->theme.motion && root) entrance(tn, root);
     }
     if (picture) lv_draw_buf_destroy(picture);   /* it went into the slide's */
