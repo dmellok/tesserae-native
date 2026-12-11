@@ -73,6 +73,7 @@ typedef struct tn_binding {
 
 #define TN_FONT_SLOTS 48
 #define TN_IMAGE_SLOTS 12
+#define TN_LEAVING 6
 
 /* A picture handed over for a key, at one size. A key shown at two sizes (a
  * cover in a tile and on the page it opens) has a picture for each. */
@@ -88,7 +89,7 @@ struct tn {
     tn_glass_t glass;
     tn_host_t host;
     tn_theme_t theme;
-    int32_t scale_pct;   /* design pixel to glass pixel, percent */
+    int32_t scale_10k;   /* design pixel to glass pixel, in ten-thousandths */
 
     cJSON *scene;        /* the loaded document */
     cJSON *data;         /* key -> current value */
@@ -124,6 +125,14 @@ struct tn {
     tn_image_t images[TN_IMAGE_SLOTS];
     int image_count;
     uint32_t images_made;
+    /* Pictures a place still shows under the one that takes their place, while
+     * it fades in: freed when the fade is over, if their slot has let them go. */
+    struct { uint8_t *px; uint32_t until; bool let_go; } leaving[TN_LEAVING];
+    lv_timer_t *leaving_timer;
+    /* While the places are told of a new picture: the slot it went into, and
+     * what that slot held before it. */
+    const lv_image_dsc_t *was_for;
+    lv_image_dsc_t was;
 
     /* os7: the desktop's 50% pattern and a title bar's pinstripes, as tiles. */
     lv_image_dsc_t checker, stripes;
@@ -252,6 +261,12 @@ void tn_emit(tn_t *tn, const char *action, const char *value_json);
 const lv_image_dsc_t *tn_image(const tn_t *tn, const char *key);
 /* The picture handed over for a key at this size, or NULL. */
 const lv_image_dsc_t *tn_image_at(const tn_t *tn, const char *key, int32_t w, int32_t h);
+/* The picture a place showing `dsc` showed until now: the one `dsc` held before,
+ * while the places are told of a new one put in its slot, or `dsc` itself. */
+const lv_image_dsc_t *tn_image_before(const tn_t *tn, const lv_image_dsc_t *dsc);
+/* Keep a picture's pixels for `ms` more, freed or not by its slot: a place
+ * draws it under its successor. False when no more can be kept. */
+bool tn_image_keep(tn_t *tn, const void *px, uint32_t ms);
 
 /* tn_components.c */
 void tn_images_changed(tn_t *tn, const char *key, const lv_image_dsc_t *changed);

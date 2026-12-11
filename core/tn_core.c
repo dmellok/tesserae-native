@@ -88,7 +88,7 @@ void tn_round_cut(lv_obj_t *o, bool on)
 int32_t tn_px(const tn_t *tn, int32_t design)
 {
     if (design == 0) return 0;
-    int32_t v = (design * tn->scale_pct + (design > 0 ? 50 : -50)) / 100;
+    int32_t v = (int32_t)(((int64_t)design * tn->scale_10k + (design > 0 ? 5000 : -5000)) / 10000);
     if (v == 0) v = design > 0 ? 1 : -1;
     return v;
 }
@@ -476,10 +476,65 @@ const lv_image_dsc_t *tn_image_at(const tn_t *tn, const char *key, int32_t w, in
     return NULL;
 }
 
-static void image_let_go(tn_image_t *slot)
+/* A picture's pixels, freed: at once, or when the place that still draws them
+ * under the picture that took their place has done fading. */
+static void image_free(tn_t *tn, uint8_t *px)
 {
-    free(slot->px);
+    if (!px) return;
+    for (int i = 0; i < TN_LEAVING; i++)
+        if (tn->leaving[i].px == px) {
+            tn->leaving[i].let_go = true;
+            return;
+        }
+    free(px);
+}
+
+static void image_let_go(tn_t *tn, tn_image_t *slot)
+{
+    image_free(tn, slot->px);
     memset(slot, 0, sizeof *slot);
+}
+
+static void leaving_tick(lv_timer_t *timer)
+{
+    tn_t *tn = lv_timer_get_user_data(timer);
+    const uint32_t now = lv_tick_get();
+    bool any = false;
+    for (int i = 0; i < TN_LEAVING; i++) {
+        if (!tn->leaving[i].px) continue;
+        if ((int32_t)(now - tn->leaving[i].until) < 0) {
+            any = true;
+            continue;
+        }
+        if (tn->leaving[i].let_go) free(tn->leaving[i].px);
+        memset(&tn->leaving[i], 0, sizeof tn->leaving[i]);
+    }
+    if (!any) lv_timer_pause(timer);
+}
+
+bool tn_image_keep(tn_t *tn, const void *px, uint32_t ms)
+{
+    if (!px) return false;
+    int at = -1;
+    for (int i = 0; i < TN_LEAVING && at < 0; i++)
+        if (tn->leaving[i].px == px) at = i;
+    for (int i = 0; i < TN_LEAVING && at < 0; i++)
+        if (!tn->leaving[i].px) at = i;
+    if (at < 0) return false;
+    if (!tn->leaving[at].px) {
+        tn->leaving[at].px = (uint8_t *)(uintptr_t)px;
+        tn->leaving[at].let_go = false;
+    }
+    tn->leaving[at].until = lv_tick_get() + ms;
+    if (!tn->leaving_timer) tn->leaving_timer = lv_timer_create(leaving_tick, 100, tn);
+    else lv_timer_resume(tn->leaving_timer);
+    return tn->leaving_timer != NULL;
+}
+
+const lv_image_dsc_t *tn_image_before(const tn_t *tn, const lv_image_dsc_t *dsc)
+{
+    if (dsc && dsc == tn->was_for) return tn->was.data ? &tn->was : NULL;
+    return dsc;
 }
 
 /* A key's picture at one size is kept apart from the same key at another: the
@@ -500,7 +555,7 @@ bool tn_take_image(tn_t *tn, const char *key, int32_t w, int32_t h, uint8_t *px)
     /* Every place is full: one that nothing asked for or shows gives way. */
     for (int i = 0; i < tn->image_count && !slot; i++)
         if (!tn_image_held(tn, tn->images[i].key, &tn->images[i].dsc)) {
-            image_let_go(&tn->images[i]);
+            image_let_go(tn, &tn->images[i]);
             slot = &tn->images[i];
         }
     if (!slot) { free(px); return false; }
@@ -510,6 +565,7 @@ bool tn_take_image(tn_t *tn, const char *key, int32_t w, int32_t h, uint8_t *px)
     }
     const int bytes = tn_image_bytes_per_pixel(tn);
     uint8_t *old = slot->px;
+    const lv_image_dsc_t was = slot->dsc;
     slot->px = px;
     slot->made = ++tn->images_made;
     memset(&slot->dsc, 0, sizeof slot->dsc);
@@ -520,13 +576,16 @@ bool tn_take_image(tn_t *tn, const char *key, int32_t w, int32_t h, uint8_t *px)
     slot->dsc.header.stride = (uint32_t)(w * bytes);
     slot->dsc.data = px;
     slot->dsc.data_size = (uint32_t)(w * h * bytes);
+    tn->was = old ? was : (lv_image_dsc_t){0};
+    tn->was_for = &slot->dsc;
     tn_images_changed(tn, key, &slot->dsc);   /* every place that shows it takes the new one */
-    free(old);
+    tn->was_for = NULL;
+    image_free(tn, old);
     /* The key at a size nothing asks for now (the cover the size of the
      * whole glass, opened and put away) is let go, once nothing shows it. */
     for (int i = 0; i < tn->image_count; i++) {
         tn_image_t *s = &tn->images[i];
-        if (s != slot && s->px && strcmp(s->key, key) == 0 && !tn_image_held(tn, key, &s->dsc)) image_let_go(s);
+        if (s != slot && s->px && strcmp(s->key, key) == 0 && !tn_image_held(tn, key, &s->dsc)) image_let_go(tn, s);
     }
     return true;
 }
@@ -1518,7 +1577,7 @@ bool tn_node_at(tn_t *tn, int32_t x, int32_t y, char *path, size_t len)
     return best && root && len > 0 && path_to(root, best, path, len, 0);
 }
 
-int32_t tn_scale_pct(const tn_t *tn) { return tn->scale_pct; }
+int32_t tn_scale_pct(const tn_t *tn) { return (tn->scale_10k + 50) / 100; }
 
 /* ---- os7 patterns ----------------------------------------------------------- */
 
@@ -2907,7 +2966,7 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     tn->display = display;
     tn->glass = glass;
     if (host) tn->host = *host;
-    tn->scale_pct = 100;
+    tn->scale_10k = 10000;
     tn->data = cJSON_CreateObject();
     tn->alerts_away = cJSON_CreateArray();
     tn_theme_pick(&tn->theme, NULL, glass);
@@ -3110,7 +3169,10 @@ void tn_destroy(tn_t *tn)
     free(tn->built);
     free(tn->checker_px);
     free(tn->stripes_px);
-    for (int i = 0; i < tn->image_count; i++) free(tn->images[i].px);
+    for (int i = 0; i < tn->image_count; i++) image_free(tn, tn->images[i].px);
+    for (int i = 0; i < TN_LEAVING; i++)
+        if (tn->leaving[i].let_go) free(tn->leaving[i].px);
+    if (tn->leaving_timer) lv_timer_delete(tn->leaving_timer);
     free(tn);
 }
 
@@ -3186,8 +3248,12 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
         tn->stripes_px = pattern(tn, &tn->stripes, TILE, period, stripe_at);
     }
 
-    tn->scale_pct = (int32_t)(tn_num(scene, "scale", 1.0) * 100.0 * (w < h ? w : h) / 480.0);
-    if (tn->scale_pct < 25) tn->scale_pct = 25;
+    /* In ten-thousandths: in whole hundredths a glass 800 high was 166 where it
+     * is 166.67, and every size came out short. The page covered 1275 x 797 of
+     * the reTerminal D1001's 1280 x 800, and a picture 96 high was asked for at
+     * 159, which its chip's JPEG decoder will not take (11 Dec 2026). */
+    tn->scale_10k = (int32_t)(tn_num(scene, "scale", 1.0) * 10000.0 * (w < h ? w : h) / 480.0 + 0.5);
+    if (tn->scale_10k < 2500) tn->scale_10k = 2500;
 
     /* The scene's values are what shows until the host sets a key; a value the
      * host has set stays over a reload. */
