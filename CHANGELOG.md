@@ -20,6 +20,8 @@
 
 ### Changed
 
+- A live camera in a box with rounded corners now goes straight to the glass on a host that writes rows itself (`glass_rows`), as a camera in a square box did. The box's corners are laid on with what lies over the camera, in the one colour behind the box. Before, any rounded box drew the camera the slow way, through LVGL: on the Guition JC8012P4A1 10.1" a full-width camera in a card went from about 6 frames a second to about 27. When what lies behind the box is not one colour (a picture, a gradient, a see-through background, or a rounded parent whose corner meets the box's), the camera is drawn through LVGL as before. On the host renderer with `TN_KEEP`, the glass matches the old drawing except for a few edge pixels of the corners' smoothing. The page left with such a camera on the glass is kept with an empty box where the camera is, and slides back in that way until the camera's next frame; a camera in a square box already did.
+
 - A finger read along a graph draws the graph again only where the reading was and where it comes to: its line, the dot on each series and the label. Before, each step drew the whole graph, and on the reTerminal D1001 that was 65 to 70 ms a step, 9.5 a second. The graph's own drawing now also skips every point, bar and band outside the part being drawn, except a dashed line, whose dashes carry on from piece to piece. Read along, the graph went to about 25 a second there. Frames of a reading taken with `tn-render --drag` are the same as before, pixel for pixel.
 
 ### Fixed
