@@ -110,7 +110,66 @@ static void ease(tn_t *tn, lv_obj_t *o)
  * let go and springs back at its ends. Nothing moves on paper: there a swipe
  * turns to the next windowful at once, and a mark at the edge says how far
  * through one is. "snap": "start" or "center" brings a child to rest there. */
-typedef struct { tn_t *tn; bool row; } scroll_t;
+typedef struct { tn_t *tn; bool row; int32_t from; } scroll_t;
+
+/* Where the row has to stand for child i to rest at its snap point. */
+static int32_t snap_target(lv_obj_t *o, bool row, lv_obj_t *child)
+{
+    const lv_scroll_snap_t how = row ? lv_obj_get_scroll_snap_x(o) : lv_obj_get_scroll_snap_y(o);
+    lv_area_t a, c;
+    lv_obj_get_coords(o, &a);
+    lv_obj_get_coords(child, &c);
+    const int32_t at = row ? lv_obj_get_scroll_x(o) : lv_obj_get_scroll_y(o);
+    const int32_t pad0 = row ? lv_obj_get_style_pad_left(o, 0) : lv_obj_get_style_pad_top(o, 0);
+    const int32_t pad1 = row ? lv_obj_get_style_pad_right(o, 0) : lv_obj_get_style_pad_bottom(o, 0);
+    const int32_t o0 = row ? a.x1 : a.y1, o1 = row ? a.x2 : a.y2, c0 = row ? c.x1 : c.y1, c1 = row ? c.x2 : c.y2;
+    if (how == LV_SCROLL_SNAP_CENTER) return at + (c0 + c1) / 2 - (o0 + pad0 + o1 - pad1) / 2;
+    if (how == LV_SCROLL_SNAP_END) return at + c1 - (o1 - pad1);
+    return at + c0 - (o0 + pad0);
+}
+
+static void snap_from(lv_event_t *e)
+{
+    scroll_t *s = lv_event_get_user_data(e);
+    lv_obj_t *o = lv_event_get_current_target_obj(e);
+    s->from = s->row ? lv_obj_get_scroll_x(o) : lv_obj_get_scroll_y(o);
+}
+
+/* A row that snaps turns like pages: as the finger lifts it goes on to the
+ * next child the way it was swiped, one child however fast the swipe. (LVGL's
+ * own limit to one child misses at a "start" snap.) */
+static void snap_one(lv_event_t *e)
+{
+    scroll_t *s = lv_event_get_user_data(e);
+    lv_obj_t *o = lv_event_get_current_target_obj(e);
+    const int32_t now = s->row ? lv_obj_get_scroll_x(o) : lv_obj_get_scroll_y(o);
+    const int n = (int)lv_obj_get_child_count(o);
+    int rest = -1, best = 0;
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *c = lv_obj_get_child(o, i);
+        if (lv_obj_has_flag_any(c, LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_FLOATING) || !lv_obj_has_flag(c, LV_OBJ_FLAG_SNAPPABLE)) continue;
+        const int32_t d = LV_ABS(snap_target(o, s->row, c) - s->from);
+        if (rest < 0 || d < best) { rest = i; best = d; }
+    }
+    if (rest < 0) return;
+    const int32_t moved = now - s->from, least = tn_px(s->tn, 12);
+    int to = rest;
+    for (int i = rest + (moved > 0 ? 1 : -1); moved > least || moved < -least; i += moved > 0 ? 1 : -1) {
+        if (i < 0 || i >= n) break;
+        lv_obj_t *c = lv_obj_get_child(o, i);
+        if (lv_obj_has_flag_any(c, LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_FLOATING) || !lv_obj_has_flag(c, LV_OBJ_FLAG_SNAPPABLE)) continue;
+        to = i;
+        break;
+    }
+    int32_t target = snap_target(o, s->row, lv_obj_get_child(o, to));
+    const int32_t most = now + (s->row ? lv_obj_get_scroll_right(o) : lv_obj_get_scroll_bottom(o));
+    if (target > most) target = most;
+    if (target < 0) target = 0;
+    lv_indev_t *finger = lv_event_get_param(e);
+    if (finger) lv_indev_reset(finger, o);   /* no throw of its own */
+    if (s->row) lv_obj_scroll_to_x(o, target, LV_ANIM_ON);
+    else lv_obj_scroll_to_y(o, target, LV_ANIM_ON);
+}
 
 static void scroll_swipe(lv_event_t *e)
 {
@@ -165,7 +224,10 @@ static void scroll_mark(lv_event_t *e)
     lv_draw_rect(lv_event_get_layer(e), &d, &mark);
 }
 
-static void scroll_gone(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+/* Freed a moment later, not as the node goes: a list that empties itself as it
+ * goes scrolls once more, and its snap is told. */
+static void scroll_free(void *s) { free(s); }
+static void scroll_gone(lv_event_t *e) { lv_async_call(scroll_free, lv_event_get_user_data(e)); }
 
 static bool scrolls(tn_t *tn, lv_obj_t *o, const cJSON *node, bool row)
 {
@@ -193,6 +255,10 @@ static bool scrolls(tn_t *tn, lv_obj_t *o, const cJSON *node, bool row)
     lv_obj_add_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     if (row) lv_obj_set_scroll_snap_x(o, how);
     else lv_obj_set_scroll_snap_y(o, how);
+    if (how != LV_SCROLL_SNAP_NONE) {
+        lv_obj_add_event_cb(o, snap_from, LV_EVENT_SCROLL_BEGIN, s);
+        lv_obj_add_event_cb(o, snap_one, LV_EVENT_SCROLL_THROW_BEGIN, s);
+    }
     lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_ACTIVE);
     lv_obj_set_style_bg_color(o, tn->theme.text, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(o, 90, LV_PART_SCROLLBAR);
@@ -1584,7 +1650,15 @@ static tn_type_t type_named(const char *name)
 
 /* A line of text bound to a value: a string as it is, a number with the
  * decimals, the prefix and the unit the node gives it, a truth as On or Off. */
-typedef struct { int precision; char prefix[16], suffix[16]; lv_obj_t *label; double shown; bool has; } label_fmt_t;
+typedef struct { int precision, counting; char prefix[16], suffix[16]; lv_obj_t *label; double shown; bool has; } label_fmt_t;
+
+/* The decimals a number is written with when nothing says: none for a whole one. */
+static int decimals_of(double v)
+{
+    for (int d = 0; d < 3; d++, v *= 10)
+        if (fabs(v - round(v)) < 1e-6) return d;
+    return 3;
+}
 
 static void label_fmt_write(label_fmt_t *f, double v)
 {
@@ -1594,12 +1668,16 @@ static void label_fmt_write(label_fmt_t *f, double v)
     lv_label_set_text(f->label, buf);
 }
 
-/* Thousandths, so the count passes through the decimals on its way. */
+/* Thousandths, so a count between numbers with decimals passes through them;
+ * between whole numbers it goes through whole numbers, as the value only ever is. */
 static void label_fmt_count(void *var, int32_t v)
 {
     label_fmt_t *f = var;
     f->shown = v / 1000.0;
+    const int keep = f->precision;
+    if (keep < 0) f->precision = f->counting;
     label_fmt_write(f, f->shown);
+    f->precision = keep;
 }
 
 static void label_fmt_gone(lv_event_t *e) { lv_anim_delete(lv_event_get_user_data(e), label_fmt_count); }
@@ -1617,6 +1695,8 @@ static void label_fmt_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool 
             lv_anim_init(&a);
             lv_anim_set_var(&a, f);
             lv_anim_set_exec_cb(&a, label_fmt_count);
+            const int from_d = decimals_of(f->shown), to_d = decimals_of(to);
+            f->counting = from_d || to_d ? 1 : 0;   /* left to itself a number has one decimal at most */
             lv_anim_set_values(&a, (int32_t)lround(f->shown * 1000), (int32_t)lround(to * 1000));
             lv_anim_set_duration(&a, 350);
             lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
@@ -2795,6 +2875,7 @@ static bool s_glass_ending;
 
 static void glass_end(picture_t *p, bool gone);
 static void picture_ask(picture_t *p, bool again);
+static bool picture_under_opened(const picture_t *p);
 
 /* A camera is the dearest thing a lit glass draws, and it is never what the
  * hand is doing: while a finger is down, while anything scrolls or coasts,
@@ -2858,6 +2939,10 @@ static bool glass_view(const picture_t *p, lv_area_t *rect, int32_t *fx, int32_t
     lv_display_t *display = lv_obj_get_display(p->holder);
     if (lv_obj_get_screen(p->holder) != lv_display_get_screen_active(display) || lv_display_get_screen_prev(display)) return false;
     if (!lv_obj_is_visible(p->holder)) return false;
+    /* A picture opened to the whole glass lies over it on the top layer, which
+     * its parents do not tell of. Took the glass, it was given the opened
+     * picture's frames, and as it asks for nothing the opened one stood still. */
+    if (picture_under_opened(p)) return false;
     lv_area_t at;
     lv_obj_get_coords(p->image, &at);
     if (p->direct ? (p->fw != (int32_t)dsc->header.w || p->fh != (int32_t)dsc->header.h)
@@ -3331,7 +3416,7 @@ static void picture_show(picture_t *p)
     /* A camera's next frame is asked for now, not when this one has been
      * drawn: the asking and the drawing are two tasks' work on a device, and
      * one waiting for the other halves what it shows. */
-    if (p->plays && lv_obj_is_visible(p->holder) && picture_due(p) && !tn_hushed(p->tn)) picture_ask(p, true);
+    if (p->plays && lv_obj_is_visible(p->holder) && picture_due(p) && !tn_hushed(p->tn) && !picture_under_opened(p)) picture_ask(p, true);
 }
 
 /* The value bound to a picture's key is a word for which picture it is: when
@@ -3491,10 +3576,22 @@ static void picture_opens(tn_t *tn, lv_obj_t *holder)
  * stack is up) asks for nothing. An ask that was never answered is given up
  * after LIVE_LOST_MS and made again. */
 #define LIVE_LOST_MS 5000
+
+/* Under a picture opened to the whole glass: nobody sees it, and every frame
+ * it took would be taken from the one that is looked at. */
+static bool picture_under_opened(const picture_t *p)
+{
+    const lv_obj_t *over = p->tn->opened;
+    if (!over) return false;
+    for (const lv_obj_t *o = p->holder; o; o = lv_obj_get_parent(o))
+        if (o == over) return false;
+    return true;
+}
+
 static void picture_live(lv_timer_t *timer)
 {
     picture_t *p = lv_timer_get_user_data(timer);
-    if (!lv_obj_is_visible(p->holder)) return;
+    if (!lv_obj_is_visible(p->holder) || picture_under_opened(p)) return;
     if (tn_hushed(p->tn)) return;
     if (p->waiting && lv_tick_elaps(p->asked_at) < LIVE_LOST_MS) return;
     picture_ask(p, true);
@@ -4242,20 +4339,43 @@ static void key_face_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool f
     if (k->glyph && tn_icon_utf8(on ? k->on : k->off, utf8)) lv_label_set_text(k->glyph, utf8);
 }
 
+static char *do_run(tn_t *tn, const cJSON *node);
+
+/* A key that changes something on the glass ("do"), or that has to be held:
+ * what "do" makes is set at once and its last value goes with the action, as
+ * on a box, so the house hears what the glass already shows. Held, both wait
+ * for the long press: a tap does nothing at all. */
+typedef struct { tn_t *tn; const cJSON *node; } key_do_t;
+
+static void key_do(lv_event_t *e)
+{
+    const key_do_t *k = lv_event_get_user_data(e);
+    char *made = cJSON_GetObjectItemCaseSensitive(k->node, "do") ? do_run(k->tn, k->node) : NULL;
+    const char *action = tn_str(k->node, "action", "");
+    if (action[0]) {
+        const cJSON *with = cJSON_GetObjectItemCaseSensitive(k->node, "value");
+        char *said = !made && with ? cJSON_PrintUnformatted(with) : NULL;
+        tn_emit(k->tn, action, made ? made : said ? said : "null");
+        free(said);
+    }
+    free(made);
+}
+
 static lv_obj_t *build_key(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 {
     const char *face = tn_str(node, "icon", "power");
     const bool hold = tn_flag(node, "hold", false);
+    const bool own = hold || cJSON_GetObjectItemCaseSensitive(node, "do") || cJSON_GetObjectItemCaseSensitive(node, "value");
     const int32_t size = (int32_t)tn_num(node, "size", 44);
-    lv_obj_t *key = round_key(tn, parent, face, size, hold ? "" : tn_str(node, "action", ""));
-    if (key && hold) {
-        /* Not sent by a tap: a finger has to stay on it. For a garage door. */
-        tap_t *tap = calloc(1, sizeof *tap);
-        if (tap) {
-            tap->tn = tn;
-            snprintf(tap->action, sizeof tap->action, "%s", tn_str(node, "action", ""));
-            lv_obj_add_event_cb(key, tap_send, LV_EVENT_LONG_PRESSED, tap);
-            lv_obj_add_event_cb(key, tap_gone, LV_EVENT_DELETE, tap);
+    lv_obj_t *key = round_key(tn, parent, face, size, own ? "" : tn_str(node, "action", ""));
+    if (key && own) {
+        /* Held: not sent by a tap, a finger has to stay on it. For a garage door. */
+        key_do_t *k = calloc(1, sizeof *k);
+        if (k) {
+            k->tn = tn;
+            k->node = node;
+            lv_obj_add_event_cb(key, key_do, hold ? LV_EVENT_LONG_PRESSED : LV_EVENT_CLICKED, k);
+            lv_obj_add_event_cb(key, tap_gone, LV_EVENT_DELETE, k);
         }
     }
     const char *words = tn_str(node, "label", NULL);
@@ -6459,6 +6579,11 @@ static char *do_one(tn_t *tn, const cJSON *d)
     const cJSON *now = tn_value(tn, key);
     const cJSON *to = cJSON_GetObjectItemCaseSensitive(d, "to"), *by = cJSON_GetObjectItemCaseSensitive(d, "by");
     const cJSON *cycle = cJSON_GetObjectItemCaseSensitive(d, "cycle");
+    /* The value that locks the glass: a press that turns it on locks it, even
+     * when the code has the glass open while the value is still on. */
+    const cJSON *lock = tn->scene ? cJSON_GetObjectItemCaseSensitive(tn->scene, "lock") : NULL;
+    const char *lock_key = cJSON_IsObject(lock) ? tn_str(lock, "bind", NULL) : NULL;
+    const bool locks = lock_key && strcmp(lock_key, key) == 0;
     char *out = NULL;
     if (to) {
         out = cJSON_PrintUnformatted(to);
@@ -6476,6 +6601,8 @@ static char *do_one(tn_t *tn, const cJSON *d)
         for (int i = 0; i < n; i++)
             if (now && cJSON_Compare(cJSON_GetArrayItem(cycle, i), now, true)) at = i;
         out = cJSON_PrintUnformatted(cJSON_GetArrayItem(cycle, (at + 1) % n));
+    } else if (locks && tn->lock_passed && truthy(now)) {
+        out = strdup("true");   /* open by the code: this press is to lock it again, not to let it go */
     } else {
         out = strdup(truthy(now) ? "false" : "true");
     }
@@ -6483,6 +6610,10 @@ static char *do_one(tn_t *tn, const cJSON *d)
         char name[64];
         snprintf(name, sizeof name, "%s", key);
         tn_set(tn, name, out);
+        if (locks && truthy(tn_value(tn, name))) {
+            tn->lock_passed = false;
+            tn_lock_tick(tn);
+        }
     }
     return out;
 }
@@ -6639,7 +6770,7 @@ static void maps(tn_t *tn, lv_obj_t *made, const cJSON *node)
     tn_bind(tn, key, made, map_apply, held);
 }
 
-typedef struct { tn_t *tn; char action[48]; char *value; char flips[40]; const cJSON *node; } free_tap_t;
+typedef struct { tn_t *tn; char action[48]; char *value; char flips[40], picks[40]; const cJSON *node; } free_tap_t;
 
 static void free_tap_send(lv_event_t *e)
 {
@@ -6654,6 +6785,8 @@ static void free_tap_send(lv_event_t *e)
         return;
     }
     char *own = t.value ? strdup(t.value) : NULL;
+    /* One of a few, lit while the value is its own ("is"): it is lit at once. */
+    if (t.picks[0] && own) tn_set(t.tn, t.picks, own);
     char *made = do_run(t.tn, t.node);
     if (t.action[0]) tn_emit(t.tn, t.action, own ? own : made ? made : "null");
     free(own);
@@ -6681,6 +6814,15 @@ static void taps(tn_t *tn, lv_obj_t *o, const cJSON *node)
     const cJSON *value = cJSON_GetObjectItemCaseSensitive(node, "value");
     if (value) t->value = cJSON_PrintUnformatted(value);
     if (flips) snprintf(t->flips, sizeof t->flips, "%s", tn_str(node, "bind", ""));
+    /* A box that sends the very value that lights it ("bind", "is" and
+     * "value" the same) is one of a set, a key among keys: what a finger
+     * picks, the glass shows before the house answers. */
+    const cJSON *is = cJSON_GetObjectItemCaseSensitive(node, "is");
+    if (!flips && t->value && is && action && tn_str(node, "bind", NULL) && !cJSON_GetObjectItemCaseSensitive(node, "do")) {
+        char *own = cJSON_PrintUnformatted(is);
+        if (own && strcmp(own, t->value) == 0) snprintf(t->picks, sizeof t->picks, "%s", tn_str(node, "bind", ""));
+        free(own);
+    }
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(o, free_tap_send, cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(node, "hold")) ? LV_EVENT_LONG_PRESSED : LV_EVENT_CLICKED, t);
     lv_obj_add_event_cb(o, free_tap_gone, LV_EVENT_DELETE, t);
@@ -8707,7 +8849,41 @@ static void timers_tick(tn_t *tn)
     }
 }
 
-typedef struct { tn_t *tn; lv_obj_t *card, *figure, *word, *go; char key[40], action[48]; int presets[4], preset_count; } countdown_t;
+typedef struct { tn_t *tn; lv_obj_t *card, *figure, *word, *go, *top, *keys; char key[40], action[48]; int presets[4], preset_count; } countdown_t;
+
+/* A narrow card: the time goes down a size before it would run under the key
+ * that starts it, and the largest of the keys that add go, one by one, before
+ * any key would leave the card. */
+static void timer_fit(lv_event_t *e)
+{
+    countdown_t *t = lv_event_get_user_data(e);
+    lv_obj_t *row = lv_event_get_current_target_obj(e);
+    const int32_t room = lv_obj_get_content_width(row);
+    if (room <= 0) return;
+    if (row == t->top) {
+        const int32_t need = lv_obj_get_width(t->figure) + lv_obj_get_style_pad_column(row, 0) + lv_obj_get_width(t->go);
+        if (need <= room) return;
+        const lv_font_t *now = lv_obj_get_style_text_font(t->figure, 0);
+        const lv_font_t *smaller = now == tn_font(t->tn, TN_TYPE_NUMBER) ? tn_font(t->tn, TN_TYPE_TITLE)
+                                 : now == tn_font(t->tn, TN_TYPE_TITLE) ? tn_font(t->tn, TN_TYPE_STRONG) : NULL;
+        if (smaller) lv_obj_set_style_text_font(t->figure, smaller, 0);
+        else if (lv_obj_get_width(t->go) > tn_px(t->tn, 40)) lv_obj_set_size(t->go, tn_px(t->tn, 40), tn_px(t->tn, 40));   /* and last, the key */
+        return;
+    }
+    const int32_t gap = lv_obj_get_style_pad_column(row, 0);
+    int32_t need = 0;
+    const int n = (int)lv_obj_get_child_count(row);
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *k = lv_obj_get_child(row, i);
+        if (!lv_obj_has_flag(k, LV_OBJ_FLAG_HIDDEN)) need += lv_obj_get_width(k) + (need ? gap : 0);
+    }
+    for (int i = t->preset_count - 1; i >= 1 && need > room; i--) {
+        lv_obj_t *k = lv_obj_get_child(row, i);
+        if (lv_obj_has_flag(k, LV_OBJ_FLAG_HIDDEN)) continue;
+        need -= lv_obj_get_width(k) + gap;
+        lv_obj_add_flag(k, LV_OBJ_FLAG_HIDDEN);
+    }
+}
 
 static void timer_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
 {
@@ -8800,18 +8976,24 @@ static lv_obj_t *build_timer(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_flex_grow(words, 1);
     t->figure = text(tn, words, "00:00", TN_TYPE_NUMBER, false);
     t->word = text(tn, words, "", TN_TYPE_CAPTION, true);
+    /* The key that starts it stands by the time it starts, where there is
+     * always room for it; the keys that add and clear go under it in one
+     * close row, which fits a card a third of a wide glass across. */
+    t->go = round_key(tn, top, "play", 52, NULL);
+    lv_obj_add_event_cb(t->go, timer_go, LV_EVENT_CLICKED, t);
     lv_obj_t *keys = flex(c, true);
     lv_obj_set_flex_align(keys, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(keys, tn_px(tn, 8), 0);
+    lv_obj_set_style_pad_column(keys, tn_px(tn, 6), 0);
     lv_obj_set_style_pad_top(keys, tn_px(tn, 8), 0);
     for (int i = 0; i < t->preset_count; i++) {
         lv_obj_t *k = box(keys);
         lv_obj_set_size(k, LV_SIZE_CONTENT, tn_px(tn, 44));
-        lv_obj_set_style_pad_hor(k, tn_px(tn, 12), 0);
+        lv_obj_set_style_min_width(k, tn_px(tn, 44), 0);
+        lv_obj_set_style_pad_hor(k, tn_px(tn, 8), 0);
         lv_obj_add_flag(k, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_radius(k, OS7 ? 0 : LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_opa(k, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(k, th->ink ? th->card : th->line, 0);
+        lv_obj_set_style_bg_color(k, th->ink || OS7 ? th->card : th->line, 0);   /* System 7's line is its ink */
         lv_obj_set_style_text_color(k, th->text, 0);
         if (th->ink || OS7) {
             lv_obj_set_style_border_width(k, OS7 ? th->unit : tn_px(tn, 2), 0);
@@ -8823,10 +9005,11 @@ static lv_obj_t *build_timer(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         lv_obj_set_user_data(k, (void *)(intptr_t)t->presets[i]);
         lv_obj_add_event_cb(k, timer_add, LV_EVENT_CLICKED, t);
     }
-    spacer(keys);
-    lv_obj_add_event_cb(round_key(tn, keys, "x", 44, NULL), timer_clear, LV_EVENT_CLICKED, t);
-    t->go = round_key(tn, keys, "play", 52, NULL);
-    lv_obj_add_event_cb(t->go, timer_go, LV_EVENT_CLICKED, t);
+    lv_obj_add_event_cb(round_key(tn, keys, "x", 40, NULL), timer_clear, LV_EVENT_CLICKED, t);
+    t->top = top;
+    t->keys = keys;
+    lv_obj_add_event_cb(top, timer_fit, LV_EVENT_LAYOUT_CHANGED, t);
+    lv_obj_add_event_cb(keys, timer_fit, LV_EVENT_LAYOUT_CHANGED, t);
     tn_bind(tn, t->key, c, timer_apply, t);
     return c;
 }
@@ -9262,7 +9445,7 @@ lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     {
         const char *kind = tn_str(node, "type", "");
         const bool drawn = strcmp(kind, "line") == 0 || strcmp(kind, "arc") == 0;
-        if (strcmp(kind, "box") != 0 && strcmp(kind, "polygon") != 0) does(tn, made, node);
+        if (strcmp(kind, "box") != 0 && strcmp(kind, "polygon") != 0 && strcmp(kind, "key") != 0) does(tn, made, node);
         if (!drawn && cJSON_GetObjectItemCaseSensitive(node, "turn")) turns(tn, made, node, NULL, 0);
     }
     /* What a scene may say of any node: its text's face and colour, when it is

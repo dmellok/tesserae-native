@@ -59,7 +59,7 @@ the rest is reached with a finger. On a lit glass it follows the finger, runs on
 ends. Nothing moves on paper: there a swipe turns to the next windowful at once, and a mark at the edge says how far
 through one is. Nothing in it is squeezed to fit: a child is as long as it says (`w` in a row, `h` in a column), a
 card in a column as high as what it holds, and a card in a row that says nothing two fifths of the window, so the
-third shows there is more. `"snap": "start"` or `"center"` brings a child to rest there when the finger lets go. A
+third shows there is more. `"snap": "start"` or `"center"` brings a child to rest there when the finger lets go, one child for each swipe however fast it is. A
 scrolling `each` or `list` shows up to 30 items unless `max` says otherwise, and takes the room that is left where
 it stands (or its own `h`, in a row its `w`). A bar, a dial or a colour strip inside keeps the finger that starts on
 it. `scenes/scroll.json` has a list of rooms, a list of things to do and a strip of tiles.
@@ -74,7 +74,7 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 |---|---|---|
 | `text` | `text` or `bind`, `style`, `muted`, `align` (`left`, `center`, `right`), `roll`; or `until`, `since`, `clock_of` with `now`, `unit`, `format`, `prefix` | A line of text. With `"roll": true` a line too long for its place rolls round on a lit glass, at a reading pace (each second four fifths of its line height, at least 2 seconds round), and ends in dots on paper. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. With `until`, `since` or `clock_of` it writes a time a value holds against the glass's own clock: see "Times a value holds". |
 | `icon` | `icon`, `size`, `muted` | An icon. |
-| `key` | `icon`, `size`, `action`, and `bind` with `icon_on` | A round key that sends `action`. With `bind`, it shows `icon_on` while the value is on or `"playing"`. |
+| `key` | `icon`, `size`, `action`, `value`, `do`, `hold`, and `bind` with `icon_on` | A round key that sends `action`. With `bind`, it shows `icon_on` while the value is on or `"playing"`. With `do` it changes that at once and `action` goes with the new value, as on a `box`; with `value` and no `do`, with that. `"hold": true`: a finger has to stay on it, and a tap does nothing, `do` included. |
 | `bar` | `bind`, `min`, `max`, `size`, `color`, `track`, `ends`, and `action` with `step` | A bar filled to a value. Its ends are round (square in `os7`); `"ends": "square"` squares them, track and fill alike, standing or lying (any other value keeps the round ends). `radius` is not read on a bar. With `action` it takes a finger and sends the new number. Given more height than width (in a free box) it stands up and fills from the foot, and the finger is read up and down. With `of` it goes on by itself: `bind` is how far something was, in seconds, when it was read, `of` a key holding the whole, `since` a key holding when it was read (unix seconds or an ISO 8601 time) and `running` a key that is on (or `"playing"`) while it goes on. Between the house's words a lit glass counts a second at a time; paper shows where it stood. A record's progress is `{"type": "bar", "bind": "pos", "of": "length", "since": "pos_at", "running": "playing"}`. |
 | `space` | `grow` | Empty room that takes what is left. |
 | `graph` | `history`, `history2`, `kind` (`line`, `area`, `step`, `bars`), `range`, `unit`, `precision`, `base`, and `series`, `stacked`, `axes`, `grid`, `legend`, `scrub` | History as a line or bars. `history2` is a second series drawn behind the first; `range` writes the highest and lowest beside it; `base` draws a line under it. With `series` it draws several, with times along its foot, a scale, a legend and a finger to read it with: see "Graphs". The `chart` card takes all of these too. |
@@ -140,9 +140,13 @@ and a minus, tabs of the scene's own. It is one of these or a list of them, each
 | `{"set": key, "cycle": [a, b, c]}` | The next of a few, and the first after the last. |
 | `{"set": key}` | On to off, off to on. |
 
-On a `box` or a `polygon` with an `action` and no `value` of its own, the action is sent with the new value, so the
-house hears what the glass already shows; its next value for the key confirms or corrects it. `do` may stand inside a
-`hold` as well.
+On a `box`, a `polygon` or a `key` with an `action` and no `value` of its own, the action is sent with the new value,
+so the house hears what the glass already shows; its next value for the key confirms or corrects it. `do` may stand
+inside a `hold` as well.
+
+A `box` with `bind`, `is` and a `value` that is the same as its `is`, and an `action`, is one of a set (a letter among
+letters, a speed among speeds): the tap sets that value on the glass as well, so it is lit as the finger lifts and
+not when the house answers.
 
 ### Said by a value
 
@@ -367,6 +371,10 @@ the page up from a value that is not a page's name:
 The value is looked up as it is written, then as `on` or `off`, then under `else`. A value that names no page leaves
 the glass where it is. A finger may still turn the page afterwards; the value only acts when it changes.
 
+The same scene loaded again keeps the page that is up. Another panel (a scene whose `_panel` differs) opens on its
+first page, or on the one its `page_bind` names, not on the page the last panel was left at. A question, a pad or the
+keys of an `entry` that is up goes with the scene that asked it.
+
 ## Guards and the lock
 
 `"guard"` on a node that a tap acts on (a `toggle`, a `button`, a `key`, a `box` with an `action`, anything with
@@ -387,7 +395,9 @@ and still follows its values, and a small lock stands at the corner.
 | `title` | What stands over the pad. |
 
 With a code, a touch on a locked glass brings the pad, and the right code opens it until it is next left alone for
-`after`, or until the value under `bind` has been off and comes on again. Without a code only the value opens it.
+`after`, or until the value under `bind` has been off and comes on again. A `do` on the glass that turns that value on
+locks it at once, and one that would turn it off while the code has the glass open turns it on instead: a "Lock" key
+of `{"set": "locked"}` locks the glass with one press after the code. Without a code only the value opens it.
 An alert still shows over a locked glass and still takes its tap.
 
 The code is written in the scene, which the device and the server both keep as it is. A guard and the lock are a
@@ -398,7 +408,7 @@ fence against a child's finger or a slip, not a safe. What has to be secret, an 
 
 | Type | Keys | Is |
 |---|---|---|
-| `timer` | `key`, `label`, `icon`, `presets` (minutes, `[1, 5, 10]`), `action`, `action_done` | A kitchen timer on a card: keys that add minutes, a round key that starts and holds it, a cross that clears it. It is kept as a value under `key` (`{"left": seconds, "running", "done"}`), so it goes on counting whatever page is up, `"<key>.left"` can be shown anywhere, and an alert with `"while": "<key>.done"` says on every page that it has run out. `action` is sent with the seconds it was started with (0 when cleared), `action_done` when it runs out. It counts by the glass's own clock and does not outlast a restart. |
+| `timer` | `key`, `label`, `icon`, `presets` (minutes, `[1, 5, 10]`), `action`, `action_done` | A kitchen timer on a card: keys that add minutes, a round key that starts and holds it, a cross that clears it. The round key stands beside the time, so it is on the card however narrow; in a card too narrow for the rest the time goes down a size or two, the round key last of all, and the largest of the keys that add are left out, never the first. It is kept as a value under `key` (`{"left": seconds, "running", "done"}`), so it goes on counting whatever page is up, `"<key>.left"` can be shown anywhere, and an alert with `"while": "<key>.done"` says on every page that it has run out. `action` is sent with the seconds it was started with (0 when cleared), `action_done` when it runs out. It counts by the glass's own clock and does not outlast a restart. |
 | `picker` | `bind`, `action`, `step` (5), `size` | A time of day to set: a key above and below the hour and the minutes. The value is `"07:30"`; each touch writes the new time and sends `action` with it. |
 
 `"alarm"` on the document rings the glass at a time: `{"at": key, "on": key, "title", "action", "snooze": 9}`. When
