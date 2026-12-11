@@ -110,7 +110,7 @@ static void ease(tn_t *tn, lv_obj_t *o)
  * let go and springs back at its ends. Nothing moves on paper: there a swipe
  * turns to the next windowful at once, and a mark at the edge says how far
  * through one is. "snap": "start" or "center" brings a child to rest there. */
-typedef struct { tn_t *tn; bool row; int32_t from; } scroll_t;
+typedef struct { tn_t *tn; bool row; int32_t from, sx, sy; } scroll_t;
 
 /* Where the row has to stand for child i to rest at its snap point. */
 static int32_t snap_target(lv_obj_t *o, bool row, lv_obj_t *child)
@@ -229,6 +229,186 @@ static void scroll_mark(lv_event_t *e)
 static void scroll_free(void *s) { free(s); }
 static void scroll_gone(lv_event_t *e) { lv_async_call(scroll_free, lv_event_get_user_data(e)); }
 
+/* ---- a scroll's step moved, not drawn -------------------------------------
+ *
+ * A step of a scroll shows mostly what the step before did, a few rows along.
+ * Where the host keeps the page as shown and can move part of it
+ * (host.glass_moved), the pixels are moved there, and only what comes into
+ * view, and whatever lies over the scroll, is drawn again. LVGL alone draws
+ * the whole of what scrolls at every step: a column of cards took 30 ms of an
+ * ESP32-S3 each time (Waveshare 4", 11 Dec 2026). Only where all that shows
+ * in the scroll is its own children over plain colour: no picture or
+ * gradient behind it, nothing that stays put showing through it, no camera on
+ * the glass. Anywhere else the step is drawn whole, as before. */
+
+/* Whether `o` draws nothing over `r` but plain colour, or nothing at all. */
+static bool plain_over(lv_obj_t *o, const lv_area_t *r)
+{
+    if (lv_obj_get_class(o) != &lv_obj_class) return false;
+    if (lv_obj_get_style_opa(o, LV_PART_MAIN) < LV_OPA_MAX || lv_obj_get_layer_type(o) != LV_LAYER_TYPE_NONE) return false;
+    lv_area_t c;
+    lv_obj_get_coords(o, &c);
+    const int32_t radius = lv_obj_get_style_radius(o, LV_PART_MAIN);
+    if (lv_obj_get_style_clip_corner(o, LV_PART_MAIN) && radius && !lv_area_is_in(r, &c, radius)) return false;
+    const lv_opa_t bg = lv_obj_get_style_bg_opa(o, LV_PART_MAIN);
+    if (bg > LV_OPA_MIN) {
+        if (lv_obj_get_style_bg_grad_dir(o, LV_PART_MAIN) != LV_GRAD_DIR_NONE || lv_obj_get_style_bg_grad(o, LV_PART_MAIN) ||
+            lv_obj_get_style_bg_image_src(o, LV_PART_MAIN) || !lv_area_is_in(r, &c, radius)) return false;
+        /* a shadow under colour that lets it through */
+        if (bg < LV_OPA_MAX && lv_obj_get_style_shadow_width(o, LV_PART_MAIN) && lv_obj_get_style_shadow_opa(o, LV_PART_MAIN) > LV_OPA_MIN) return false;
+    }
+    const int32_t edge = lv_obj_get_style_border_width(o, LV_PART_MAIN);
+    if (edge > 0 && lv_obj_get_style_border_opa(o, LV_PART_MAIN) > LV_OPA_MIN) {
+        lv_area_t in = c;
+        lv_area_increase(&in, -edge, -edge);
+        if (!lv_area_is_in(r, &in, LV_MAX(radius - edge, 0))) return false;
+    }
+    /* Nothing drawn over it by the renderer's own hand. */
+    for (uint32_t i = 0; i < lv_obj_get_event_count(o); i++) {
+        const uint32_t f = lv_obj_get_event_dsc(o, i)->filter & ~(uint32_t)LV_EVENT_PREPROCESS;
+        if (f == LV_EVENT_ALL || (f >= LV_EVENT_DRAW_MAIN_BEGIN && f <= LV_EVENT_DRAW_TASK_ADDED)) return false;
+    }
+    return true;
+}
+
+/* What lies over the scroll and does not move with it: drawn again where it
+ * is and where its pixels were moved to. */
+#define MOVED_OVER 12
+typedef struct { lv_area_t a[MOVED_OVER]; int n; bool full; } over_t;
+
+static void over_add(over_t *v, const lv_area_t *a)
+{
+    for (int i = 0; i < v->n; i++) if (lv_area_is_in(a, &v->a[i], 0)) return;
+    if (v->n < MOVED_OVER) v->a[v->n++] = *a;
+    else v->full = true;
+}
+
+static void over_obj(over_t *v, lv_obj_t *o, const lv_area_t *r)
+{
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    const int32_t ext = lv_obj_get_ext_draw_size(o);
+    lv_area_increase(&a, ext, ext);
+    if (lv_area_intersect(&a, &a, r)) over_add(v, &a);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) over_obj(v, lv_obj_get_child(o, i), r);
+}
+
+static void scroll_moved(lv_event_t *e)
+{
+    scroll_t *s = lv_event_get_user_data(e);
+    lv_obj_t *o = lv_event_get_current_target_obj(e);
+    tn_t *tn = s->tn;
+    const int32_t sx = lv_obj_get_scroll_x(o), sy = lv_obj_get_scroll_y(o);
+    const int32_t dx = s->sx - sx, dy = s->sy - sy;   /* how far its children went */
+    s->sx = sx;
+    s->sy = sy;
+    tn->moved = false;
+    if (!tn->host.glass_moved || !tn->page_kept || tn->watching || (dx && dy) || (!dx && !dy)) return;
+    lv_display_t *d = tn->display;
+    lv_obj_t *screen = lv_display_get_screen_active(d);
+    if (lv_obj_get_screen(o) != screen || lv_display_get_screen_loading(d) || d->prev_scr) return;
+
+    /* What shows of it: what LVGL would draw again. */
+    lv_area_t r;
+    lv_obj_get_coords(o, &r);
+    const int32_t ext = lv_obj_get_ext_draw_size(o);
+    lv_area_increase(&r, ext, ext);
+    if (!lv_obj_area_is_visible(o, &r)) return;
+    const int32_t w = lv_area_get_width(&r), h = lv_area_get_height(&r);
+    if (LV_ABS(dx) * 2 >= w || LV_ABS(dy) * 2 >= h) return;   /* little of it the same */
+    int32_t cam[4];
+    if (tn_glass_rect(tn, cam)) {
+        const lv_area_t c = {cam[0], cam[1], cam[0] + cam[2] - 1, cam[1] + cam[3] - 1};
+        lv_area_t both;
+        if (lv_area_intersect(&both, &c, &r)) return;
+    }
+
+    /* Plain colour under it, down to what LVGL starts drawing it from, and
+     * nothing under it in any of those showing through. */
+    lv_obj_t *from = lv_refr_get_top_obj(&r, screen);
+    for (lv_obj_t *a = o;; ) {
+        if (!a || !plain_over(a, &r)) return;
+        if (a == from) break;
+        lv_obj_t *up = lv_obj_get_parent(a);
+        if (!up) return;
+        for (int32_t i = 0; i < lv_obj_get_index(a); i++) {
+            lv_obj_t *under = lv_obj_get_child(up, i);
+            lv_area_t u;
+            lv_obj_get_coords(under, &u);
+            const int32_t uext = lv_obj_get_ext_draw_size(under);
+            lv_area_increase(&u, uext, uext);
+            if (!lv_obj_has_flag(under, LV_OBJ_FLAG_HIDDEN) && lv_area_intersect(&u, &u, &r)) return;
+        }
+        a = up;
+    }
+
+    /* Over it: what comes after it and after each that holds it, the layers
+     * over the page, its own children that stay put, and its scroll bar. */
+    over_t v = {0};
+    for (lv_obj_t *n = o; lv_obj_get_parent(n); n = lv_obj_get_parent(n)) {
+        lv_obj_t *up = lv_obj_get_parent(n);
+        for (uint32_t i = (uint32_t)lv_obj_get_index(n) + 1; i < lv_obj_get_child_count(up); i++) over_obj(&v, lv_obj_get_child(up, i), &r);
+    }
+    lv_obj_t *layers[] = {lv_display_get_layer_top(d), lv_display_get_layer_sys(d)};
+    for (size_t l = 0; l < sizeof layers / sizeof *layers; l++)
+        if (layers[l]) for (uint32_t i = 0; i < lv_obj_get_child_count(layers[l]); i++) over_obj(&v, lv_obj_get_child(layers[l], i), &r);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++)
+        if (lv_obj_has_flag(lv_obj_get_child(o, i), LV_OBJ_FLAG_FLOATING)) over_obj(&v, lv_obj_get_child(o, i), &r);
+    if (lv_obj_get_scrollbar_mode(o) != LV_SCROLLBAR_MODE_OFF) {
+        lv_area_t c, bar;
+        lv_obj_get_coords(o, &c);
+        bar = c;
+        if (dy) {
+            const int32_t side = lv_obj_get_style_pad_right(o, LV_PART_SCROLLBAR), thick = lv_obj_get_style_width(o, LV_PART_SCROLLBAR);
+            if (lv_obj_get_style_base_dir(o, LV_PART_MAIN) == LV_BASE_DIR_RTL) { bar.x1 = c.x1 + side - 1; bar.x2 = c.x1 + side + thick; }
+            else { bar.x2 = c.x2 - side + 1; bar.x1 = c.x2 - side - thick; }
+        } else {
+            const int32_t side = lv_obj_get_style_pad_bottom(o, LV_PART_SCROLLBAR), thick = lv_obj_get_style_height(o, LV_PART_SCROLLBAR);
+            bar.y2 = c.y2 - side + 1;
+            bar.y1 = c.y2 - side - thick;
+        }
+        if (lv_area_intersect(&bar, &bar, &r)) over_add(&v, &bar);
+    }
+    if (v.full) return;
+
+    if (!tn->host.glass_moved(r.x1, r.y1, w, h, dx, dy, tn->host.ctx)) return;
+    /* What LVGL had still to draw in it is drawn where it has moved to as
+     * well, and what lies over it where it is and where it went. */
+    const uint32_t pending = d->inv_p;
+    for (uint32_t i = 0; i < pending; i++) {
+        lv_area_t j;
+        if (!lv_area_intersect(&j, &d->inv_areas[i], &r)) continue;
+        lv_area_move(&j, dx, dy);
+        if (lv_area_intersect(&j, &j, &r)) lv_inv_area(d, &j);
+    }
+    for (int i = 0; i < v.n; i++) {
+        lv_inv_area(d, &v.a[i]);
+        lv_area_t m = v.a[i];
+        lv_area_move(&m, dx, dy);
+        if (lv_area_intersect(&m, &m, &r)) lv_inv_area(d, &m);
+    }
+    /* LVGL's own redraw of all of it, next, is of what came into view. */
+    lv_area_t shown = r;
+    if (dy > 0) shown.y2 = r.y1 + dy - 1;
+    else if (dy < 0) shown.y1 = r.y2 + dy + 1;
+    if (dx > 0) shown.x2 = r.x1 + dx - 1;
+    else if (dx < 0) shown.x1 = r.x2 + dx + 1;
+    tn->moved = true;
+    tn->moved_whole = r;
+    tn->moved_shown = shown;
+}
+
+void tn_scroll_redraw(lv_event_t *e)
+{
+    tn_t *tn = lv_event_get_user_data(e);
+    if (!tn->moved) return;
+    tn->moved = false;
+    lv_area_t *a = lv_event_get_param(e);
+    if (a && a->x1 == tn->moved_whole.x1 && a->y1 == tn->moved_whole.y1 && a->x2 == tn->moved_whole.x2 && a->y2 == tn->moved_whole.y2)
+        *a = tn->moved_shown;
+}
+
 static bool scrolls(tn_t *tn, lv_obj_t *o, const cJSON *node, bool row)
 {
     if (!tn_flag(node, "scroll", false)) return false;
@@ -253,6 +433,7 @@ static bool scrolls(tn_t *tn, lv_obj_t *o, const cJSON *node, bool row)
         return true;
     }
     lv_obj_add_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    if (tn->host.glass_moved) lv_obj_add_event_cb(o, scroll_moved, LV_EVENT_SCROLL, s);
     if (row) lv_obj_set_scroll_snap_x(o, how);
     else lv_obj_set_scroll_snap_y(o, how);
     if (how != LV_SCROLL_SNAP_NONE) {
@@ -2190,7 +2371,7 @@ static lv_obj_t *build_media(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         if (cover) {
             lv_obj_set_size(cover, tn_px(tn, 76), tn_px(tn, 76));
             lv_obj_set_style_radius(cover, OS7 ? 0 : tn_px(tn, 10), 0);
-            lv_obj_set_style_clip_corner(cover, !OS7, 0);
+            tn_round_cut(cover, !OS7);
             lv_obj_set_style_border_width(cover, tn->theme.ink || OS7 ? tn->theme.unit : 0, 0);
             lv_obj_set_style_border_color(cover, tn->theme.text, 0);
         }
@@ -2352,7 +2533,7 @@ static lv_obj_t *build_print(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         if (cover) {
             lv_obj_set_size(cover, tn_px(tn, 58), tn_px(tn, 58));
             lv_obj_set_style_radius(cover, OS7 ? 0 : tn_px(tn, 8), 0);
-            lv_obj_set_style_clip_corner(cover, !OS7, 0);
+            tn_round_cut(cover, !OS7);
             lv_obj_set_style_border_width(cover, tn->theme.ink || OS7 ? tn->theme.unit : 0, 0);
             lv_obj_set_style_border_color(cover, tn->theme.text, 0);
         }
@@ -2685,7 +2866,7 @@ static sky_t *sky_make(tn_t *tn, lv_obj_t *c)
     k->layer = box(c);
     lv_obj_add_flag(k->layer, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_remove_flag(k->layer, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_clip_corner(c, true, 0);
+    tn_round_cut(c, true);
     lv_obj_set_style_shadow_width(c, 0, 0);
     lv_obj_set_style_text_color(c, lv_color_white(), 0);
     lv_obj_add_event_cb(c, sky_sized, LV_EVENT_SIZE_CHANGED, k);
@@ -6097,7 +6278,7 @@ static lv_obj_t *build_segments(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_height(row, tn_px(tn, (int32_t)tn_num(node, "size", 56)));
     const int32_t edge = OS7 ? t->unit : tn_px(tn, 2);
     lv_obj_set_style_radius(row, OS7 ? 4 * t->unit : tn_px(tn, 12), 0);
-    lv_obj_set_style_clip_corner(row, true, 0);
+    tn_round_cut(row, true);
     lv_obj_set_style_border_width(row, edge, 0);
     /* The outline after the cells: drawn before them, a filled cell covered it
      * at the rounded corners and the outline came out cut. */
@@ -6285,6 +6466,16 @@ static void paint(tn_t *tn, lv_obj_t *o, const cJSON *style, lv_style_selector_t
         } else {
             lv_obj_set_style_bg_grad_color(o, c, sel);
             lv_obj_set_style_bg_grad_dir(o, strcmp(grad, "h") == 0 ? LV_GRAD_DIR_HOR : LV_GRAD_DIR_VER, sel);
+            /* "fill_to_opa": the colour thins or thickens along the way, from
+             * "fill" at "fill_opa" to "fill_to" at this. One box shades a
+             * picture where a stack of faint ones did, at a twelfth of the
+             * drawing (a camera under twelve took 97 ms a frame to draw on an
+             * ESP32-S3). */
+            if (cJSON_GetObjectItemCaseSensitive(style, "fill_to_opa")) {
+                lv_obj_set_style_bg_opa(o, LV_OPA_COVER, sel);
+                lv_obj_set_style_bg_main_opa(o, tn_opa(style, "fill_opa", 100), sel);
+                lv_obj_set_style_bg_grad_opa(o, tn_opa(style, "fill_to_opa", 100), sel);
+            }
         }
     }
     if (color_of(tn, style, "glow", &c)) {
@@ -6857,7 +7048,7 @@ static lv_obj_t *build_box(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_height(o, length_of(tn, node, "h", &v) ? v : lv_pct(100));
     lv_obj_set_style_pad_all(o, tn_px(tn, (int32_t)tn_num(node, "pad", 0)), 0);
     if (tn_flag(node, "clip", false)) {
-        lv_obj_set_style_clip_corner(o, true, 0);
+        tn_round_cut(o, true);
         lv_obj_set_style_border_post(o, true, 0);   /* its outline over what is clipped to it, not under */
     }
     paint(tn, o, node, 0);
@@ -7101,7 +7292,7 @@ static lv_obj_t *build_hue(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_size(ends, lv_pct(100), size);
     lv_obj_align(ends, LV_ALIGN_LEFT_MID, 0, 0);
     lv_obj_set_style_radius(ends, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_clip_corner(ends, true, 0);
+    tn_round_cut(ends, true);
     if (t->ink) {
         lv_obj_set_style_border_width(ends, tn_px(tn, 2), 0);
         lv_obj_set_style_border_color(ends, t->text, 0);

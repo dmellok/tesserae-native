@@ -191,6 +191,8 @@ four greys.
 
 The look of a box: `fill`, `fill_to` with `grad` (`v`, `h`, or `radial`: from the middle out, with `grad_at: [x, y]`
 in percent for where the middle is and `grad_size` for how far it spreads) for a gradient, `fill_opa` (percent),
+`fill_to_opa` (percent, with `fill_to` and a `v` or `h` `grad`: the colour thins or thickens along the way, from
+`fill_opa` at the start to this at the end, so one box shades a picture where a stack of faint ones did),
 `border` with `border_width` and `border_opa` (percent), `radius`, `color` (of the text and icons in it), `shadow` (a colour) with `shadow_x`,
 `shadow_y`, `shadow_blur`, `shadow_opa`, and `glow` (a colour) with `glow_size`, `glow_opa`, `glow_spread` for light
 around it. Each `_opa` is a percent from 0 to 100: more is taken as 100 and less as 0. `cut` cuts the corners instead of rounding them: a number for all four, or `[top-left, top-right,

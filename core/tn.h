@@ -83,6 +83,13 @@ typedef struct {
     bool (*slide_begin)(const uint16_t *coming, int32_t stride, bool forward, void *ctx);
     void (*slide_step)(int32_t at, void *ctx);
     void (*slide_end)(void *ctx);
+    /* For a host that keeps the page as shown (tn_page_kept): the pixels of
+     * the rectangle at x, y, `w` by `h`, are to move `dx` across and `dy`
+     * down within it, in the page and on the glass, as a step of a scroll.
+     * What comes into view is drawn after, and the rest of the rectangle is
+     * not drawn again. False: the host cannot this time, and the whole
+     * rectangle is drawn. NULL: a scroll is drawn whole. */
+    bool (*glass_moved)(int32_t x, int32_t y, int32_t w, int32_t h, int32_t dx, int32_t dy, void *ctx);
     void *ctx;
 } tn_host_t;
 
