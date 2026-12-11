@@ -1,0 +1,63 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "dots": false,
+ "pages": [
+  {
+   "id": "two",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#16181D",
+    "children": [
+     {
+      "type": "box",
+      "x": 24,
+      "y": 24,
+      "w": 400,
+      "h": 120,
+      "radius": 20,
+      "fill": "#2A2E37",
+      "children": [
+       {"type": "box", "x": 12, "y": 12, "w": 96, "h": 96, "radius": 14, "clip": true, "children": [
+        {"type": "image", "x": 0, "y": 0, "w": 96, "h": 96, "bind": "cover", "frame": false}
+       ]},
+       {"type": "text", "x": 128, "y": 30, "w": 260, "h": 28, "font": "semibold", "font_size": 22, "color": "#FFFFFF", "text": "In a tile"},
+       {"type": "text", "x": 128, "y": 64, "w": 260, "h": 20, "font": "regular", "font_size": 15, "color": "#A8AEBB", "text": "cover at 96 px"}
+      ]
+     },
+     {
+      "type": "box",
+      "x": 448,
+      "y": 24,
+      "w": 328,
+      "h": 432,
+      "radius": 20,
+      "fill": "#2A2E37",
+      "children": [
+       {"type": "box", "x": 24, "y": 24, "w": 280, "h": 280, "radius": 18, "clip": true, "children": [
+        {"type": "image", "x": 0, "y": 0, "w": 280, "h": 280, "bind": "cover", "frame": false}
+       ]},
+       {"type": "text", "x": 24, "y": 330, "w": 280, "h": 28, "font": "semibold", "font_size": 22, "color": "#FFFFFF", "text": "Large"},
+       {"type": "text", "x": 24, "y": 364, "w": 280, "h": 20, "font": "regular", "font_size": 15, "color": "#A8AEBB", "text": "the same cover at 280 px"}
+      ]
+     },
+     {
+      "type": "text",
+      "x": 24,
+      "y": 176,
+      "w": 400,
+      "h": 80,
+      "font": "regular",
+      "font_size": 15,
+      "color": "#A8AEBB",
+      "text": "One picture key in two places of two sizes: each shows the whole picture at its own size."
+     }
+    ]
+   }
+  }
+ ]
+}
