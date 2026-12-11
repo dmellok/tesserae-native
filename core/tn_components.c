@@ -5002,6 +5002,11 @@ typedef struct {
     /* What the last draw worked out, for the finger. */
     lv_area_t area;
     plot_axis_t ax[2];
+    lv_area_t box;          /* the content, where the reading's label keeps inside */
+    const lv_font_t *font;  /* the words' face and ink, for measuring the reading between draws */
+    lv_color_t ink;
+    lv_area_t reading;      /* where the reading was drawn last, when read_shown */
+    bool read_shown;
     bool down, moved;
     int32_t fx, press_x, press_y;
     char text[PLOT_TEXTS][40];
@@ -5582,6 +5587,11 @@ static void plot_series_draw(plot_t *p, const plot_pen_t *pen, plot_series_t *s,
     lv_layer_t *layer = pen->layer;
     const int a = s->right;
     if (s->n == 0) return;
+    /* Only what crosses the part being drawn: a finger's step draws two narrow
+     * strips of the graph again, and every point outside them was a draw for
+     * nothing. A margin takes in a line's width and its round ends. */
+    const int32_t clip_x1 = layer->_clip_area.x1 - tn_px(tn, 8), clip_x2 = layer->_clip_area.x2 + tn_px(tn, 8);
+#define PLOT_OUTSIDE(xa, xb) (((xa) < clip_x1 && (xb) < clip_x1) || ((xa) > clip_x2 && (xb) > clip_x2))
     const int32_t zero = plot_y(p, a, p->ax[a].lo < 0 && p->ax[a].hi > 0 ? 0 : p->ax[a].lo);
     (void)k;
     if (s->kind == PLOT_BARS) {
@@ -5610,6 +5620,7 @@ static void plot_series_draw(plot_t *p, const plot_pen_t *pen, plot_series_t *s,
             int32_t top = ya < yb ? ya : yb, bottom = ya < yb ? yb : ya;
             if (p->stacked && from != 0) { if (to >= 0) bottom -= tn_px(tn, 1) > 0 ? tn_px(tn, 1) : 1; else top += 1; }   /* a hair between stacked parts */
             if (bottom - top < 1) bottom = top + 1;
+            if (PLOT_OUTSIDE(x1, x2)) continue;
             if (s->hollow) {
                 lv_draw_rect_dsc_t d;
                 lv_draw_rect_dsc_init(&d);
@@ -5638,7 +5649,7 @@ static void plot_series_draw(plot_t *p, const plot_pen_t *pen, plot_series_t *s,
                     plot_stroke(layer, &d, plot_x(p, s, prev), plot_y(p, a, s->hi[prev]), plot_x(p, s, i), plot_y(p, a, s->hi[i]), tn_px(tn, 2), &ph);
                     ph = 0;
                     plot_stroke(layer, &d, plot_x(p, s, prev), plot_y(p, a, s->lo[prev]), plot_x(p, s, i), plot_y(p, a, s->lo[i]), tn_px(tn, 2), &ph);
-                } else {
+                } else if (!PLOT_OUTSIDE(plot_x(p, s, prev), plot_x(p, s, i))) {
                     const bool last = i + 1 >= s->n || isnan(s->lo[i + 1]) || isnan(s->hi[i + 1]);
                     plot_quad(layer, t->ink && !t->colour ? t->line : s->color, t->ink && !t->colour ? LV_OPA_COVER : s->fill_opa,
                               plot_x(p, s, prev), plot_y(p, a, s->hi[prev]), plot_y(p, a, s->lo[prev]),
@@ -5679,6 +5690,7 @@ static void plot_series_draw(plot_t *p, const plot_pen_t *pen, plot_series_t *s,
         const int32_t x1 = plot_x(p, s, i), y1 = plot_y(p, a, s->v[i]);
         if (prev >= 0) {
             const int32_t x0 = plot_x(p, s, prev), y0 = plot_y(p, a, s->v[prev]);
+            if (!dash && PLOT_OUTSIDE(x0, x1)) { prev = i; continue; }   /* a dash's phase runs on from each piece, so a dashed line is drawn whole */
             if (s->kind == PLOT_STEP) {
                 if (fills && y0 < zero) plot_rect(layer, ground, ground_opa, 0, x0, y0, x1 - 1, zero);
                 plot_stroke(layer, &d, x0, y0, x1, y0, dash, &phase);
@@ -5697,6 +5709,106 @@ static void plot_series_draw(plot_t *p, const plot_pen_t *pen, plot_series_t *s,
         const int32_t x0 = plot_x(p, s, prev), y0 = plot_y(p, a, s->v[prev]);
         if (x0 < p->area.x2) plot_stroke(layer, &d, x0, y0, p->area.x2, y0, dash, &phase);
     }
+#undef PLOT_OUTSIDE
+}
+
+/* The finger's reading: a line where it is, a dot on each series, and what
+ * they were then. Drawn into `layer`; with none it is only measured. Its
+ * rectangle goes in `out`, false when there is nothing to show. A step of the
+ * finger draws again only the rectangle it was in and the one it comes to, not
+ * the whole graph: on the reTerminal D1001 a step drew the whole graph, 65 ms. */
+static bool plot_reading(plot_t *p, lv_layer_t *layer, const plot_pen_t *pen_in, lv_area_t *out)
+{
+    tn_t *tn = p->tn;
+    const tn_theme_t *t = &tn->theme;
+    lv_obj_t *obj = p->obj;
+    const plot_pen_t pen = *pen_in;
+    const lv_area_t area = p->area, box = p->box;
+    const int32_t line_h = pen.font->line_height;
+    lv_area_t seen = {0};
+    bool any = false;
+#define READ_ADD(X1, Y1, X2, Y2) do { const lv_area_t r_ = {(X1), (Y1), (X2), (Y2)}; \
+        if (!any) seen = r_; else { seen.x1 = LV_MIN(seen.x1, r_.x1); seen.y1 = LV_MIN(seen.y1, r_.y1); \
+        seen.x2 = LV_MAX(seen.x2, r_.x2); seen.y2 = LV_MAX(seen.y2, r_.y2); } any = true; } while (0)
+    if (!p->down) return false;
+    int32_t fx = p->fx < area.x1 ? area.x1 : p->fx > area.x2 ? area.x2 : p->fx;
+    const plot_series_t *lead = NULL;
+    for (int k = 0; k < p->count && !lead; k++) if (p->s[k].n) lead = &p->s[k];
+    if (!lead) return false;
+    const int at = plot_nearest(p, lead, fx);
+    fx = plot_x(p, lead, at);   /* on the point, not between two */
+    {
+        lv_draw_line_dsc_t d;
+        lv_draw_line_dsc_init(&d);
+        d.color = pen.ink;
+        d.opa = LV_OPA_50;
+        d.width = tn_px(tn, 1) > 1 ? tn_px(tn, 1) : 1;
+        d.p1.x = fx; d.p1.y = area.y1; d.p2.x = fx; d.p2.y = area.y2;
+        if (layer) lv_draw_line(layer, &d);
+        READ_ADD(fx - d.width - 1, area.y1 - 1, fx + d.width + 1, area.y2 + 1);
+    }
+    const lv_color_t ground = !layer ? pen.ink : lv_obj_get_style_bg_opa(lv_obj_get_parent(obj), 0) ? lv_obj_get_style_bg_color(lv_obj_get_parent(obj), 0) : t->card;
+    char when[40], value[PLOT_MAX][32];
+    plot_when(p, lead, at, when, sizeof when);
+    int rows = when[0] ? 1 : 0, shown[PLOT_MAX];
+    int32_t wide = when[0] ? plot_width_of(when, pen.font) : 0;
+    const int32_t dot = tn_px(tn, 4) > 2 ? tn_px(tn, 4) : 2, mark = tn_px(tn, 10);
+    int many = 0;
+    for (int k = 0; k < p->count; k++) many += p->s[k].n > 0;
+    for (int k = 0; k < p->count; k++) {
+        const plot_series_t *s = &p->s[k];
+        shown[k] = -1;
+        if (s->n == 0) continue;
+        const int i = p->timed ? plot_nearest(p, s, fx) : (s == lead ? at : plot_nearest(p, s, fx));
+        if (isnan(s->v[i])) { snprintf(value[k], sizeof value[k], "%s", "\xE2\x80\x93"); }
+        else {
+            plot_format(value[k], sizeof value[k], s->v[i], s->precision, s->unit, s->binary);
+            double top = s->v[i];
+            if (p->stacked && s->kind == PLOT_BARS) {   /* a stacked part's dot sits at its top */
+                top = 0;
+                for (int j = 0; j <= k; j++)
+                    if (p->s[j].kind == PLOT_BARS && i < p->s[j].n && !isnan(p->s[j].v[i]) && (p->s[j].v[i] >= 0) == (s->v[i] >= 0)) top += p->s[j].v[i];
+            }
+            const int32_t ring = tn_px(tn, 2) > 1 ? tn_px(tn, 2) : 1, dx = plot_x(p, s, i), dy = plot_y(p, s->right, top);
+            if (layer) plot_dot(layer, s->color, ground, dx, dy, dot, ring);
+            READ_ADD(dx - dot - ring - 1, dy - dot - ring - 1, dx + dot + ring + 1, dy + dot + ring + 1);
+        }
+        shown[k] = i;
+        const int32_t w = plot_width_of(value[k], pen.font) + (many > 1 ? mark + tn_px(tn, 6) : 0);
+        if (w > wide) wide = w;
+        rows++;
+    }
+    if (rows == 0) { if (any) *out = seen; return any; }
+    /* The label: the ink's colour, with the card's for its words, beside the line. */
+    const int32_t pad = tn_px(tn, 8), lh = line_h, bw = wide + 2 * pad, bh = rows * lh + pad;
+    int32_t bx = fx + tn_px(tn, 10);
+    if (bx + bw > box.x2) bx = fx - tn_px(tn, 10) - bw;
+    if (bx < box.x1) bx = box.x1;
+    const int32_t by = area.y1;
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    r.bg_color = pen.ink;
+    r.bg_opa = LV_OPA_COVER;
+    r.radius = OS7 ? 0 : tn_px(tn, 8);
+    lv_area_t ra = {bx, by, bx + bw - 1, by + bh - 1};
+    READ_ADD(ra.x1 - 1, ra.y1 - 1, ra.x2 + 1, ra.y2 + 1);
+    *out = seen;
+    if (!layer) return true;
+    lv_draw_rect(layer, &r, &ra);
+    int32_t y = by + pad / 2 + lh / 2;
+    if (when[0]) { plot_word(p, layer, when, pen.font, ground, LV_OPA_80, bx + pad, y, -1); y += lh; }
+    for (int k = 0; k < p->count; k++) {
+        if (shown[k] < 0) continue;
+        int32_t x = bx + pad;
+        if (many > 1) {
+            plot_rect(layer, p->s[k].color, LV_OPA_COVER, OS7 ? 0 : LV_RADIUS_CIRCLE, x, y - mark / 2, x + mark - 1, y - mark / 2 + mark - 1);
+            x += mark + tn_px(tn, 6);
+        }
+        plot_word(p, layer, value[k], pen.font, ground, LV_OPA_COVER, x, y, -1);
+        y += lh;
+    }
+    return true;
+#undef READ_ADD
 }
 
 static void plot_draw(lv_event_t *e)
@@ -5707,6 +5819,7 @@ static void plot_draw(lv_event_t *e)
     lv_obj_t *obj = lv_event_get_target_obj(e);
     lv_layer_t *layer = lv_event_get_layer(e);
     p->texts = 0;
+    p->read_shown = false;   /* until the reading is drawn again below */
     lv_area_t box;
     lv_obj_get_content_coords(obj, &box);
     const int32_t W = lv_area_get_width(&box), H = lv_area_get_height(&box);
@@ -5884,81 +5997,27 @@ static void plot_draw(lv_event_t *e)
         }
     }
 
-    /* A finger on it: a line where it is, a dot on each series, and what they were then. */
-    if (!p->down) return;
-    int32_t fx = p->fx < area.x1 ? area.x1 : p->fx > area.x2 ? area.x2 : p->fx;
-    const plot_series_t *lead = NULL;
-    for (int k = 0; k < p->count && !lead; k++) if (p->s[k].n) lead = &p->s[k];
-    if (!lead) return;
-    const int at = plot_nearest(p, lead, fx);
-    fx = plot_x(p, lead, at);   /* on the point, not between two */
-    {
-        lv_draw_line_dsc_t d;
-        lv_draw_line_dsc_init(&d);
-        d.color = pen.ink;
-        d.opa = LV_OPA_50;
-        d.width = tn_px(tn, 1) > 1 ? tn_px(tn, 1) : 1;
-        d.p1.x = fx; d.p1.y = area.y1; d.p2.x = fx; d.p2.y = area.y2;
-        lv_draw_line(layer, &d);
-    }
-    const lv_color_t ground = lv_obj_get_style_bg_opa(lv_obj_get_parent(obj), 0) ? lv_obj_get_style_bg_color(lv_obj_get_parent(obj), 0) : t->card;
-    char when[40], value[PLOT_MAX][32];
-    plot_when(p, lead, at, when, sizeof when);
-    int rows = when[0] ? 1 : 0, shown[PLOT_MAX];
-    int32_t wide = when[0] ? plot_width_of(when, pen.font) : 0;
-    const int32_t dot = tn_px(tn, 4) > 2 ? tn_px(tn, 4) : 2, mark = tn_px(tn, 10);
-    int many = 0;
-    for (int k = 0; k < p->count; k++) many += p->s[k].n > 0;
-    for (int k = 0; k < p->count; k++) {
-        const plot_series_t *s = &p->s[k];
-        shown[k] = -1;
-        if (s->n == 0) continue;
-        const int i = p->timed ? plot_nearest(p, s, fx) : (s == lead ? at : plot_nearest(p, s, fx));
-        if (isnan(s->v[i])) { snprintf(value[k], sizeof value[k], "%s", "\xE2\x80\x93"); }
-        else {
-            plot_format(value[k], sizeof value[k], s->v[i], s->precision, s->unit, s->binary);
-            double top = s->v[i];
-            if (p->stacked && s->kind == PLOT_BARS) {   /* a stacked part's dot sits at its top */
-                top = 0;
-                for (int j = 0; j <= k; j++)
-                    if (p->s[j].kind == PLOT_BARS && i < p->s[j].n && !isnan(p->s[j].v[i]) && (p->s[j].v[i] >= 0) == (s->v[i] >= 0)) top += p->s[j].v[i];
-            }
-            plot_dot(layer, s->color, ground, plot_x(p, s, i), plot_y(p, s->right, top), dot, tn_px(tn, 2) > 1 ? tn_px(tn, 2) : 1);
-        }
-        shown[k] = i;
-        const int32_t w = plot_width_of(value[k], pen.font) + (many > 1 ? mark + tn_px(tn, 6) : 0);
-        if (w > wide) wide = w;
-        rows++;
-    }
-    if (rows == 0) return;
-    /* The label: the ink's colour, with the card's for its words, beside the line. */
-    const int32_t pad = tn_px(tn, 8), lh = line_h, bw = wide + 2 * pad, bh = rows * lh + pad;
-    int32_t bx = fx + tn_px(tn, 10);
-    if (bx + bw > box.x2) bx = fx - tn_px(tn, 10) - bw;
-    if (bx < box.x1) bx = box.x1;
-    const int32_t by = area.y1;
-    lv_draw_rect_dsc_t r;
-    lv_draw_rect_dsc_init(&r);
-    r.bg_color = pen.ink;
-    r.bg_opa = LV_OPA_COVER;
-    r.radius = OS7 ? 0 : tn_px(tn, 8);
-    lv_area_t ra = {bx, by, bx + bw - 1, by + bh - 1};
-    lv_draw_rect(layer, &r, &ra);
-    int32_t y = by + pad / 2 + lh / 2;
-    if (when[0]) { plot_word(p, layer, when, pen.font, ground, LV_OPA_80, bx + pad, y, -1); y += lh; }
-    for (int k = 0; k < p->count; k++) {
-        if (shown[k] < 0) continue;
-        int32_t x = bx + pad;
-        if (many > 1) {
-            plot_rect(layer, p->s[k].color, LV_OPA_COVER, OS7 ? 0 : LV_RADIUS_CIRCLE, x, y - mark / 2, x + mark - 1, y - mark / 2 + mark - 1);
-            x += mark + tn_px(tn, 6);
-        }
-        plot_word(p, layer, value[k], pen.font, ground, LV_OPA_COVER, x, y, -1);
-        y += lh;
-    }
+    /* A finger on it: what it reads, and where that lies, for the next step to draw again only there. */
+    p->box = box;
+    p->font = pen.font;
+    p->ink = pen.ink;
+    p->read_shown = plot_reading(p, layer, &pen, &p->reading);
 }
 
 /* ---- the finger ---- */
+
+/* The finger moved, came or went: the reading is drawn again where it was and
+ * where it goes, and the graph under it only there. Before the graph is first
+ * drawn nothing is known of where things lie, and all of it is drawn. */
+static void plot_reading_moved(plot_t *p)
+{
+    if (!p->font) { lv_obj_invalidate(p->obj); return; }
+    if (p->read_shown) lv_obj_invalidate_area(p->obj, &p->reading);
+    tn_t *tn = p->tn;
+    const plot_pen_t pen = {.tn = tn, .layer = NULL, .font = p->font, .ink = p->ink, .muted = MUTED_OPA};
+    lv_area_t next;
+    if (p->down && plot_reading(p, NULL, &pen, &next)) lv_obj_invalidate_area(p->obj, &next);
+}
 
 static void plot_touch(lv_event_t *e)
 {
@@ -5978,7 +6037,7 @@ static void plot_touch(lv_event_t *e)
         return;
     }
     if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
-        if (p->down) { p->down = false; lv_obj_invalidate(p->obj); }
+        if (p->down) { p->down = false; plot_reading_moved(p); }
         return;
     }
     if (!indev) return;
@@ -5989,7 +6048,7 @@ static void plot_touch(lv_event_t *e)
     if (p->down && p->fx == at.x) return;
     p->down = true;
     p->fx = at.x;
-    lv_obj_invalidate(p->obj);
+    plot_reading_moved(p);
 }
 
 /* ---- building it ---- */

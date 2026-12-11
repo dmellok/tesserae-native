@@ -18,6 +18,10 @@
 - `"ends": "square"` on a `bar` squares its ends, track and fill alike, lying or standing as a fader. Without it, or with any other value, a bar is drawn as before (round-ended, square in `os7`). `radius` is still not read on a bar, so saved scenes that carry it look as they did.
 - `tn-render --load scene.json@ms` loads another scene at that time, as a panel changed on the screen does. It can be given more than once; `--reload` still loads the first scene.
 
+### Changed
+
+- A finger read along a graph draws the graph again only where the reading was and where it comes to: its line, the dot on each series and the label. Before, each step drew the whole graph, and on the reTerminal D1001 that was 65 to 70 ms a step, 9.5 a second. The graph's own drawing now also skips every point, bar and band outside the part being drawn, except a dashed line, whose dashes carry on from piece to piece. Read along, the graph went to about 25 a second there. Frames of a reading taken with `tn-render --drag` are the same as before, pixel for pixel.
+
 ### Fixed
 
 - A page is scaled to the glass by its exact share, not by a whole percent. A page is laid out for 480 pixels on the glass's short side and each size was scaled by a percent rounded to a whole one: on the reTerminal D1001 (800 pixels, 166.67 percent) that was 167, so the page reached past the glass by a few pixels, and a picture sized for its place came to a width the ESP32-P4's JPEG decoder cannot take (it needs a multiple of 8) and was decoded the slow way, 468 ms for a picture opened to the whole glass. Now sizes are scaled in ten-thousandths. A glass whose short side is 480, or a whole multiple of a percent of it, is unchanged.
