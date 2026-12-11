@@ -1,0 +1,63 @@
+{
+ "scene": 0,
+ "pad": 0,
+ "dots": false,
+ "pages": [
+  {
+   "id": "fade",
+   "root": {
+    "type": "box",
+    "x": 0,
+    "y": 0,
+    "w": "100%",
+    "h": "100%",
+    "fill": "#20242C",
+    "children": [
+     {
+      "type": "box",
+      "x": 24,
+      "y": 24,
+      "w": 360,
+      "h": 432,
+      "radius": 24,
+      "clip": true,
+      "children": [
+       {"type": "image", "x": 0, "y": 0, "w": 360, "h": 432, "bind": "art", "frame": false},
+       {"type": "box", "x": 0, "y": 232, "w": 360, "h": 200, "radius": 0, "fill": "#000000", "fill_opa": 0, "fill_to": "#000000", "fill_to_opa": 85, "grad": "v"},
+       {"type": "text", "x": 24, "y": 360, "w": 312, "h": 30, "font": "semibold", "font_size": 24, "color": "#FFFFFF", "text": "Fades to dark"},
+       {"type": "text", "x": 24, "y": 394, "w": 312, "h": 20, "font": "regular", "font_size": 15, "color": "#D0D4DC", "text": "fill_opa 0 to fill_to_opa 85, down"}
+      ]
+     },
+     {
+      "type": "box",
+      "x": 408,
+      "y": 24,
+      "w": 368,
+      "h": 204,
+      "radius": 24,
+      "clip": true,
+      "children": [
+       {"type": "image", "x": 0, "y": 0, "w": 368, "h": 204, "bind": "wide", "frame": false},
+       {"type": "box", "x": 0, "y": 0, "w": 368, "h": 204, "radius": 0, "fill": "#E8590C", "fill_opa": 90, "fill_to": "#E8590C", "fill_to_opa": 0, "grad": "h"},
+       {"type": "text", "x": 20, "y": 84, "w": 220, "h": 36, "font": "semibold", "font_size": 26, "color": "#FFFFFF", "text": "Across"}
+      ]
+     },
+     {
+      "type": "box",
+      "x": 408,
+      "y": 252,
+      "w": 368,
+      "h": 204,
+      "radius": 24,
+      "fill": "#2F6FEB",
+      "fill_to": "#13213D",
+      "grad": "v",
+      "children": [
+       {"type": "text", "x": 20, "y": 84, "w": 320, "h": 36, "font": "semibold", "font_size": 22, "color": "#FFFFFF", "text": "No fill_to_opa: as before"}
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -153,6 +153,9 @@ struct tn {
     lv_obj_t *sheet;             /* over the page: the screen's own sheet, pulled down from the top edge, or NULL */
     lv_draw_buf_t *sheet_page;   /* the page as it was when the sheet came down, for the slide back up, or NULL */
     bool page_kept;              /* the display's buffer holds the page as shown (tn_page_kept) */
+    bool moved;                  /* a scroll's pixels were moved (host.glass_moved): LVGL's next... */
+    lv_area_t moved_whole;       /* ...redraw of all of this... */
+    lv_area_t moved_shown;       /* ...is only of this, what came into view */
     /* While a picture stands over the page (a slide, the sheet), what changes
      * under it is noted here, so that when the picture goes without the page
      * being drawn again, only that is (tn_core.c, "Pictures that go quietly"). */
@@ -211,6 +214,16 @@ lv_color_t tn_color_on(lv_color_t c);
 
 /* Design pixels to glass pixels. */
 int32_t tn_px(const tn_t *tn, int32_t design);
+
+/* Cut what an object holds to its rounded corners, or stop cutting it (in
+ * place of lv_obj_set_style_clip_corner, so a redraw clear of the corners
+ * can still start at the object or at what it holds). */
+void tn_round_cut(lv_obj_t *o, bool on);
+
+/* The display's LV_EVENT_INVALIDATE_AREA: after a scroll's pixels were moved
+ * (host.glass_moved), LVGL's redraw of the whole scroll becomes a redraw of
+ * what came into view. */
+void tn_scroll_redraw(lv_event_t *e);
 
 /* How firm a touch is taken (the scene's "touch", set on the screen's sheet). */
 enum { TN_TOUCH_NORMAL = 0, TN_TOUCH_LIGHT, TN_TOUCH_FIRM };

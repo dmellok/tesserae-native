@@ -54,6 +54,35 @@ lv_color_t tn_color_on(lv_color_t c)
     return light > 150 ? lv_color_hex(0x15120C) : lv_color_white();
 }
 
+/* ---- corners that cut ------------------------------------------------------ */
+
+/* LVGL draws each changed area from the topmost object that covers it, and
+ * takes nothing in or under an object that cuts what it holds to its
+ * corners, even when the area is clear of them: the screen, the page and
+ * every card were then all drawn again for each frame of a scroll. Clear of
+ * the corners the cut changes nothing, so there the object answers as if it
+ * cut nothing (a plain object only; LVGL's own answer stands elsewhere). */
+static void round_cut_cover(lv_event_t *e)
+{
+    lv_cover_check_info_t *info = lv_event_get_param(e);
+    lv_obj_t *o = lv_event_get_current_target(e);
+    if (info->res != LV_COVER_RES_MASKED || lv_obj_get_class(o) != &lv_obj_class) return;
+    lv_area_t c;
+    lv_obj_get_coords(o, &c);
+    lv_area_increase(&c, lv_obj_get_style_transform_width(o, LV_PART_MAIN), lv_obj_get_style_transform_height(o, LV_PART_MAIN));
+    if (!lv_area_is_in(info->area, &c, lv_obj_get_style_radius(o, LV_PART_MAIN))) return;
+    const bool solid = lv_obj_get_style_bg_opa(o, LV_PART_MAIN) >= LV_OPA_MAX && lv_obj_get_style_opa(o, LV_PART_MAIN) >= LV_OPA_MAX &&
+                       lv_obj_get_style_bg_grad_dir(o, LV_PART_MAIN) == LV_GRAD_DIR_NONE && !lv_obj_get_style_bg_grad(o, LV_PART_MAIN);
+    info->res = solid ? LV_COVER_RES_COVER : LV_COVER_RES_NOT_COVER;
+}
+
+void tn_round_cut(lv_obj_t *o, bool on)
+{
+    lv_obj_set_style_clip_corner(o, on, 0);
+    lv_obj_remove_event_cb(o, round_cut_cover);
+    if (on) lv_obj_add_event_cb(o, round_cut_cover, LV_EVENT_COVER_CHECK, NULL);
+}
+
 /* ---- sizes and fonts ----------------------------------------------------- */
 
 int32_t tn_px(const tn_t *tn, int32_t design)
@@ -2503,7 +2532,7 @@ static void sheet_open(tn_t *tn, bool animate)
         lv_obj_set_size(box, lv_pct(100), LV_SIZE_CONTENT);
         lv_obj_set_style_pad_ver(box, gap, 0);
         lv_obj_set_style_pad_row(box, tn_px(tn, 8), 0);
-        lv_obj_set_style_clip_corner(box, true, 0);
+        tn_round_cut(box, true);
         lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
         lv_obj_t *title = sheet_words(tn, box, "Panel", FACE_REGULAR, 13, SHEET_MUTED);
         lv_obj_set_width(title, lv_pct(100));
@@ -2668,7 +2697,7 @@ static void sheet_open(tn_t *tn, bool animate)
     lv_obj_set_flex_grow(said, 1);
     lv_obj_set_style_pad_all(said, gap, 0);
     lv_obj_set_style_pad_row(said, tn_px(tn, 4), 0);
-    lv_obj_set_style_clip_corner(said, true, 0);
+    tn_round_cut(said, true);
     sheet_said(tn, said, false);
     lv_obj_t *whose = sheet_box(foot, SHEET_GROUND, 0);
     lv_obj_set_size(whose, tn_px(tn, 96), LV_SIZE_CONTENT);
@@ -2845,6 +2874,7 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     tn->clock_timer = lv_timer_create(clock_timer, 1000, tn);
     lv_display_add_event_cb(display, stale_note, LV_EVENT_INVALIDATE_AREA, tn);
     lv_display_add_event_cb(display, refr_held, LV_EVENT_REFR_REQUEST, tn);
+    lv_display_add_event_cb(display, tn_scroll_redraw, LV_EVENT_INVALIDATE_AREA, tn);
     tn->light = 100;
     tn->rest_level = 100;
     tn->rest_shown = 100;
