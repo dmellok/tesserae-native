@@ -3042,6 +3042,17 @@ typedef struct picture_s {
     int busy;
 } picture_t;
 
+/* The picture a place shows: a still's own, at the size it asked for, once
+ * that has come; until then, and for a camera, the key's newest at any size. */
+static const lv_image_dsc_t *picture_dsc(const picture_t *p)
+{
+    if (!p->plays && p->asked_w > 0 && p->asked_h > 0) {
+        const lv_image_dsc_t *own = tn_image_at(p->tn, p->key, p->asked_w, p->asked_h);
+        if (own) return own;
+    }
+    return tn_image(p->tn, p->key);
+}
+
 static void picture_opa(void *obj, int32_t v) { lv_obj_set_style_opa(obj, (lv_opa_t)v, 0); }
 static struct picture_s *s_opened_from;   /* the picture whose tap opened the one over the page */
 static void picture_live(lv_timer_t *timer);
@@ -3115,7 +3126,7 @@ static bool glass_view(const picture_t *p, lv_area_t *rect, int32_t *fx, int32_t
 {
     const tn_t *tn = p->tn;
     if (!tn->host.glass_rows || !p->plays || tn->theme.ink) return false;
-    const lv_image_dsc_t *dsc = tn_image(tn, p->key);
+    const lv_image_dsc_t *dsc = picture_dsc(p);
     if (!dsc || dsc->header.cf != LV_COLOR_FORMAT_RGB565) return false;
     lv_display_t *display = lv_obj_get_display(p->holder);
     if (lv_obj_get_screen(p->holder) != lv_display_get_screen_active(display) || lv_display_get_screen_prev(display)) return false;
@@ -3326,7 +3337,7 @@ static void glass_runs(uint16_t *px, const uint16_t *run, const uint16_t *end, i
  * written to the glass, from column `left` to column `right` of it. */
 static void glass_put(picture_t *p, int32_t from, int32_t to, int32_t left, int32_t right)
 {
-    const lv_image_dsc_t *dsc = tn_image(p->tn, p->key);
+    const lv_image_dsc_t *dsc = picture_dsc(p);
     if (!dsc || (int32_t)dsc->header.w != p->fw || (int32_t)dsc->header.h != p->fh) return;
     const int32_t w = lv_area_get_width(&p->rect), x1 = left - p->rect.x1, x2 = right - p->rect.x1;
     if (!p->rows && !(p->rows = malloc((size_t)w * GLASS_BAND * sizeof *p->rows))) return;
@@ -3399,7 +3410,7 @@ static void glass_begin(picture_t *p)
     lv_area_t rect;
     int32_t fx, fy;
     if (!glass_view(p, &rect, &fx, &fy)) return;
-    const lv_image_dsc_t *dsc = tn_image(p->tn, p->key);
+    const lv_image_dsc_t *dsc = picture_dsc(p);
     const int32_t w = lv_area_get_width(&rect), h = lv_area_get_height(&rect);
     p->band_n = (int)((h + GLASS_BAND - 1) / GLASS_BAND);
     p->bands = calloc((size_t)p->band_n, sizeof *p->bands);
@@ -3447,7 +3458,7 @@ static void glass_end(picture_t *p, bool gone)
         p->tn->host.glass_frame(p->key, p->tn->host.ctx);
         s_glass_ending = false;
     }
-    const lv_image_dsc_t *dsc = tn_image(p->tn, p->key);
+    const lv_image_dsc_t *dsc = picture_dsc(p);
     const bool quiet = s_glass_quiet;
     s_glass_quiet = true;
     if (dsc) { lv_image_set_src(p->image, dsc); lv_obj_center(p->image); }
@@ -3561,9 +3572,23 @@ static void picture_ask(picture_t *p, bool again)
     p->tn->host.image_wanted(p->key, w, h, p->tn->host.ctx);
 }
 
+/* A still shown before its own size has come (the same cover at another
+ * size, kept for another place) is scaled to fill its place, centred, as its
+ * own will: not the middle of a larger one, nor a smaller one in a frame of
+ * nothing. A camera is shown as it comes. */
+static void picture_cover(picture_t *p, const lv_image_dsc_t *dsc)
+{
+    int32_t scale = LV_SCALE_NONE;
+    const int32_t w = lv_obj_get_content_width(p->holder), h = lv_obj_get_content_height(p->holder);
+    const int32_t dw = (int32_t)dsc->header.w, dh = (int32_t)dsc->header.h;
+    if (!p->plays && w > 0 && h > 0 && dw > 0 && dh > 0 && (dw != w || dh != h))
+        scale = LV_MAX((w * LV_SCALE_NONE + dw - 1) / dw, (h * LV_SCALE_NONE + dh - 1) / dh);
+    if ((int32_t)lv_image_get_scale(p->image) != scale) lv_image_set_scale(p->image, (uint32_t)scale);
+}
+
 static void picture_show(picture_t *p)
 {
-    const lv_image_dsc_t *dsc = tn_image(p->tn, p->key);
+    const lv_image_dsc_t *dsc = picture_dsc(p);
     if (!dsc) return;
     p->waiting = false;
     if (p->direct && ((int32_t)dsc->header.w != p->fw || (int32_t)dsc->header.h != p->fh)) glass_end(p, false);
@@ -3575,6 +3600,7 @@ static void picture_show(picture_t *p)
         const bool quiet = s_glass_quiet;
         s_glass_quiet = true;
         lv_image_set_src(p->image, dsc);
+        picture_cover(p, dsc);
         lv_obj_center(p->image);
         lv_obj_invalidate(p->image);
         s_glass_quiet = quiet;
@@ -3610,7 +3636,16 @@ static void picture_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fi
     picture_ask(p, !first);
 }
 
-static void picture_sized(lv_event_t *e) { picture_ask(lv_event_get_user_data(e), false); }
+static void picture_sized(lv_event_t *e)
+{
+    picture_t *p = lv_event_get_user_data(e);
+    picture_ask(p, false);
+    const lv_image_dsc_t *shown = lv_image_get_src(p->image);
+    if (shown && !p->direct && lv_image_src_get_type(shown) == LV_IMAGE_SRC_VARIABLE) {
+        picture_cover(p, shown);
+        lv_obj_center(p->image);
+    }
+}
 static void picture_again(lv_timer_t *timer)
 {
     picture_t *p = lv_timer_get_user_data(timer);
@@ -3658,8 +3693,8 @@ static void picture_gone(lv_event_t *e)
  * the tile to the edges, and the picture is asked for at that size and shown
  * as it comes (a camera goes on playing, and has the glass to itself, so it
  * plays at its best). A tap anywhere puts it away, and so does a turn of the
- * page. While it is open the tile asks for nothing: there is one picture
- * under a key, and it is the large one. */
+ * page. While it is open the tile asks for nothing: the large one is the
+ * one looked at, and the tile's own is kept for when it is put away. */
 static picture_t *picture_of(tn_t *tn, lv_obj_t *holder);
 
 static void opened_gone(lv_event_t *e)
@@ -3813,12 +3848,26 @@ static void picture_every(tn_t *tn, lv_obj_t *holder, const cJSON *node)
     }
 }
 
-void tn_images_changed(tn_t *tn, const char *key)
+/* A picture came for a key: the places it is for show it. A place that has
+ * its own at another size keeps it, and does not fade it in again. */
+void tn_images_changed(tn_t *tn, const char *key, const lv_image_dsc_t *changed)
 {
     for (int i = 0; i < tn->binding_count; i++) {
         tn_binding_t *b = &tn->bindings[i];
-        if (b->apply == picture_apply && strcmp(b->key, key) == 0) picture_show(b->state);
+        if (b->apply == picture_apply && strcmp(b->key, key) == 0 && picture_dsc(b->state) == changed) picture_show(b->state);
     }
+}
+
+bool tn_image_held(const tn_t *tn, const char *key, const lv_image_dsc_t *dsc)
+{
+    for (int i = 0; i < tn->binding_count; i++) {
+        const tn_binding_t *b = &tn->bindings[i];
+        if (b->apply != picture_apply || strcmp(b->key, key) != 0) continue;
+        const picture_t *p = b->state;
+        if (lv_image_get_src(p->image) == dsc) return true;
+        if (p->asked_w == (int32_t)dsc->header.w && p->asked_h == (int32_t)dsc->header.h) return true;
+    }
+    return false;
 }
 
 lv_obj_t *tn_build_picture(tn_t *tn, lv_obj_t *parent, const char *key)

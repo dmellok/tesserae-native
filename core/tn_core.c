@@ -458,26 +458,60 @@ int tn_image_bytes_per_pixel(const tn_t *tn)
 
 const lv_image_dsc_t *tn_image(const tn_t *tn, const char *key)
 {
-    for (int i = 0; i < tn->image_count; i++)
-        if (strcmp(tn->images[i].key, key) == 0) return tn->images[i].px ? &tn->images[i].dsc : NULL;
+    const tn_image_t *newest = NULL;
+    for (int i = 0; i < tn->image_count; i++) {
+        const tn_image_t *slot = &tn->images[i];
+        if (slot->px && strcmp(slot->key, key) == 0 && (!newest || slot->made > newest->made)) newest = slot;
+    }
+    return newest ? &newest->dsc : NULL;
+}
+
+const lv_image_dsc_t *tn_image_at(const tn_t *tn, const char *key, int32_t w, int32_t h)
+{
+    for (int i = 0; i < tn->image_count; i++) {
+        const tn_image_t *slot = &tn->images[i];
+        if (slot->px && (int32_t)slot->dsc.header.w == w && (int32_t)slot->dsc.header.h == h && strcmp(slot->key, key) == 0)
+            return &slot->dsc;
+    }
     return NULL;
 }
 
+static void image_let_go(tn_image_t *slot)
+{
+    free(slot->px);
+    memset(slot, 0, sizeof *slot);
+}
+
+/* A key's picture at one size is kept apart from the same key at another: the
+ * cover in a tile and the cover on the page it opens were one picture, and
+ * whichever came last was shown in both places, the larger one's middle in
+ * the small tile (11 Dec 2026). */
 bool tn_take_image(tn_t *tn, const char *key, int32_t w, int32_t h, uint8_t *px)
 {
     if (!key || w <= 0 || h <= 0 || !px) { free(px); return false; }
     tn_image_t *slot = NULL;
-    for (int i = 0; i < tn->image_count; i++)
-        if (strcmp(tn->images[i].key, key) == 0) slot = &tn->images[i];
-    if (!slot) {
-        if (tn->image_count == TN_IMAGE_SLOTS) { free(px); return false; }
-        slot = &tn->images[tn->image_count++];
+    for (int i = 0; i < tn->image_count && !slot; i++) {
+        tn_image_t *s = &tn->images[i];
+        if (s->px && (int32_t)s->dsc.header.w == w && (int32_t)s->dsc.header.h == h && strcmp(s->key, key) == 0) slot = s;
+    }
+    for (int i = 0; i < tn->image_count && !slot; i++)
+        if (!tn->images[i].px) slot = &tn->images[i];
+    if (!slot && tn->image_count < TN_IMAGE_SLOTS) slot = &tn->images[tn->image_count++];
+    /* Every place is full: one that nothing asked for or shows gives way. */
+    for (int i = 0; i < tn->image_count && !slot; i++)
+        if (!tn_image_held(tn, tn->images[i].key, &tn->images[i].dsc)) {
+            image_let_go(&tn->images[i]);
+            slot = &tn->images[i];
+        }
+    if (!slot) { free(px); return false; }
+    if (!slot->px) {
         memset(slot, 0, sizeof *slot);
         snprintf(slot->key, sizeof slot->key, "%s", key);
     }
     const int bytes = tn_image_bytes_per_pixel(tn);
     uint8_t *old = slot->px;
     slot->px = px;
+    slot->made = ++tn->images_made;
     memset(&slot->dsc, 0, sizeof slot->dsc);
     slot->dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
     slot->dsc.header.cf = bytes == 1 ? LV_COLOR_FORMAT_L8 : LV_COLOR_FORMAT_RGB565;
@@ -486,8 +520,14 @@ bool tn_take_image(tn_t *tn, const char *key, int32_t w, int32_t h, uint8_t *px)
     slot->dsc.header.stride = (uint32_t)(w * bytes);
     slot->dsc.data = px;
     slot->dsc.data_size = (uint32_t)(w * h * bytes);
-    tn_images_changed(tn, key);   /* every place that shows it takes the new one */
+    tn_images_changed(tn, key, &slot->dsc);   /* every place that shows it takes the new one */
     free(old);
+    /* The key at a size nothing asks for now (the cover the size of the
+     * whole glass, opened and put away) is let go, once nothing shows it. */
+    for (int i = 0; i < tn->image_count; i++) {
+        tn_image_t *s = &tn->images[i];
+        if (s != slot && s->px && strcmp(s->key, key) == 0 && !tn_image_held(tn, key, &s->dsc)) image_let_go(s);
+    }
     return true;
 }
 
