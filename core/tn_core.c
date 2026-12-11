@@ -88,7 +88,7 @@ void tn_round_cut(lv_obj_t *o, bool on)
 int32_t tn_px(const tn_t *tn, int32_t design)
 {
     if (design == 0) return 0;
-    int32_t v = (design * tn->scale_pct + (design > 0 ? 50 : -50)) / 100;
+    int32_t v = (int32_t)(((int64_t)design * tn->scale_10k + (design > 0 ? 5000 : -5000)) / 10000);
     if (v == 0) v = design > 0 ? 1 : -1;
     return v;
 }
@@ -1577,7 +1577,7 @@ bool tn_node_at(tn_t *tn, int32_t x, int32_t y, char *path, size_t len)
     return best && root && len > 0 && path_to(root, best, path, len, 0);
 }
 
-int32_t tn_scale_pct(const tn_t *tn) { return tn->scale_pct; }
+int32_t tn_scale_pct(const tn_t *tn) { return (tn->scale_10k + 50) / 100; }
 
 /* ---- os7 patterns ----------------------------------------------------------- */
 
@@ -2966,7 +2966,7 @@ tn_t *tn_create(lv_display_t *display, tn_glass_t glass, const tn_host_t *host)
     tn->display = display;
     tn->glass = glass;
     if (host) tn->host = *host;
-    tn->scale_pct = 100;
+    tn->scale_10k = 10000;
     tn->data = cJSON_CreateObject();
     tn->alerts_away = cJSON_CreateArray();
     tn_theme_pick(&tn->theme, NULL, glass);
@@ -3248,8 +3248,12 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
         tn->stripes_px = pattern(tn, &tn->stripes, TILE, period, stripe_at);
     }
 
-    tn->scale_pct = (int32_t)(tn_num(scene, "scale", 1.0) * 100.0 * (w < h ? w : h) / 480.0);
-    if (tn->scale_pct < 25) tn->scale_pct = 25;
+    /* In ten-thousandths: in whole hundredths a glass 800 high was 166 where it
+     * is 166.67, and every size came out short. The page covered 1275 x 797 of
+     * the reTerminal D1001's 1280 x 800, and a picture 96 high was asked for at
+     * 159, which its chip's JPEG decoder will not take (11 Dec 2026). */
+    tn->scale_10k = (int32_t)(tn_num(scene, "scale", 1.0) * 10000.0 * (w < h ? w : h) / 480.0 + 0.5);
+    if (tn->scale_10k < 2500) tn->scale_10k = 2500;
 
     /* The scene's values are what shows until the host sets a key; a value the
      * host has set stays over a reload. */

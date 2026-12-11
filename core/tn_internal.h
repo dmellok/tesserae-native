@@ -89,7 +89,7 @@ struct tn {
     tn_glass_t glass;
     tn_host_t host;
     tn_theme_t theme;
-    int32_t scale_pct;   /* design pixel to glass pixel, percent */
+    int32_t scale_10k;   /* design pixel to glass pixel, in ten-thousandths */
 
     cJSON *scene;        /* the loaded document */
     cJSON *data;         /* key -> current value */
