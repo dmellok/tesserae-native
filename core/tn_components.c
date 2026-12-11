@@ -3021,6 +3021,8 @@ typedef struct picture_s {
     uint32_t again_ms;          /* how often it is asked for again, when it is (0: never) */
     bool quiet;                 /* asks for nothing: it has been tapped open, and the picture over it has its key */
     bool shown;                 /* has had a picture: the next one is a change, and fades in */
+    lv_obj_t *under;            /* the picture it had, under the one fading in over it */
+    lv_image_dsc_t under_dsc;
     bool missed;                /* let an ask go by while nobody was looking: asks when the glass wakes */
     struct picture_s *from;     /* for a picture opened to the whole glass: the one that was tapped */
     bool direct;                /* its frames go to the glass past LVGL */
@@ -3586,6 +3588,42 @@ static void picture_cover(picture_t *p, const lv_image_dsc_t *dsc)
     if ((int32_t)lv_image_get_scale(p->image) != scale) lv_image_set_scale(p->image, (uint32_t)scale);
 }
 
+#define PICTURE_FADE_MS 320
+
+static void picture_under_off(picture_t *p)
+{
+    if (!p->under) return;
+    lv_obj_add_flag(p->under, LV_OBJ_FLAG_HIDDEN);
+    lv_image_set_src(p->under, NULL);
+}
+
+static void picture_faded(lv_anim_t *a)
+{
+    picture_t *p = lv_anim_get_user_data(a);
+    if (p) picture_under_off(p);
+}
+
+/* The picture a place had, drawn under the one that takes its place until
+ * that one is all there. Faded in over nothing, the place went to what lies
+ * behind it and came back: a blink each time a still was asked for again
+ * (seen on the reTerminal D1001, 11 Dec 2026). False when it cannot be kept. */
+static bool picture_under(picture_t *p, const lv_image_dsc_t *was, int32_t scale)
+{
+    if (!was || !was->data || !tn_image_keep(p->tn, was->data, PICTURE_FADE_MS + 200)) return false;
+    if (!p->under) {
+        p->under = lv_image_create(p->holder);
+        lv_obj_remove_flag(p->under, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_move_to_index(p->under, 0);
+    }
+    lv_image_set_src(p->under, NULL);   /* the same description, with another picture in it */
+    p->under_dsc = *was;
+    lv_image_set_src(p->under, &p->under_dsc);
+    lv_image_set_scale(p->under, (uint32_t)scale);
+    lv_obj_center(p->under);
+    lv_obj_remove_flag(p->under, LV_OBJ_FLAG_HIDDEN);
+    return true;
+}
+
 static void picture_show(picture_t *p)
 {
     const lv_image_dsc_t *dsc = picture_dsc(p);
@@ -3599,23 +3637,35 @@ static void picture_show(picture_t *p)
         /* The camera's own redraw is not a change to what lies over it. */
         const bool quiet = s_glass_quiet;
         s_glass_quiet = true;
+        /* A picture that takes another's place on a lit glass (the next
+         * album's cover) comes up over a moment, over the one it replaces. A
+         * camera's frames do not: there is one every moment. */
+        const bool fade = p->shown && !p->plays && !p->tn->theme.ink;
+        const void *src = lv_image_get_src(p->image);
+        const lv_image_dsc_t *before =
+            fade && src && lv_image_src_get_type(src) == LV_IMAGE_SRC_VARIABLE ? tn_image_before(p->tn, src) : NULL;
+        const bool under = before && before != dsc && picture_under(p, before, (int32_t)lv_image_get_scale(p->image));
         lv_image_set_src(p->image, dsc);
         picture_cover(p, dsc);
         lv_obj_center(p->image);
         lv_obj_invalidate(p->image);
         s_glass_quiet = quiet;
-        /* A picture that takes another's place on a lit glass (the next
-         * album's cover) comes up over a moment. A camera's frames do not:
-         * there is one every moment. */
-        if (p->shown && !p->plays && !p->tn->theme.ink) {
+        /* With nothing to show under it, the new one is there at once. */
+        if (under) {
             lv_anim_t a;
             lv_anim_init(&a);
             lv_anim_set_var(&a, p->image);
             lv_anim_set_exec_cb(&a, picture_opa);
             lv_anim_set_values(&a, LV_OPA_TRANSP, LV_OPA_COVER);
-            lv_anim_set_duration(&a, 320);
+            lv_anim_set_duration(&a, PICTURE_FADE_MS);
             lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+            lv_anim_set_user_data(&a, p);
+            lv_anim_set_completed_cb(&a, picture_faded);
             lv_anim_start(&a);
+        } else if (fade) {
+            lv_anim_delete(p->image, picture_opa);
+            lv_obj_set_style_opa(p->image, LV_OPA_COVER, 0);
+            picture_under_off(p);
         }
         p->shown = true;
         if (p->plays) glass_begin(p);
