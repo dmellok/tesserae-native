@@ -1,0 +1,16 @@
+{"scene": 0, "theme": "dark", "pad": 0, "dots": false,
+ "data": {"level": 30, "tall": 70, "plain": 50, "full": 100, "none": 0},
+ "actions": {"level.set": {"set": "level"}, "tall.set": {"set": "tall"}},
+ "pages": [{"id": "thumbs", "root": {"type": "box", "fill": "#20202C", "children": [
+  {"type": "text", "text": "A thumb on a bar", "x": 24, "y": 16, "w": 400, "h": 28, "font_size": 22},
+  {"type": "bar", "bind": "level", "action": "level.set", "x": 24, "y": 70, "w": 420, "h": 10, "color": "#E8A018", "track": "#0C0C16", "ends": "square",
+   "thumb": {"w": 28, "h": 22, "fill": "#D8D8E8", "fill_to": "#8C8CA4", "grad": "v", "border": "#101018", "border_width": 2, "radius": 3}},
+  {"type": "bar", "bind": "plain", "x": 24, "y": 130, "w": 420, "h": 8, "color": "#0C0C16", "track": "#0C0C16",
+   "thumb": {"w": 18, "h": 18, "fill": "#FFFFFF", "radius": "full", "shadow": "#000000", "shadow_y": 2, "shadow_blur": 6, "shadow_opa": 60}},
+  {"type": "bar", "bind": "none", "x": 24, "y": 180, "w": 420, "h": 12, "thumb": {"w": 24, "h": 12}},
+  {"type": "bar", "bind": "full", "x": 24, "y": 220, "w": 420, "h": 12, "thumb": {"w": 24, "h": 12}},
+  {"type": "bar", "bind": "tall", "action": "tall.set", "x": 520, "y": 40, "w": 14, "h": 400, "color": "#C8D820", "track": "#14142A", "ends": "square",
+   "thumb": {"w": 26, "h": 20, "fill": "#D8D8E8", "fill_to": "#8C8CA4", "border": "#101018", "border_width": 2, "radius": 2}},
+  {"type": "bar", "bind": "none", "x": 600, "y": 40, "w": 14, "h": 400, "ends": "square", "thumb": {"w": 26, "h": 20}},
+  {"type": "bar", "bind": "full", "x": 680, "y": 40, "w": 14, "h": 400, "ends": "square", "thumb": {"w": 26, "h": 20}}
+ ]}}]}

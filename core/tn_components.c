@@ -2048,9 +2048,39 @@ typedef struct {
     bool held; /* a finger is on it: the host's values wait */
     void *owner; /* the switch a light's bar belongs to: its words say the level too */
     void *runs;  /* a bar that goes on by itself (runs_t), or NULL */
+    lv_obj_t *thumb;             /* what a finger takes hold of, when the scene draws one */
+    int32_t thumb_w, thumb_h;    /* its size, in glass pixels */
 } slider_t;
 
 static void toggle_paint(toggle_t *g);
+static void paint(tn_t *tn, lv_obj_t *o, const cJSON *style, lv_style_selector_t sel);
+
+/* Where the thumb stands. Its middle goes from half its length in from one
+ * end to half its length in from the other, so it never leaves the bar; across
+ * the bar it sits in the middle, and may be wider than the bar is. */
+static void thumb_place(slider_t *s)
+{
+    if (!s->thumb) return;
+    const int32_t wide = lv_obj_get_width(s->bar), tall = lv_obj_get_height(s->bar);
+    const double span = s->max - s->min;
+    double part = span > 0 ? (s->value - s->min) / span : 0;
+    if (part < 0) part = 0;
+    if (part > 1) part = 1;
+    if (tall > wide) lv_obj_set_pos(s->thumb, (wide - s->thumb_w) / 2, (int32_t)lround((1 - part) * (tall - s->thumb_h)));
+    else lv_obj_set_pos(s->thumb, (int32_t)lround(part * (wide - s->thumb_w)), (tall - s->thumb_h) / 2);
+    /* The fill ends under the thumb's middle, not short of it or past it. */
+    const int32_t whole = tall > wide ? tall : wide, len = tall > wide ? s->thumb_h : s->thumb_w;
+    if (whole > 0) lv_bar_set_value(s->bar, (int32_t)lround((part * (whole - len) + len / 2.0) * 1000 / whole), LV_ANIM_OFF);
+}
+static void thumb_resized(lv_event_t *e) { thumb_place(lv_event_get_user_data(e)); }
+/* A thumb wider than its bar is drawn past the bar's edge: the bar says how far. */
+static void thumb_reach(lv_event_t *e)
+{
+    const slider_t *s = lv_event_get_user_data(e);
+    int32_t *reach = lv_event_get_param(e);
+    const int32_t most = LV_MAX(s->thumb_w, s->thumb_h) + lv_obj_calculate_ext_draw_size(s->thumb, LV_PART_MAIN);
+    if (most > *reach) *reach = most;
+}
 
 
 static void slider_paint(slider_t *s)
@@ -2061,6 +2091,7 @@ static void slider_paint(slider_t *s)
     if (s->label) lv_label_set_text(s->label, buf);
     double span = s->max - s->min;
     lv_bar_set_value(s->bar, span > 0 ? (int32_t)((s->value - s->min) * 1000 / span) : 0, LV_ANIM_OFF);
+    thumb_place(s);
 }
 
 static void slider_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
@@ -2093,6 +2124,12 @@ static void slider_touch(lv_event_t *e)
     const int32_t wide = a.x2 - a.x1, tall = a.y2 - a.y1;
     double part = tall > wide ? (double)(a.y2 - p.y) / (double)(tall > 0 ? tall : 1)
                               : (double)(p.x - a.x1) / (double)(wide > 0 ? wide : 1);
+    if (s->thumb) {
+        /* The finger holds the thumb by its middle, which stops half a thumb short of each end. */
+        const int32_t len = tall > wide ? s->thumb_h : s->thumb_w, room = (tall > wide ? tall : wide) - len;
+        part = tall > wide ? (a.y2 - len / 2.0 - p.y) / (double)(room > 0 ? room : 1)
+                           : (p.x - a.x1 - len / 2.0) / (double)(room > 0 ? room : 1);
+    }
     if (part < 0) part = 0;
     if (part > 1) part = 1;
     double v = s->min + part * (s->max - s->min);
@@ -4871,6 +4908,26 @@ static lv_obj_t *build_bar(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (strcmp(tn_str(node, "ends", ""), "square") == 0) {
         lv_obj_set_style_radius(bar, 0, 0);
         lv_obj_set_style_radius(bar, 0, LV_PART_INDICATOR);
+    }
+    /* "thumb": {...}: a thumb on the bar where the value is, drawn with a box's
+     * look ("fill", "fill_to", "border", "radius", "shadow" ...). "w" and "h"
+     * are its size as it lies on the glass; it may be wider than the bar. */
+    const cJSON *thumb = cJSON_GetObjectItemCaseSensitive(node, "thumb");
+    lv_obj_t *k = cJSON_IsObject(thumb) ? lv_obj_create(bar) : NULL;
+    if (k) {
+        lv_obj_remove_style_all(k);
+        lv_obj_remove_flag(k, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+        s->thumb_w = tn_px(tn, (int32_t)tn_num(thumb, "w", 12));
+        s->thumb_h = tn_px(tn, (int32_t)tn_num(thumb, "h", 12));
+        lv_obj_set_size(k, s->thumb_w, s->thumb_h);
+        lv_obj_set_style_bg_color(k, tn->theme.text, 0);
+        lv_obj_set_style_bg_opa(k, LV_OPA_COVER, 0);
+        paint(tn, k, thumb, 0);
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+        s->thumb = k;
+        lv_obj_add_event_cb(bar, thumb_resized, LV_EVENT_SIZE_CHANGED, s);
+        lv_obj_add_event_cb(bar, thumb_reach, LV_EVENT_REFR_EXT_DRAW_SIZE, s);
+        lv_obj_refresh_ext_draw_size(bar);
     }
     slider_paint(s);
     /* Its own colours, when the scene gives them: the filled part and the rest. */
