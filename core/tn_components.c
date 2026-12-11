@@ -3000,8 +3000,10 @@ static lv_obj_t *build_weather(tn_t *tn, lv_obj_t *parent, const cJSON *node)
  * LVGL goes on drawing everything else as it did, and the host leaves out of
  * what LVGL flushes the part the camera has (tn_glass_rect). When the camera
  * is not plainly in view (a page is turning, something above it is see-through
- * or turned, a corner is rounded off), all of this is let go and the camera is
- * drawn the usual way until it is again. */
+ * or turned), all of this is let go and the camera is drawn the usual way until
+ * it is again. A box that rounds it off is laid on with what lies over it: its
+ * corners, in the one colour behind the box (glass_cut). Behind a box with no
+ * one colour there (a picture, a fade), it is drawn the usual way too. */
 #define GLASS_BAND 16    /* rows kept, and written, together */
 #define GLASS_DIRTY 6
 /* A band's runs lie in one block all the bands share, this many numbers
@@ -3122,8 +3124,76 @@ static void glass_hide(picture_t *p, bool hide)
     s_glass_quiet = quiet;
 }
 
+/* A box that rounds off what is in it. */
+static bool glass_rounds(const lv_obj_t *o)
+{
+    return lv_obj_get_style_radius(o, LV_PART_MAIN) != 0 && lv_obj_get_style_clip_corner(o, LV_PART_MAIN);
+}
+
+/* The one colour that lies behind a box's corners: the first thing it is in
+ * that has a background, if that is one colour all over and not rounded off
+ * where the box's corners are. False when there is no such colour. */
+static bool glass_behind(const lv_obj_t *o, lv_color_t *color)
+{
+    lv_area_t box;
+    lv_obj_get_coords(o, &box);
+    for (const lv_obj_t *a = lv_obj_get_parent(o); a; a = lv_obj_get_parent(a)) {
+        const lv_opa_t opa = lv_obj_get_style_bg_opa(a, LV_PART_MAIN);
+        if (opa <= LV_OPA_MIN) continue;
+        if (opa < LV_OPA_MAX || lv_obj_get_style_bg_grad_dir(a, LV_PART_MAIN) != LV_GRAD_DIR_NONE ||
+            lv_obj_get_style_bg_grad(a, LV_PART_MAIN) || lv_obj_get_style_bg_image_src(a, LV_PART_MAIN)) return false;
+        const int32_t r = lv_obj_get_style_radius(a, LV_PART_MAIN);
+        if (r) {
+            lv_area_t in;
+            lv_obj_get_coords(a, &in);
+            if ((box.x1 < in.x1 + r || box.x2 > in.x2 - r) && (box.y1 < in.y1 + r || box.y2 > in.y2 - r)) return false;
+        }
+        if (color) *color = lv_obj_get_style_bg_color(a, LV_PART_MAIN);
+        return true;
+    }
+    return false;
+}
+
+/* A box's rounding laid on what has been drawn over the camera in `strip`
+ * (ARGB8888, `buf`'s first row and column at the strip's corner): each pixel
+ * of its corners keeps of the camera and of what lies over it as much as the
+ * box covers there, and shows the colour behind the box in the rest. */
+static void glass_cut(const lv_obj_t *o, lv_draw_buf_t *buf, const lv_area_t *strip)
+{
+    lv_color_t behind;
+    if (!glass_behind(o, &behind)) return;
+    lv_area_t box;
+    lv_obj_get_coords(o, &box);
+    const int32_t r = LV_MIN(lv_obj_get_style_radius(o, LV_PART_MAIN), LV_MIN(lv_area_get_width(&box), lv_area_get_height(&box)) / 2);
+    if (r < 1) return;
+    for (int k = 0; k < 4; k++) {
+        const int32_t x1 = k & 1 ? box.x2 - r + 1 : box.x1, y1 = k & 2 ? box.y2 - r + 1 : box.y1;
+        const lv_area_t corner = {x1, y1, x1 + r - 1, y1 + r - 1};
+        lv_area_t in;
+        if (!lv_area_intersect(&in, &corner, strip)) continue;
+        const float cx = (float)(k & 1 ? box.x2 + 1 - r : box.x1 + r), cy = (float)(k & 2 ? box.y2 + 1 - r : box.y1 + r);
+        for (int32_t y = in.y1; y <= in.y2; y++) {
+            uint8_t *px = buf->data + (size_t)(y - strip->y1) * buf->header.stride + (size_t)(in.x1 - strip->x1) * 4;
+            const float dy = (float)y + 0.5f - cy;
+            for (int32_t x = in.x1; x <= in.x2; x++, px += 4) {
+                const float dx = (float)x + 0.5f - cx;
+                float keep = (float)r + 0.5f - sqrtf(dx * dx + dy * dy);
+                if (keep >= 1.0f) continue;
+                if (keep < 0.0f) keep = 0.0f;
+                const float a = px[3] / 255.0f, now = 1.0f - keep * (1.0f - a);
+                const float b = keep * a / now, f = (1.0f - keep) / now;
+                px[0] = (uint8_t)(px[0] * b + behind.blue * f + 0.5f);
+                px[1] = (uint8_t)(px[1] * b + behind.green * f + 0.5f);
+                px[2] = (uint8_t)(px[2] * b + behind.red * f + 0.5f);
+                px[3] = (uint8_t)(now * 255.0f + 0.5f);
+            }
+        }
+    }
+}
+
 /* Whether the camera is plainly in view, and where: its frame on the glass,
- * nothing above it see-through, turned or rounding it off. */
+ * nothing above it see-through or turned, nothing rounding it off but boxes
+ * with one colour behind them. */
 static bool glass_view(const picture_t *p, lv_area_t *rect, int32_t *fx, int32_t *fy)
 {
     const tn_t *tn = p->tn;
@@ -3150,7 +3220,7 @@ static bool glass_view(const picture_t *p, lv_area_t *rect, int32_t *fx, int32_t
         if (lv_obj_get_style_blend_mode(o, LV_PART_MAIN) != LV_BLEND_MODE_NORMAL) return false;
         if (o == p->image) continue;
         if (lv_obj_get_style_opa_layered(o, LV_PART_MAIN) < LV_OPA_MAX) return false;
-        if (lv_obj_get_style_radius(o, LV_PART_MAIN) != 0 && lv_obj_get_style_clip_corner(o, LV_PART_MAIN)) return false;
+        if (glass_rounds(o) && !glass_behind(o, NULL)) return false;
         lv_area_t in;
         lv_obj_get_coords(o, &in);
         if (!lv_area_intersect(&r, &r, &in)) return false;
@@ -3291,6 +3361,15 @@ static bool glass_over(picture_t *p, const lv_area_t *area)
                 lv_obj_t *child = lv_obj_get_child(parent, (int32_t)i);
                 if (go) lv_obj_refr(&layer, child);
                 else if (child == border) go = true;
+            }
+            /* What is in a box that rounds it off is cut by its corners before
+             * the box's own last touches go on, as LVGL draws it. */
+            if (glass_rounds(parent)) {
+                while (layer.draw_task_head) {
+                    lv_draw_dispatch_wait_for_request();
+                    lv_draw_dispatch();
+                }
+                glass_cut(parent, buf, &strip);
             }
             lv_obj_send_event(parent, LV_EVENT_DRAW_POST_BEGIN, &layer);
             lv_obj_send_event(parent, LV_EVENT_DRAW_POST, &layer);
