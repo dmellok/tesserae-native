@@ -4,6 +4,15 @@
  *             [--at ms] [--time HH:MM] [--set key=json@ms]... [--tap x,y@ms]...
  *             [--hold x,y@ms]... [--swipe x,y,x2,y2@ms]... [--key name@ms]... [--reload ms]
  *             [--frames n --every ms] [--image key=picture.ppm]... [--mark]
+ *             [--camera ms [--camera-rows n]]
+ *
+ * --camera makes the host one that writes a playing camera to its glass
+ * itself (host.glass_rows), as a device with a lit glass does: a picture that
+ * is asked for comes `ms` later, through tn_glass_frame() and tn_glass_lay()
+ * when the camera has the glass (the whole frame at once, or `n` rows at a
+ * time with --camera-rows) and as any picture when it has not. What LVGL
+ * draws where the camera is, is then left out of the picture taken. A lit
+ * glass only.
  *
  * --at is how long the scene runs before the picture is taken (animations
  * included). With --frames, out.png becomes out-000.png, out-001.png, ...
@@ -32,7 +41,41 @@ static int fixed_hour = -1, fixed_minute, fixed_second;
 static bool finger_down;
 static int finger_x, finger_y;
 
-static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) { (void)a; (void)px; lv_display_flush_ready(d); }
+static tn_t *the_tn;
+
+/* With --camera: the glass itself, which is then not what LVGL draws into.
+ * What LVGL flushes goes onto it but for the part a playing camera has, and
+ * the camera's rows are written to it as they come. */
+static uint8_t *glass_px;
+static int camera_ms = -1, camera_rows;
+static struct { bool waits; uint32_t due; char key[64]; int w, h; } camera_asked[8];
+static int camera_to_glass, camera_whole;   /* how its pictures went, said at the end */
+
+static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
+{
+    (void)px;
+    if (glass_px) {   /* drawn straight into `frame`, so the place flushed is read from there */
+        int32_t cam[4] = {0, 0, 0, 0};
+        const bool has = the_tn && tn_glass_rect(the_tn, cam);
+        for (int y = a->y1; y <= a->y2; y++) {
+            const bool in = has && y >= cam[1] && y < cam[1] + cam[3];
+            for (int x = a->x1; x <= a->x2; x++) {
+                if (in && x >= cam[0] && x < cam[0] + cam[2]) continue;
+                memcpy(glass_px + ((size_t)y * W + x) * 2, frame + ((size_t)y * W + x) * 2, 2);
+            }
+        }
+    }
+    lv_display_flush_ready(d);
+}
+
+static void glass_rows(int32_t x, int32_t y, int32_t w, int32_t rows, const uint16_t *pixels, int32_t stride, void *ctx)
+{
+    (void)ctx;
+    for (int32_t r = 0; r < rows; r++) {
+        if (y + r < 0 || y + r >= H || x < 0 || x + w > W) continue;
+        memcpy(glass_px + ((size_t)(y + r) * W + x) * 2, pixels + (size_t)r * stride, (size_t)w * 2);
+    }
+}
 
 static void pointer(lv_indev_t *indev, lv_indev_data_t *data)
 {
@@ -82,10 +125,42 @@ static void give(const char *arg)
 
 /* Without one, a picture is a ramp, so its place and size can be seen. No
  * border: a rounded frame would cut it at the corners. */
-static tn_t *the_tn;
+static void picture_made(const char *key, int32_t w, int32_t h);
+
 static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
 {
     (void)ctx;
+    if (camera_ms < 0) { picture_made(key, w, h); return; }
+    /* As from a device's server: the picture comes later, from the loop. */
+    int at = -1;
+    for (int i = 0; i < 8 && at < 0; i++)
+        if (camera_asked[i].waits && strcmp(camera_asked[i].key, key) == 0) at = i;
+    for (int i = 0; i < 8 && at < 0; i++)
+        if (!camera_asked[i].waits) at = i;
+    if (at < 0) return;
+    if (!camera_asked[at].waits) camera_asked[at].due = now_ms + (uint32_t)camera_ms;
+    camera_asked[at].waits = true;
+    snprintf(camera_asked[at].key, sizeof camera_asked[at].key, "%s", key);
+    camera_asked[at].w = w;
+    camera_asked[at].h = h;
+}
+
+/* A picture handed over the way a device hands a camera's frame over: onto
+ * the glass through the renderer when the camera has it, whole when not. */
+static void picture_hand(const char *key, int32_t w, int32_t h, uint8_t *px)
+{
+    if (glass_px && tn_glass_frame(the_tn, key, w, h)) {
+        const int32_t step = camera_rows > 0 ? camera_rows : h;
+        for (int32_t y = 0; y < h; y += step) tn_glass_lay(the_tn, y, y + step > h ? h - y : step, (uint16_t *)(void *)(px + (size_t)y * w * 2));
+        camera_to_glass++;
+        return;
+    }
+    if (glass_px) camera_whole++;
+    tn_set_image(the_tn, key, w, h, px);
+}
+
+static void picture_made(const char *key, int32_t w, int32_t h)
+{
     const int bytes = tn_image_bytes_per_pixel(the_tn);
     uint8_t *px = malloc((size_t)w * h * bytes);
     if (!px) return;
@@ -114,7 +189,7 @@ static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
                 }
             }
         }
-        tn_set_image(the_tn, key, w, h, px);
+        picture_hand(key, w, h, px);
         free(px);
         return;
     }
@@ -139,7 +214,7 @@ static void image_wanted(const char *key, int32_t w, int32_t h, void *ctx)
             }
         }
     }
-    tn_set_image(the_tn, key, w, h, px);
+    picture_hand(key, w, h, px);
     free(px);
 }
 
@@ -151,6 +226,8 @@ static void action(const char *id, const char *value, void *ctx)
 
 static void save(const char *path)
 {
+    uint8_t *const drawn = frame;
+    if (glass_px) frame = glass_px;   /* the picture taken is the glass's */
     uint8_t *rgb = malloc((size_t)W * H * 3);
     for (int i = 0; i < W * H; i++) {
         uint8_t r, g, b;
@@ -174,6 +251,7 @@ static void save(const char *path)
     }
     stbi_write_png(path, W, H, 3, rgb, W * 3);
     free(rgb);
+    frame = drawn;
 }
 
 static char *slurp(const char *path)
@@ -211,6 +289,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--frames")) { frames = atoi(v); i++; }
         else if (!strcmp(a, "--every")) { every = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--image")) { give(v); i++; }
+        else if (!strcmp(a, "--camera")) { camera_ms = atoi(v); i++; }
+        else if (!strcmp(a, "--camera-rows")) { camera_rows = atoi(v); i++; }
         else if (!strcmp(a, "--mark")) mark = true;   /* show where the glass is touched */
         else if (!strcmp(a, "--reload")) { reload_every = (uint32_t)atoi(v); i++; }   /* load the scene again every so many ms: for finding what a page leaves behind */
         else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe") || !strcmp(a, "--key")) && event_count < 64) {
@@ -247,6 +327,8 @@ int main(int argc, char **argv)
     lv_indev_set_read_cb(indev, pointer);
 
     tn_host_t host = {.action = action, .local_time = fixed_hour >= 0 ? local_time : NULL, .image_wanted = image_wanted};
+    if (camera_ms >= 0 && glass == TN_GLASS_LCD && (glass_px = calloc(1, bytes)) != NULL) host.glass_rows = glass_rows;
+    else camera_ms = -1;
     tn_t *tn = tn_create(display, glass, &host);
     the_tn = tn;
     tn_touch_mark(tn, mark);
@@ -277,6 +359,11 @@ int main(int argc, char **argv)
             finger_y = stroke[1] + (stroke[3] - stroke[1]) * done / 160;
         }
         if (finger_down && now_ms >= tap_up) { finger_down = false; stroke_from = 0; }
+        for (int i = 0; i < 8; i++) {
+            if (!camera_asked[i].waits || camera_asked[i].due > now_ms) continue;
+            camera_asked[i].waits = false;
+            picture_made(camera_asked[i].key, camera_asked[i].w, camera_asked[i].h);
+        }
         lv_timer_handler();
         if (frames > 0 && every > 0 && now_ms % every == 0 && shot < frames) {
             char path[512];
@@ -287,6 +374,7 @@ int main(int argc, char **argv)
         if (now_ms >= end) break;
     }
     if (frames == 0) save(argv[2]);
+    if (glass_px) fprintf(stderr, "camera: %d pictures to the glass through the renderer, %d handed over whole\n", camera_to_glass, camera_whole);
     tn_destroy(tn);
     free(json);
     return 0;
