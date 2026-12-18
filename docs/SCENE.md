@@ -75,13 +75,13 @@ of new firmware. `scenes/composed.json` builds a music card this way.
 | `text` | `text` or `bind`, `style`, `muted`, `align` (`left`, `center`, `right`), `roll`; or `until`, `since`, `clock_of` with `now`, `unit`, `format`, `prefix` | A line of text. With `"roll": true` a line too long for its place rolls round on a lit glass, at a reading pace (each second four fifths of its line height, at least 2 seconds round), and ends in dots on paper. `style` is `caption`, `label`, `body`, `strong`, `title`, `number` or `hero`. With `until`, `since` or `clock_of` it writes a time a value holds against the glass's own clock: see "Times a value holds". |
 | `icon` | `icon`, `size`, `muted` | An icon. |
 | `key` | `icon`, `size`, `action`, `value`, `do`, `hold`, and `bind` with `icon_on` | A round key that sends `action`. With `bind`, it shows `icon_on` while the value is on or `"playing"`. With `do` it changes that at once and `action` goes with the new value, as on a `box`; with `value` and no `do`, with that. `"hold": true`: a finger has to stay on it, and a tap does nothing, `do` included. |
-| `bar` | `bind`, `min`, `max`, `size`, `color`, `track`, `ends`, and `action` with `step` | A bar filled to a value. Its ends are round (square in `os7`); `"ends": "square"` squares them, track and fill alike, standing or lying (any other value keeps the round ends). `radius` is not read on a bar. With `action` it takes a finger and sends the new number. Given more height than width (in a free box) it stands up and fills from the foot, and the finger is read up and down. With `of` it goes on by itself: `bind` is how far something was, in seconds, when it was read, `of` a key holding the whole, `since` a key holding when it was read (unix seconds or an ISO 8601 time) and `running` a key that is on (or `"playing"`) while it goes on. Between the house's words a lit glass counts a second at a time; paper shows where it stood. A record's progress is `{"type": "bar", "bind": "pos", "of": "length", "since": "pos_at", "running": "playing"}`. `"thumb": {"w": 12, "h": 12, ...}` draws a thumb where the value is, with a box's look (`fill`, `fill_to`, `grad`, `border`, `border_width`, `radius`, `shadow`); `w` and `h` are its size as it lies on the glass, and it may be wider than the bar. Its middle stops half a thumb short of each end, and a finger holds it by its middle. Give the bar a `color` equal to its `track` for a thumb on a plain groove. |
+| `bar` | `bind`, `min`, `max`, `size`, `color`, `track`, `ends`, `action` with `step`, [`preview`, `power_key`, `times`](#room-controls) | A bar filled to a value. Its ends are round (square in `os7`); `"ends": "square"` squares them, track and fill alike, standing or lying (any other value keeps the round ends). `radius` is not read on a bar. With `action` it takes a finger and sends the new number. Given more height than width (in a free box) it stands up and fills from the foot, and the finger is read up and down. With `of` it goes on by itself: `bind` is how far something was, in seconds, when it was read, `of` a key holding the whole, `since` a key holding when it was read (unix seconds or an ISO 8601 time) and `running` a key that is on (or `"playing"`) while it goes on. Between the house's words a lit glass counts a second at a time; paper shows where it stood. A record's progress is `{"type": "bar", "bind": "pos", "of": "length", "since": "pos_at", "running": "playing"}`. `"thumb": {"w": 12, "h": 12, ...}` draws a thumb where the value is, with a box's look (`fill`, `fill_to`, `grad`, `border`, `border_width`, `radius`, `shadow`); `w` and `h` are its size as it lies on the glass, and it may be wider than the bar. Its middle stops half a thumb short of each end, and a finger holds it by its middle. Give the bar a `color` equal to its `track` for a thumb on a plain groove. |
 | `space` | `grow` | Empty room that takes what is left. |
 | `graph` | `history`, `history2`, `kind` (`line`, `area`, `step`, `bars`), `range`, `unit`, `precision`, `base`, and `series`, `stacked`, `axes`, `grid`, `legend`, `scrub` | History as a line or bars. `history2` is a second series drawn behind the first; `range` writes the highest and lowest beside it; `base` draws a line under it. With `series` it draws several, with times along its foot, a scale, a legend and a finger to read it with: see "Graphs". The `chart` card takes all of these too. |
 | `heatmap` | `bind`, `rows` (7), `gap`, `radius`, `color`, `empty` | A grid of squares, each as dark as its number is large: a year of days. Bound to a list of numbers, or a list of lists (weeks of days), read column by column. Five tones between `empty` and `color`. |
 | `stepper` | `bind`, `action`, `min`, `max`, `step`, `unit`, `precision`, `size`, `style` | A number with a large key either side. A tap shows the new number at once and sends it. |
 | `segments` | `bind`, `action`, `size`, `options` | A few choices side by side, the one in force filled. An option is a string or `{label, value, icon}`. |
-| `hue` | `bind`, `action`, `size`, `saturation` (100), and `kind: "warmth"` with `min`, `max` (kelvin) | A strip of every hue with a knob to drag. Bound to a hue in degrees or to `[hue, saturation]`; where the finger lifts it sends `[hue, saturation]`. As a warmth it runs from warm light to cool and sends a number of kelvin. |
+| `hue` | `bind`, `action`, `size`, `saturation` (100), `kind: "warmth"` with `min`, `max` (kelvin), or [`kind: "wheel"`](#colour-wheel) | A strip of every hue with a knob to drag. Bound to a hue in degrees or to `[hue, saturation]`; where the finger lifts it sends `[hue, saturation]`. As a warmth it runs from warm light to cool and sends a number of kelvin. |
 | `dial` | `bind`, `action`, `min`, `max`, `step`, `precision`, `start` (135), `end` (45), `width` (12), `color`, `track`, `knob` | A ring with a knob a finger takes round: a thermostat, a volume, a dimmer. Whatever else shows the value follows the finger; where it lifts the number is sent. |
 | `entry` | `bind`, `action`, `kind` (`text`, `number`, `pin`), `hint`, `title`, `icon`, `max`, `size`, `w` | A field to type in. It shows the value under `bind`, or its `hint`. A tap brings keys up over the page: letters, with figures and signs behind `123`, or a pad of figures for a `number` or a `pin`. The key with the tick writes what was typed under `bind` and sends `action` with it (a string, or a number for `number`); the cross, or a touch beside the keys, puts them away with nothing sent. A `pin` is shown as dots, is sent with `action` and is never kept as a value; with `max` it is sent as its last figure goes in. `title` is what stands over the keys (the `hint` if there is none). |
 
@@ -95,6 +95,65 @@ blank much of the time. One line is about 1.2 times `font_size` for `regular`, `
 `pixel-bold` (24 at 20, 29 at 24, 38 at 32), 1.25 times for `outfit` and `condensed`, and 1.4 times for `dot` (28 at
 20, 34 at 24). Give a rolling text in a face of its own an `h` of that much: without `h` its height is the line of the
 style it was made in (`body` unless `style` says otherwise), not of its `font_size`.
+
+### Room controls
+
+[Room controls](../scenes/room-controls.json) uses local values for a lamp, a fan and a playback bar.
+All five options below are opt-in. The scene needs no device credentials.
+
+#### Colour wheel
+
+```json
+{"type": "hue", "kind": "wheel", "w": 220, "h": 220, "size": 14,
+ "bind": "colour", "action": "colour.set"}
+```
+
+The wheel reads and sends `[hue, saturation]`. Red is on the right, green at the upper left and blue
+at the lower left. Hue increases counterclockwise in degrees. Saturation runs from 0 at the white centre
+to 100 at the rim. A press in a transparent corner leaves the wheel alone. A drag past the rim keeps
+saturation at 100. Lifting sends one pair of integers. Brightness stays on its own control.
+
+The disc fits the shorter side of its box. Leave room around it for the knob, whose diameter is
+`size` plus 12 design pixels. Each wheel keeps up to 144 KiB of pixel data while its page is built. On paper the
+wheel is drawn with an edge, but its hues are greys there: use `segments` to choose a colour on paper.
+A smaller texture is tried when memory is short. Use the hue strip on memory-constrained boards.
+
+#### Level and speed
+
+```json
+{"type": "bar", "bind": "speed", "action": "speed.set", "preview": true, "power_key": "fan"}
+```
+
+- `preview` on a lit glass updates numeric `text` nodes bound to the same key as the finger moves.
+  The scene value stays at the last committed reading until release. A cancelled drag restores the reading
+  and sends nothing.
+- `power_key` names a separate switch. While off, the bar rests at `min` and keeps the last bound level
+  for when the switch comes back on. Changing the switch alone sends no level action. Display the switch
+  state separately when a text label should say “Off”.
+
+These options apply to level bars without `of`. A bar with an `action` still sends just once on release.
+
+```json
+{"type": "icon", "icon": "fan", "motion": {"kind": "spin", "bind": "fan",
+ "speed_key": "speed", "period": 3000, "period_at_100": 600}}
+```
+
+`bind` still starts and stops the spin. `speed_key` names a separate percentage, clamped to 0–100.
+The period interpolates linearly from `period` to `period_at_100` in milliseconds per turn, with a
+100 ms minimum. Here 50% gives 1800 ms per turn. Changes keep the current angle. A missing or nonnumeric
+speed uses `period`. Without `period_at_100` the period stays constant. The spin stays still on paper.
+
+#### Playback time
+
+```json
+{"type": "bar", "bind": "position", "of": "duration", "since": "updated",
+ "running": "playing", "times": true}
+```
+
+`times` adds an elapsed / total caption below a progress bar. Allow space for an 8-pixel gap and one
+caption line in the parent. The caption follows the existing playback clock, including pause and the
+end of the track. Each time gains an hour field at one hour. The caption clears when the position
+is missing or negative, or the duration is missing or nonpositive.
 
 ### Times a value holds
 
@@ -232,7 +291,7 @@ least):
 
 | Kind | Period | Movement |
 |---|---|---|
-| `spin` | 1600 | One whole turn clockwise about its middle. |
+| `spin` | 1600 | One whole turn clockwise about its middle. [`speed_key` and `period_at_100`](#level-and-speed) vary the period with a percentage. |
 | `pulse` | 1800 | Grows to 114% (scale 256 to 292) and back; it never shrinks below its size. |
 | `beat` | 1200 | Two swells in the first 40% of the period, to 119% and then 111%, then still. |
 | `swing` | 2400 | Turns 14 degrees either way about its middle. |

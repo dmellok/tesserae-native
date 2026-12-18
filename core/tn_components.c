@@ -2045,6 +2045,8 @@ typedef struct {
     int precision;
     char action[48];
     char key[64];
+    const char *power_key;       /* mask the level while off, keeping the last reading */
+    bool preview;
     bool held; /* a finger is on it: the host's values wait */
     void *owner; /* the switch a light's bar belongs to: its words say the level too */
     void *runs;  /* a bar that goes on by itself (runs_t), or NULL */
@@ -2083,6 +2085,12 @@ static void thumb_reach(lv_event_t *e)
 }
 
 
+/* Overflow alone still clips children at the parent's extended draw area. */
+static void extra_reach(lv_event_t *e)
+{
+    lv_event_set_ext_draw_size(e, (int32_t)(intptr_t)lv_event_get_user_data(e));
+}
+
 static void slider_paint(slider_t *s)
 {
     if (s->owner) toggle_paint(s->owner);
@@ -2094,12 +2102,13 @@ static void slider_paint(slider_t *s)
     thumb_place(s);
 }
 
-static void slider_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+static void slider_read(slider_t *s, const cJSON *value, bool first)
 {
-    (void)tn; (void)first;
-    slider_t *s = b->state;
-    if (s->held || !cJSON_IsNumber(value)) return;
-    s->value = value->valuedouble;
+    tn_t *tn = s->tn;
+    if (s->held) return;
+    if (s->power_key && (!truthy(tn_value(tn, s->power_key)) || !cJSON_IsNumber(value))) s->value = s->min;
+    else if (cJSON_IsNumber(value)) s->value = value->valuedouble;
+    else return;
     slider_paint(s);
     if (tn->theme.motion && !first) {
         /* A value that arrives is eased to, so a stream of them reads as movement. */
@@ -2109,10 +2118,43 @@ static void slider_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fir
     }
 }
 
+static void slider_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)tn;
+    slider_read(b->state, value, first);
+}
+
+static void slider_power(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)value;
+    slider_t *s = *(slider_t **)b->state;
+    if (!first) slider_read(s, tn_value(tn, s->key), false);
+}
+
+/* A preview goes straight to the numeric text reading the same key. It
+ * must not change saved data, move a page bound to that key or run actions. */
+static void slider_preview(slider_t *s, const cJSON *value)
+{
+    for (int i = 0; i < s->tn->binding_count; i++) {
+        tn_binding_t *b = &s->tn->bindings[i];
+        if (b->apply == label_fmt_apply && strcmp(b->key, s->key) == 0)
+            label_fmt_apply(s->tn, b, value, true);   /* no count-up during a drag */
+    }
+}
+
 static void slider_touch(lv_event_t *e)
 {
     slider_t *s = lv_event_get_user_data(e);
     lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_PRESS_LOST) {
+        const cJSON *value = tn_value(s->tn, s->key);
+        s->held = false;
+        s->value = s->min;
+        if (cJSON_IsNumber(value) || s->power_key) slider_read(s, value, true);
+        else slider_paint(s);
+        if (s->preview) slider_preview(s, value);
+        return;
+    }
     lv_indev_t *indev = lv_indev_active();
     if (!indev) return;
     lv_point_t p;
@@ -2137,7 +2179,11 @@ static void slider_touch(lv_event_t *e)
     s->held = code != LV_EVENT_RELEASED;
     /* A glass of paper prints once, where the finger lifts; a lit one follows it. */
     if (code == LV_EVENT_RELEASED || s->tn->theme.motion) {
-        s->value = v;
+        if (s->preview && (s->value != v || code != LV_EVENT_PRESSING)) {
+            const cJSON sample = {.type = cJSON_Number, .valuedouble = v};
+            slider_preview(s, &sample);
+        }
+        s->value = !s->held && s->power_key && !truthy(tn_value(s->tn, s->power_key)) ? s->min : v;
         slider_paint(s);
     }
     if (code == LV_EVENT_RELEASED) {
@@ -4815,7 +4861,7 @@ static void tint(tn_t *tn, lv_obj_t *o, const cJSON *node, const char *key, tint
  *   "since"    a key: when "bind" was read, as unix seconds or an ISO 8601 time
  *   "running"  a key: it goes on only while this is on (or "playing")
  */
-typedef struct { slider_t *s; lv_timer_t *tick; char of[64], since[64], running[64]; } runs_t;
+typedef struct { slider_t *s; lv_timer_t *tick; lv_obj_t *times; char of[64], since[64], running[64]; } runs_t;
 typedef struct { runs_t *r; } runs_ref_t;
 
 /* Days from 1970-01-01 to a date of the common calendar. */
@@ -4842,6 +4888,13 @@ static double when_of(const cJSON *v)
     return t;
 }
 
+static void playback_time(char *out, size_t len, double seconds)
+{
+    const int t = (int)fmin(INT32_MAX, fmax(0, seconds));
+    if (t >= 3600) snprintf(out, len, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+    else snprintf(out, len, "%d:%02d", t / 60, t % 60);
+}
+
 static void runs_update(runs_t *r)
 {
     slider_t *s = r->s;
@@ -4858,6 +4911,17 @@ static void runs_update(runs_t *r)
     if (on && since > 0 && now > 1600000000 && now > since) value += now - since;
     s->value = value < 0 ? 0 : value > s->max ? s->max : value;
     slider_paint(s);
+    if (r->times) {
+        char label[40] = "";
+        if (cJSON_IsNumber(at) && at->valuedouble >= 0 && cJSON_IsNumber(of) && of->valuedouble > 0) {
+            char elapsed[16], total[16];
+            playback_time(elapsed, sizeof elapsed, s->value);
+            playback_time(total, sizeof total, s->max);
+            snprintf(label, sizeof label, "%s / %s", elapsed, total);
+        }
+        const char *shown = lv_label_get_text(r->times);
+        if (!shown || strcmp(shown, label) != 0) lv_label_set_text(r->times, label);
+    }
 }
 
 static void runs_tick(lv_timer_t *t) { runs_update(lv_timer_get_user_data(t)); }
@@ -4939,13 +5003,34 @@ static lv_obj_t *build_bar(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     const char *of = tn_str(node, "of", NULL);
     runs_t *r = of ? calloc(1, sizeof *r) : NULL;
     if (!r) {
-        tn_bind(tn, tn_str(node, "bind", ""), bar, slider_apply, s);
+        s->power_key = tn_str(node, "power_key", NULL);
+        s->preview = s->key[0] && tn->theme.motion && tn_flag(node, "preview", false);
+        if (!tn_bind(tn, s->key, bar, slider_apply, s)) { lv_obj_delete(bar); return NULL; }
+        if (s->preview || s->power_key) lv_obj_add_event_cb(bar, slider_touch, LV_EVENT_PRESS_LOST, s);
+        if (s->power_key) {
+            slider_t **ref = malloc(sizeof *ref);
+            if (ref) {
+                *ref = s;
+                tn_bind(tn, s->power_key, bar, slider_power, ref);
+            }
+        }
         return bar;
     }
     /* It goes on by itself. Each binding frees its own state when the bar goes:
      * the bar's, this, and one small pointer for each further key. */
     r->s = s;
     s->runs = r;
+    if (tn_flag(node, "times", false)) {
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+        r->times = lv_label_create(bar);
+        lv_obj_set_style_text_font(r->times, tn_font(tn, TN_TYPE_CAPTION), 0);
+        lv_obj_set_style_text_color(r->times, tn->theme.text, 0);
+        lv_obj_set_y(r->times, lv_pct(100));
+        lv_obj_set_style_translate_y(r->times, tn_px(tn, 8), 0);
+        const int32_t reach = tn_px(tn, 8) + lv_font_get_line_height(tn_font(tn, TN_TYPE_CAPTION));
+        lv_obj_add_event_cb(bar, extra_reach, LV_EVENT_REFR_EXT_DRAW_SIZE, (void *)(intptr_t)reach);
+        lv_obj_refresh_ext_draw_size(bar);
+    }
     snprintf(r->of, sizeof r->of, "%s", of);
     snprintf(r->since, sizeof r->since, "%s", tn_str(node, "since", ""));
     snprintf(r->running, sizeof r->running, "%s", tn_str(node, "running", ""));
@@ -4953,8 +5038,8 @@ static lv_obj_t *build_bar(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         r->tick = lv_timer_create(runs_tick, 1000, r);
         if (r->tick) lv_obj_add_event_cb(bar, runs_tick_gone, LV_EVENT_DELETE, r->tick);
     }
-    tn_bind(tn, tn_str(node, "bind", ""), bar, runs_bar_apply, s);
-    tn_bind(tn, r->of, bar, runs_apply, r);
+    if (!tn_bind(tn, s->key, bar, runs_bar_apply, s)) { lv_obj_delete(bar); free(r); return NULL; }
+    if (!tn_bind(tn, r->of, bar, runs_apply, r)) { lv_obj_delete(bar); return NULL; }
     runs_follow(tn, bar, r, r->since);
     runs_follow(tn, bar, r, r->running);
     return bar;
@@ -7465,7 +7550,7 @@ static void holds(tn_t *tn, lv_obj_t *made, const cJSON *node)
  * saturation] for a hue, a number of kelvin for a warmth. */
 typedef struct {
     tn_t *tn;
-    lv_obj_t *root, *knob;
+    lv_obj_t *root, *knob, *wheel;
     bool warmth, held;
     double value, min, max;
     int saturation;
@@ -7486,8 +7571,81 @@ static double hue_part(const hue_t *h)
     return span > 0 ? (h->value - h->min) / span : 0;
 }
 
+/* Angle increases counterclockwise from red at the right. Use the same
+ * conversion for the disc and the finger, including the white centre. */
+static void wheel_hs(float x, float y, float radius, int *hue, int *sat)
+{
+    /* Even-sided wheels have their centre between four pixels. */
+    *sat = x*x + y*y <= .5f ? 0 : (int)roundf(fminf(100, 100 * sqrtf(x*x + y*y) / radius));
+    *hue = *sat ? ((int)roundf(atan2f(-y, x) * 57.2957795f) + 360) % 360 : 0;
+}
+
+static void wheel_gone(lv_event_t *e) { lv_draw_buf_destroy(lv_event_get_user_data(e)); }
+
+/* Paint once. Transparent corners work over any card. Bound the cost to
+ * 144 KiB and try smaller textures if memory is short. */
+static lv_obj_t *wheel_image(lv_obj_t *root, int32_t side)
+{
+    side = LV_CLAMP(32, side, 192);
+    lv_draw_buf_t *buf;
+    while (!(buf = lv_draw_buf_create(side, side, LV_COLOR_FORMAT_ARGB8888, 0))) {
+        side /= 2;
+        if (side < 24) return NULL;
+    }
+    const float r = (side - 1) * .5f;
+    for (int32_t y = 0; y < side; y++) {
+        lv_color32_t *row = (lv_color32_t *)(buf->data + y * buf->header.stride);
+        for (int32_t x = 0; x < side; x++) {
+            const float dx = x - r, dy = y - r;
+            if (dx*dx + dy*dy > r*r) { row[x] = (lv_color32_t){0}; continue; }
+            int hue, sat;
+            wheel_hs(dx, dy, r, &hue, &sat);
+            const float edge = fminf(1, (r*r - dx*dx - dy*dy) / (2*r));
+            row[x] = lv_color_to_32(lv_color_hsv_to_rgb((uint16_t)hue, (uint8_t)sat, 100), (lv_opa_t)(edge * 255));
+        }
+    }
+    lv_obj_t *img = lv_image_create(root);
+    lv_obj_remove_flag(img, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_image_set_src(img, buf);
+    lv_obj_center(img);
+    lv_obj_add_event_cb(img, wheel_gone, LV_EVENT_DELETE, buf);
+    return img;
+}
+
+/* A rectangular placement takes the largest inscribed circle. A swipe
+ * beginning in a corner is still the page's gesture. */
+static float wheel_point(lv_obj_t *root, const lv_point_t *p, float *x, float *y)
+{
+    lv_area_t a;
+    lv_obj_get_content_coords(root, &a);
+    *x = p->x - (a.x1 + a.x2) * .5f;
+    *y = p->y - (a.y1 + a.y2) * .5f;
+    return (LV_MIN(lv_area_get_width(&a), lv_area_get_height(&a)) - 1) * .5f;
+}
+
+static void wheel_hit(lv_event_t *e)
+{
+    lv_hit_test_info_t *hit = lv_event_get_hit_test_info(e);
+    float x, y;
+    const float r = wheel_point(lv_event_get_target_obj(e), hit->point, &x, &y);
+    if (r <= 0 || x*x + y*y > r*r) hit->res = false;
+}
+
 static void hue_paint(hue_t *h)
 {
+    if (h->wheel) {
+        const int32_t w = lv_obj_get_content_width(h->root), height = lv_obj_get_content_height(h->root);
+        const int32_t side = LV_MIN(w, height);
+        if (side < 2) return;
+        const lv_draw_buf_t *buf = lv_image_get_src(h->wheel);
+        const uint32_t scale = (uint32_t)side * LV_SCALE_NONE / buf->header.w;
+        if ((uint32_t)lv_image_get_scale(h->wheel) != scale) lv_image_set_scale(h->wheel, scale);
+        const float a = (float)h->value * .01745329252f;
+        const float d = (side - 1) * .005f * h->saturation;
+        lv_obj_align(h->knob, LV_ALIGN_CENTER, (int32_t)roundf(d*cosf(a)), (int32_t)roundf(-d*sinf(a)));
+        lv_obj_set_style_bg_color(h->knob, lv_color_hsv_to_rgb((uint16_t)h->value, (uint8_t)h->saturation, 100), 0);
+        return;
+    }
     const int32_t room = lv_obj_get_content_width(h->root) - lv_obj_get_width(h->knob);
     lv_obj_set_x(h->knob, (int32_t)(hue_part(h) * (room > 0 ? room : 0)));
     lv_obj_set_style_bg_color(h->knob, hue_color(h, hue_part(h)), 0);
@@ -7511,14 +7669,25 @@ static void hue_draw(lv_event_t *e)
     }
 }
 
+static void hue_read(hue_t *h, const cJSON *value)
+{
+    if (h->held) return;
+    const cJSON *angle = cJSON_IsArray(value) ? cJSON_GetArrayItem(value, 0) : value;
+    if (!cJSON_IsNumber(angle)) return;
+    if (h->wheel) {
+        if (!cJSON_IsArray(value)) return;
+        const cJSON *sat = cJSON_GetArrayItem(value, 1);
+        if (!cJSON_IsNumber(sat)) return;
+        h->saturation = (int)round(fmin(100, fmax(0, sat->valuedouble)));
+        h->value = fmin(360, fmax(0, angle->valuedouble));
+    } else h->value = angle->valuedouble;
+    hue_paint(h);
+}
+
 static void hue_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
 {
     (void)tn; (void)first;
-    hue_t *h = b->state;
-    if (cJSON_IsArray(value)) value = cJSON_GetArrayItem(value, 0);   /* [hue, saturation], as Home Assistant has it */
-    if (h->held || !cJSON_IsNumber(value)) return;
-    h->value = value->valuedouble;
-    hue_paint(h);
+    hue_read(b->state, value);
 }
 
 static void hue_touch(lv_event_t *e)
@@ -7526,21 +7695,33 @@ static void hue_touch(lv_event_t *e)
     hue_t *h = lv_event_get_user_data(e);
     const lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_SIZE_CHANGED) { hue_paint(h); return; }
+    if (code == LV_EVENT_PRESS_LOST) {
+        h->held = false;
+        hue_read(h, tn_value(h->tn, h->key));
+        return;
+    }
     lv_indev_t *indev = lv_indev_active();
     if (!indev) return;
     lv_point_t p;
     lv_indev_get_point(indev, &p);
-    lv_area_t a;
-    lv_obj_get_content_coords(h->root, &a);
-    const int32_t half = lv_obj_get_width(h->knob) / 2;
-    const int32_t room = lv_area_get_width(&a) - 2 * half;
-    double part = (double)(p.x - a.x1 - half) / (double)(room > 0 ? room : 1);
-    if (part < 0) part = 0;
-    if (part > 1) part = 1;
     h->held = code != LV_EVENT_RELEASED;
     /* Paper prints once, where the finger lifts; a lit glass follows it. */
     if (code == LV_EVENT_RELEASED || h->tn->theme.motion) {
-        h->value = round(h->min + part * (h->max - h->min));
+        if (h->wheel) {
+            float x, y;
+            const float r = wheel_point(h->root, &p, &x, &y);
+            if (r <= 0) return;
+            int hue;
+            wheel_hs(x, y, r, &hue, &h->saturation);
+            h->value = hue;
+        } else {
+            lv_area_t a;
+            lv_obj_get_content_coords(h->root, &a);
+            const int32_t half = lv_obj_get_width(h->knob) / 2;
+            const int32_t room = lv_area_get_width(&a) - 2 * half;
+            const double part = (double)(p.x - a.x1 - half) / (double)(room > 0 ? room : 1);
+            h->value = round(h->min + LV_CLAMP(0, part, 1) * (h->max - h->min));
+        }
         hue_paint(h);
     }
     if (code == LV_EVENT_RELEASED) {
@@ -7579,22 +7760,45 @@ static lv_obj_t *build_hue(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_size(root, lv_pct(100), knob);
     lv_obj_add_flag(root, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(root, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN);
-    lv_obj_set_ext_click_area(root, tn_px(tn, 10));
+    if (strcmp(tn_str(node, "kind", ""), "wheel") == 0) {
+        const double w = tn_num(node, "w", 192), height = tn_num(node, "h", w);
+        const int32_t side = tn_px(tn, (int32_t)fmin(4096, fmax(1, fmin(w, height))));
+        lv_obj_set_size(root, side, side);
+        h->wheel = wheel_image(root, side);
+        if (!h->wheel) { lv_obj_delete(root); free(h); return NULL; }
+        h->value = 0;
+        h->saturation = 0;
+        lv_obj_add_flag(root, LV_OBJ_FLAG_OVERFLOW_VISIBLE | LV_OBJ_FLAG_ADV_HITTEST);
+        lv_obj_add_event_cb(root, extra_reach, LV_EVENT_REFR_EXT_DRAW_SIZE, (void *)(intptr_t)knob);
+        lv_obj_refresh_ext_draw_size(root);
+        lv_obj_add_event_cb(root, wheel_hit, LV_EVENT_HIT_TEST, NULL);
+        lv_obj_add_event_cb(root, hue_touch, LV_EVENT_PRESS_LOST, h);
+        /* On paper the disc's pale patches open onto the page, so it gets an
+         * edge there, as the strip does. */
+        if (t->ink) {
+            lv_obj_set_style_radius(root, LV_RADIUS_CIRCLE, 0);
+            lv_obj_set_style_border_width(root, tn_px(tn, 2), 0);
+            lv_obj_set_style_border_color(root, t->text, 0);
+            lv_obj_set_style_border_post(root, true, 0);
+        }
+    } else {
+        lv_obj_set_ext_click_area(root, tn_px(tn, 10));
 
-    /* The strip is cut to its rounded ends by what holds it. */
-    lv_obj_t *ends = box(root);
-    lv_obj_set_size(ends, lv_pct(100), size);
-    lv_obj_align(ends, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_set_style_radius(ends, LV_RADIUS_CIRCLE, 0);
-    tn_round_cut(ends, true);
-    if (t->ink) {
-        lv_obj_set_style_border_width(ends, tn_px(tn, 2), 0);
-        lv_obj_set_style_border_color(ends, t->text, 0);
-        lv_obj_set_style_border_post(ends, true, 0);
+        /* The strip is cut to its rounded ends by what holds it. */
+        lv_obj_t *ends = box(root);
+        lv_obj_set_size(ends, lv_pct(100), size);
+        lv_obj_align(ends, LV_ALIGN_LEFT_MID, 0, 0);
+        lv_obj_set_style_radius(ends, LV_RADIUS_CIRCLE, 0);
+        tn_round_cut(ends, true);
+        if (t->ink) {
+            lv_obj_set_style_border_width(ends, tn_px(tn, 2), 0);
+            lv_obj_set_style_border_color(ends, t->text, 0);
+            lv_obj_set_style_border_post(ends, true, 0);
+        }
+        lv_obj_t *strip = box(ends);
+        lv_obj_set_size(strip, lv_pct(100), lv_pct(100));
+        lv_obj_add_event_cb(strip, hue_draw, LV_EVENT_DRAW_MAIN, h);
     }
-    lv_obj_t *strip = box(ends);
-    lv_obj_set_size(strip, lv_pct(100), lv_pct(100));
-    lv_obj_add_event_cb(strip, hue_draw, LV_EVENT_DRAW_MAIN, h);
 
     lv_obj_t *k = box(root);
     h->knob = k;
@@ -7612,7 +7816,7 @@ static lv_obj_t *build_hue(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_add_event_cb(root, hue_touch, LV_EVENT_PRESSING, h);
     lv_obj_add_event_cb(root, hue_touch, LV_EVENT_RELEASED, h);
     lv_obj_add_event_cb(root, hue_touch, LV_EVENT_SIZE_CHANGED, h);
-    tn_bind(tn, tn_str(node, "bind", ""), root, hue_apply, h);
+    if (!tn_bind(tn, h->key, root, hue_apply, h)) { lv_obj_delete(root); return NULL; }
     hue_paint(h);
     return root;
 }
@@ -8557,11 +8761,30 @@ static void lively_step(void *var, int32_t v)   /* v: thousandths of the period 
     }
 }
 
-static void lively_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+/* The on/off binding and the speed change independently. Keep the angle
+ * and any outstanding delay when the period changes during a turn. */
+static void lively_update(tn_t *tn, lively_t *m)
 {
-    (void)first;
-    lively_t *m = b->state;
-    const bool run = tn->theme.motion && (b->key[0] == 0 || value_is(m->spec, value));
+    const char *gate = tn_str(m->spec, "bind", "");
+    const bool run = tn->theme.motion && (!gate[0] || value_is(m->spec, tn_value(tn, gate)));
+    int32_t period = m->period;
+    const char *speed = m->kind == LIVELY_SPIN ? tn_str(m->spec, "speed_key", NULL) : NULL;
+    if (speed && run) {
+        const cJSON *v = tn_value(tn, speed);
+        if (cJSON_IsNumber(v)) {
+            const double end = tn_num(m->spec, "period_at_100", period);
+            const double fraction = LV_CLAMP(0., v->valuedouble / 100., 1.);
+            period = (int32_t)fmin(INT32_MAX, fmax(100, period + fraction * (end - period)));
+        }
+        if (m->running) {
+            lv_anim_t *a = lv_anim_get(m, lively_step);
+            if (a && a->duration > 0 && a->duration != period) {
+                if (a->act_time > 0)
+                    a->act_time = (int32_t)((int64_t)LV_MIN(a->act_time, a->duration) * period / a->duration);
+                lv_anim_set_duration(a, (uint32_t)period);
+            }
+        }
+    }
     if (run == m->running) return;
     m->running = run;
     lv_anim_delete(m, lively_step);
@@ -8571,11 +8794,23 @@ static void lively_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fir
     lv_anim_set_var(&a, m);
     lv_anim_set_exec_cb(&a, lively_step);
     lv_anim_set_values(&a, 0, 1000);
-    lv_anim_set_duration(&a, (uint32_t)m->period);
+    lv_anim_set_duration(&a, (uint32_t)period);
     lv_anim_set_delay(&a, (uint32_t)m->delay);
     lv_anim_set_path_cb(&a, lv_anim_path_linear);
     lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
     lv_anim_start(&a);
+}
+
+static void lively_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)value; (void)first;
+    lively_update(tn, b->state);
+}
+
+static void lively_speed(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
+{
+    (void)value;
+    if (!first) lively_update(tn, *(lively_t **)b->state);
 }
 
 static void lively(tn_t *tn, lv_obj_t *o, const cJSON *node)
@@ -8596,14 +8831,22 @@ static void lively(tn_t *tn, lv_obj_t *o, const cJSON *node)
     m->obj = o;
     m->spec = spec;
     m->kind = kind;
-    m->period = (int32_t)tn_num(spec, "period", KINDS[kind].period);
-    if (m->period < 100) m->period = 100;
+    m->period = (int32_t)fmin(INT32_MAX, fmax(100, tn_num(spec, "period", KINDS[kind].period)));
     m->delay = (int32_t)tn_num(spec, "delay", 0);
     m->reach = tn_px(tn, kind == LIVELY_BOUNCE ? 10 : 4);
     /* It turns and swells about its middle. */
     lv_obj_set_style_transform_pivot_x(o, lv_pct(50), 0);
     lv_obj_set_style_transform_pivot_y(o, lv_pct(50), 0);
-    tn_bind(tn, tn_str(spec, "bind", ""), o, lively_apply, m);   /* the binding owns m, and ends its animation */
+    /* Only the first binding owns m and ends its animation. */
+    if (!tn_bind(tn, tn_str(spec, "bind", ""), o, lively_apply, m)) return;
+    const char *speed = kind == LIVELY_SPIN ? tn_str(spec, "speed_key", NULL) : NULL;
+    if (speed) {
+        lively_t **ref = malloc(sizeof *ref);
+        if (ref) {
+            *ref = m;
+            tn_bind(tn, speed, o, lively_speed, ref);
+        }
+    }
 }
 
 /* ---- entry: a field, and the keys that fill it ----------------------------------

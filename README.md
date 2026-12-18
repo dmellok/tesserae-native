@@ -36,6 +36,15 @@ Host:
 `--set key=json@ms` sets a value at a time, `--tap x,y@ms` taps, `--frames n --every ms` writes a sequence,
 `--asks` prints each picture the scene asks for and when.
 
+To run the [room controls](docs/SCENE.md#room-controls) example and its host regression test,
+enable `BUILD_TESTING` in the host build.
+
+    cmake -S . -B build -DBUILD_TESTING=ON
+    cmake --build build
+    (cd build && ctest --output-on-failure)
+    mkdir -p out
+    ./build/tn-render scenes/room-controls.json out/controls.png --size 768x480 --glass lcd
+
 Browser (needs Emscripten; `.tools/emsdk` is a local copy, not committed):
 
     source .tools/emsdk/emsdk_env.sh
@@ -74,7 +83,7 @@ Not done, or not checked:
 - No lit glass has run it on a device: there is no LCD panel driver in the firmware yet, so the lit themes have been
   seen in the browser and the host render only.
 - No kerning (see `core/lv_conf.h` and `assets/fonts/build_fonts.sh` for why), Latin text only, no images.
-- No automated tests yet beyond comparing the WebAssembly render with the host's by hand (`tools/wasm_frame.mjs`).
+- WebAssembly and host pixel comparisons are still run by hand (`tools/wasm_frame.mjs`).
 
 ## Licence
 
