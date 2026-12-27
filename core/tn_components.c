@@ -475,7 +475,7 @@ static lv_obj_t *card(tn_t *tn, lv_obj_t *parent)
         lv_obj_set_style_shadow_opa(c, LV_OPA_COVER, 0);
         return c;
     }
-    lv_obj_set_style_radius(c, tn_px(tn, STUDIO ? 24 : 22), 0);
+    lv_obj_set_style_radius(c, tn_px(tn, STUDIO ? 19 : 22), 0);
     lv_obj_set_style_pad_all(c, tn_px(tn, STUDIO ? 16 : 20), 0);
     if (STUDIO) lv_obj_set_style_pad_bottom(c, tn_px(tn, 22), 0);
     lv_obj_set_style_pad_row(c, tn_px(tn, STUDIO ? 5 : 6), 0);
@@ -622,10 +622,12 @@ static lv_obj_t *header(tn_t *tn, lv_obj_t *c, const cJSON *node)
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, tn_px(tn, 8), 0);
     if (STUDIO) {
-        icon(tn, row, name, 20);
+        lv_obj_t *symbol = icon(tn, row, name, 22);
+        if (symbol && tn->theme.studio_tones)
+            lv_obj_set_style_text_color(symbol, tn->theme.muted, 0);
         if (label) {
             lv_obj_t *word = text(tn, row, label, TN_TYPE_CAPTION, false);
-            lv_obj_set_style_text_font(word, tn_font_figure(tn, 15), 0);
+            lv_obj_set_style_text_font(word, tn_font_figure(tn, 16), 0);
             lv_obj_set_flex_grow(word, 1);
             lv_label_set_long_mode(word, LV_LABEL_LONG_MODE_DOTS);
         }
@@ -1001,7 +1003,7 @@ static lv_obj_t *build_gauge(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 
 typedef struct {
     tn_t *tn;
-    lv_obj_t *card, *track, *knob, *state_label;
+    lv_obj_t *card, *track, *knob, *state_label, *symbol;
     lv_obj_t *also;      /* a part that turns with it (a light's level bar), or NULL */
     char action[48];
     char key[64];        /* the value it shows: what a tap sets is kept there, so it is still so when the page is built again */
@@ -1014,7 +1016,7 @@ typedef struct {
 
 static void toggle_paint(toggle_t *g)
 {
-    lv_obj_t *all[] = {g->card, g->track, g->knob, g->also};
+    lv_obj_t *all[] = {g->card, g->track, g->knob, g->also, g->symbol};
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) {
         if (!all[i]) continue;
         if (g->on) lv_obj_add_state(all[i], LV_STATE_CHECKED);
@@ -1064,7 +1066,8 @@ static void toggle_fit(lv_event_t *e)
     if (!g->top || !g->words) return;
     const int32_t room = lv_obj_get_content_width(g->card);
     if (room <= 0) return;
-    const bool wide = room >= tn_px(g->tn, 300);
+    const bool wide = room >= tn_px(g->tn, 300) &&
+        (g->tn->theme.look != TN_LOOK_STUDIO || room >= lv_obj_get_content_height(g->card) * 3 / 2);
     if (g->known && wide == g->wide) return;
     g->known = true;
     g->wide = wide;
@@ -1116,7 +1119,13 @@ static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     g->top = top;
     lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(top, tn_px(tn, 14), 0);
-    icon(tn, top, tn_str(node, "icon", "power"), STUDIO ? 26 : 30);
+    lv_obj_t *symbol = icon(tn, top, tn_str(node, "icon", "power"), STUDIO ? 26 : 30);
+    if (minimal && symbol) {
+        g->symbol = symbol;
+        lv_obj_set_style_text_color(symbol, t->muted, 0);
+        lv_obj_set_style_text_color(symbol, t->accent, LV_STATE_CHECKED);
+        ease(tn, symbol);
+    }
 
     /* The switch: a track and a knob that crosses it. On paper the track is a
      * line when off and solid when on, so it reads without a grey. */
@@ -2114,16 +2123,26 @@ static void extra_reach(lv_event_t *e)
     lv_event_set_ext_draw_size(e, (int32_t)(intptr_t)lv_event_get_user_data(e));
 }
 
-static void slider_paint(slider_t *s)
+static void slider_draw(slider_t *s, bool animate)
 {
     if (s->owner) toggle_paint(s->owner);
     char buf[32];
     format_number(buf, sizeof buf, s->value, s->precision);
     if (s->label) lv_label_set_text(s->label, buf);
     double span = s->max - s->min;
-    lv_bar_set_value(s->bar, span > 0 ? (int32_t)((s->value - s->min) * 1000 / span) : 0, LV_ANIM_OFF);
-    thumb_place(s);
+    const int32_t value = span > 0 ? (int32_t)((s->value - s->min) * 1000 / span) : 0;
+    /* An incoming value gets one transition from its current position.
+     * Fingers and custom thumbs must stay in sync with the fill. */
+    if (animate && !s->thumb) {
+        lv_obj_set_style_anim_duration(s->bar, 220, 0);
+        lv_bar_set_value(s->bar, value, LV_ANIM_ON);
+    } else {
+        lv_bar_set_value(s->bar, value, LV_ANIM_OFF);
+        thumb_place(s);
+    }
 }
+
+static void slider_paint(slider_t *s) { slider_draw(s, false); }
 
 static void slider_read(slider_t *s, const cJSON *value, bool first)
 {
@@ -2132,13 +2151,7 @@ static void slider_read(slider_t *s, const cJSON *value, bool first)
     if (s->power_key && (!truthy(tn_value(tn, s->power_key)) || !cJSON_IsNumber(value))) s->value = s->min;
     else if (cJSON_IsNumber(value)) s->value = value->valuedouble;
     else return;
-    slider_paint(s);
-    if (tn->theme.motion && !first) {
-        /* A value that arrives is eased to, so a stream of them reads as movement. */
-        const double span = s->max - s->min;
-        lv_obj_set_style_anim_duration(s->bar, 350, 0);
-        lv_bar_set_value(s->bar, span > 0 ? (int32_t)((s->value - s->min) * 1000 / span) : 0, LV_ANIM_ON);
-    }
+    slider_draw(s, tn->theme.motion && !first);
 }
 
 static void slider_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
@@ -2227,10 +2240,10 @@ static lv_obj_t *level_bar(tn_t *tn, lv_obj_t *c, slider_t *s)
     lv_obj_t *bar = lv_bar_create(c);
     s->bar = bar;
     lv_obj_remove_style_all(bar);
-    lv_obj_set_size(bar, lv_pct(100), tn_px(tn, 16));
+    lv_obj_set_size(bar, lv_pct(100), tn_px(tn, t->studio_tones ? 12 : 16));
     lv_obj_add_flag(bar, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(bar, LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN);
-    lv_obj_set_ext_click_area(bar, tn_px(tn, 14));
+    lv_obj_set_ext_click_area(bar, tn_px(tn, t->studio_tones ? 16 : 14));
     lv_bar_set_range(bar, 0, 1000);
     lv_obj_set_style_radius(bar, OS7 ? 0 : LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_radius(bar, OS7 ? 0 : LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
@@ -2477,6 +2490,17 @@ static lv_obj_t *build_media(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         lv_obj_t *cover = tn_build_picture(tn, top, art);
         m->top = top;
         m->cover = cover;
+        if (cover && STUDIO) {
+            /* Keep the artwork slot useful while a player has no picture.
+             * The real image paints over the fallback as soon as it arrives. */
+            lv_obj_set_style_bg_color(cover, tn->theme.ink ? tn->theme.card : tn->theme.line, 0);
+            lv_obj_set_style_bg_opa(cover, LV_OPA_COVER, 0);
+            lv_obj_t *mark = icon(tn, cover, "music-note", 24);
+            if (mark) {
+                lv_obj_center(mark);
+                lv_obj_move_to_index(mark, 0);
+            }
+        }
         if (cover) {
             lv_obj_set_size(cover, tn_px(tn, 76), tn_px(tn, 76));
             lv_obj_set_style_radius(cover, OS7 ? 0 : tn_px(tn, 10), 0);
@@ -2521,6 +2545,10 @@ static lv_obj_t *build_media(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_set_style_pad_column(row, tn_px(tn, 22), 0);
     round_key(tn, row, "skip-back", 44, tn_str(node, "action_previous", ""));
     lv_obj_t *play = round_key(tn, row, "play", 56, tn_str(node, "action", ""));
+    if (tn->theme.studio_tones) {
+        lv_obj_set_style_bg_color(play, tn->theme.text, 0);
+        lv_obj_set_style_text_color(play, tn->theme.card, 0);
+    }
     m->play_icon = lv_obj_get_child(play, 0);
     round_key(tn, row, "skip-forward", 44, tn_str(node, "action_next", ""));
     tn_bind(tn, tn_str(node, "bind", ""), c, media_apply, m);
@@ -4209,6 +4237,7 @@ static lv_obj_t *build_state(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     const char *caption = tn_str(node, "caption_bind", NULL);
     if (caption) bind_text(tn, c, line_of(tn, c, "", TN_TYPE_CAPTION, true), caption);
     /* A wide card has room for what it is about, drawn large and faint at the far side. */
+    if (STUDIO) return c;
     lv_obj_t *mark = icon(tn, c, tn_str(node, "icon", "info"), 84);
     if (mark) {
         lv_obj_add_flag(mark, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_HIDDEN);
@@ -4677,6 +4706,10 @@ lv_obj_t *tn_build_back_header(tn_t *tn, lv_obj_t *parent, const char *title, bo
     lv_obj_t *l = text(tn, row, title ? title : "", TN_TYPE_TITLE, false);
     lv_obj_set_style_text_color(l, tn->theme.text, 0);
     if (modal) {
+        if (STUDIO) {
+            lv_obj_move_to_index(l, 0);
+            lv_obj_set_style_pad_left(row, tn_px(tn, 6), 0);
+        }
         lv_obj_set_flex_grow(l, 1);
         lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
     }
@@ -7573,7 +7606,7 @@ static void holds(tn_t *tn, lv_obj_t *made, const cJSON *node)
         lv_obj_t *grip = box(made);
         lv_obj_add_flag(grip, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT);
         lv_obj_remove_flag(grip, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_size(grip, tn_px(tn, 28), tn_px(tn, t->ink ? 3 : 4));
+        lv_obj_set_size(grip, tn_px(tn, 28), tn_px(tn, t->ink || STUDIO ? 3 : 4));
         lv_obj_set_style_radius(grip, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_opa(grip, t->ink ? LV_OPA_COVER : LV_OPA_50, 0);
         lv_obj_set_style_bg_color(grip, t->ink ? t->text : t->muted, 0);

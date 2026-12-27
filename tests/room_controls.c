@@ -218,7 +218,12 @@ static void test_device_window(void)
         lv_obj_get_coords(lv_obj_get_parent(tn->root), &area);
         CHECK(area.x1 > 0 && area.y1 > 0);
         CHECK(area.x1 + area.x2 == 767 && area.y1 + area.y2 == 479);
-        touch(60, 300, true); touch(60, 300, false); /* backdrop */
+        if (i == 1) {
+            touch(area.x2 - 38, area.y1 + 38, true); /* top right close */
+            touch(area.x2 - 38, area.y1 + 38, false);
+        } else {
+            touch(60, 300, true); touch(60, 300, false); /* backdrop */
+        }
         step(400);
         CHECK(tn_page(tn) == 0 && sent == before);
     }
