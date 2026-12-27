@@ -2402,6 +2402,9 @@ static void media_fit(media_t *m)
     if (w <= 0 || h <= 0) return;
     const bool tall = m->cover && h >= tn_px(tn, 300);
     int32_t side = tn_px(tn, h >= tn_px(tn, 190) ? 92 : 76), room = w;
+    /* Reserve the controls and grip before allocating a square for the album. */
+    const bool compact = STUDIO && h < tn_px(tn, 190);
+    if (compact) side = LV_MIN(side, LV_MAX(tn_px(tn, 36), h - tn_px(tn, 104)));
     if (m->cover) {
         if (tall) {
             side = h - tn_px(tn, 212);
@@ -2424,10 +2427,10 @@ static void media_fit(media_t *m)
     const lv_font_t *large = tn_font(tn, TN_TYPE_TITLE), *small = tn_font(tn, TN_TYPE_STRONG);
     lv_point_t size;
     lv_text_get_size(&size, m->said, large, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    const bool fits = size.x <= room;
+    const bool fits = size.x <= room && !compact;
     lv_text_get_size(&size, m->said, small, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_obj_set_style_text_font(m->title, fits ? large : small, 0);
-    lv_obj_set_height(m->title, fits ? lv_font_get_line_height(large) : (size.x <= room ? 1 : 2) * lv_font_get_line_height(small));
+    lv_obj_set_height(m->title, fits ? lv_font_get_line_height(large) : (compact || size.x <= room ? 1 : 2) * lv_font_get_line_height(small));
     lv_label_set_text(m->title, m->said);
     m->fitted_w = w;
     m->fitted_h = h;
@@ -2504,8 +2507,12 @@ static lv_obj_t *build_media(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     key = tn_str(node, "artist", NULL);
     if (key) bind_text(tn, c, artist, key);
     lv_obj_add_event_cb(c, media_sized, LV_EVENT_SIZE_CHANGED, m);
-    lv_obj_t *air = box(c);
-    lv_obj_set_size(air, 1, tn_px(tn, 10));
+    if (STUDIO) {
+        lv_obj_set_style_pad_row(c, tn_px(tn, 3), 0);
+    } else {
+        lv_obj_t *air = box(c);
+        lv_obj_set_size(air, 1, tn_px(tn, 10));
+    }
 
     /* The keys in the middle of the card, where a thumb looks for them. */
     lv_obj_t *row = flex(c, true);

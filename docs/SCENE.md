@@ -15,7 +15,7 @@ This is the spike's format. It will change; `"scene": 0` says so.
 | `accent` | Optional `"#RRGGBB"` accent for a lit glass; the short form of a palette with one colour. |
 | `look` | How the parts are drawn: `"soft"` (default, rounded cards), `"studio"` (neutral cards, sentence-case titles and colour on the controls) or `"os7"` (the classic Macintosh System 7, after Mosaic's look of that name: windows with title bars on the 50% desktop, and a menu bar whose titles are the pages). |
 | `pixel_type` | `false` sets the os7 look in Outfit and the plain text face instead of its pixel faces. The windows, menu bar and desktop stay. |
-| `scale` | Optional multiplier on every size. `1` suits a glass 480 pixels on its short side. |
+| `scale` | Optional multiplier on every size. `1` suits a glass 480 pixels on its short side. If omitted, Studio reduces the scale of dense grid pages so that controls fit. Detail windows and free layouts use the usual scale. |
 | `pad` | Space around a page, in design pixels. Default 16. |
 | `icons` | `"regular"` draws every icon in the lighter weight; `"bold"` (default) suits paper and small sizes. |
 | `dots` | `false` leaves out the row of dots that says which page this is, for a scene that draws tabs of its own (a node with `"opens": "<page id>"` turns to any page). |

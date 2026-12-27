@@ -258,6 +258,16 @@ int main(int argc, char **argv)
     }
     test_defaults();
     test_device_window();
+    const char *dense =
+        "{\"scene\":0,\"look\":\"studio\",\"pages\":["
+        "{\"id\":\"home\",\"root\":{\"type\":\"grid\",\"cols\":6,\"rows\":2,\"children\":[]}},"
+        "{\"id\":\"more\",\"detail\":true,\"modal\":true,\"root\":{\"type\":\"grid\",\"cols\":1,\"rows\":1,\"children\":[]}}]}";
+    CHECK(tn_load(tn, dense, error, sizeof error));
+    CHECK(tn_scale_pct(tn) == 67);
+    tn_show_page(tn, 1, false);
+    CHECK(tn_scale_pct(tn) == 100);
+    tn_show_page(tn, 0, false);
+    CHECK(tn_scale_pct(tn) == 67);
     tn_destroy(tn);
     lv_indev_delete(finger);
     lv_display_delete(display);

@@ -1330,6 +1330,29 @@ static lv_obj_t *page_build(tn_t *tn, int index, lv_obj_t **root_out)
     return screen;
 }
 
+/* A grid copied from a wide screen can have very narrow cells on a
+ * square one. Reserve room for a control and its label without moving
+ * tiles. Free layouts, detail windows and explicit scales keep their units. */
+static int32_t page_scale(const tn_t *tn, int index)
+{
+    const int32_t w = lv_display_get_horizontal_resolution(tn->display);
+    const int32_t h = lv_display_get_vertical_resolution(tn->display);
+    double scale = tn_num(tn->scene, "scale", 1.0) * LV_MIN(w, h) / 480.0;
+    if (tn->theme.look == TN_LOOK_STUDIO && !is_detail(tn, index) &&
+        !cJSON_GetObjectItemCaseSensitive(tn->scene, "scale")) {
+        const cJSON *page = cJSON_GetArrayItem(pages(tn), index);
+        const cJSON *grid = cJSON_GetObjectItemCaseSensitive(page, "root");
+        if (strcmp(tn_str(grid, "type", ""), "grid") == 0) {
+            const double cols = LV_MAX(1, tn_num(grid, "cols", 1));
+            const double rows = LV_MAX(1, tn_num(grid, "rows", 1));
+            scale = LV_MIN(scale, w / (192.0 * cols));
+            scale = LV_MIN(scale, h / (232.0 * rows));
+        }
+    }
+    /* Keep the D1001's 1280x800 frame exact, including JPEG request widths. */
+    return LV_MAX(2500, (int32_t)(scale * 10000.0 + 0.5));
+}
+
 /* While nobody touches the glass: the pages a swipe lands on next are built,
  * and drawn into their pictures, one a tick. */
 static void prep_tick(lv_timer_t *timer)
@@ -1358,6 +1381,8 @@ static void prep_tick(lv_timer_t *timer)
             const int listed = tn->built_count;
             if (listed > 0 && (list = malloc((size_t)listed * sizeof *tn->built)) != NULL) memcpy(list, tn->built, (size_t)listed * sizeof *tn->built);
             lv_obj_t *root;
+            const int32_t saved_scale = tn->scale_10k;
+            tn->scale_10k = page_scale(tn, want[i]);
             lv_obj_t *screen = page_build(tn, want[i], &root);
             place->page = want[i];
             place->screen = screen;
@@ -1368,6 +1393,7 @@ static void prep_tick(lv_timer_t *timer)
             if (list) { memcpy(tn->built, list, (size_t)listed * sizeof *tn->built); tn->built_count = listed; }
             free(list);
             lv_obj_update_layout(screen);
+            tn->scale_10k = saved_scale;
             return;
         }
         if (tn->page_kept && (!k->picture || k->all)) {
@@ -1433,6 +1459,7 @@ void tn_show_page(tn_t *tn, int index, bool animate)
     if (detail) forward = true;
     else if (is_detail(tn, tn->page)) forward = false;   /* the way back */
     tn->page = index;
+    tn->scale_10k = page_scale(tn, index);
 
     struct tn_kept *k = again ? NULL : kept_of(tn, index);
     lv_obj_t *screen, *root;
@@ -3323,13 +3350,6 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
         tn->checker_px = pattern(tn, &tn->checker, side, side, checker_at);
         tn->stripes_px = pattern(tn, &tn->stripes, TILE, period, stripe_at);
     }
-
-    /* In ten-thousandths: in whole hundredths a glass 800 high was 166 where it
-     * is 166.67, and every size came out short. The page covered 1275 x 797 of
-     * the reTerminal D1001's 1280 x 800, and a picture 96 high was asked for at
-     * 159, which its chip's JPEG decoder will not take (11 Dec 2026). */
-    tn->scale_10k = (int32_t)(tn_num(scene, "scale", 1.0) * 10000.0 * (w < h ? w : h) / 480.0 + 0.5);
-    if (tn->scale_10k < 2500) tn->scale_10k = 2500;
 
     /* The scene's values are what shows until the host sets a key; a value the
      * host has set stays over a reload. */
