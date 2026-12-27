@@ -13,7 +13,7 @@ This is the spike's format. It will change; `"scene": 0` says so.
 | `theme` | `"dark"` (default) or `"light"`. A paper glass ignores it and uses its own look: white, with black text. |
 | `palette` | Optional colours for a lit glass, each `"#RRGGBB"`: `page`, `card`, `card_down`, `text`, `muted`, `line`, `accent`, `on_accent`, `border`. Paper keeps its inks. |
 | `accent` | Optional `"#RRGGBB"` accent for a lit glass; the short form of a palette with one colour. |
-| `look` | How the parts are drawn: `"soft"` (default, rounded cards) or `"os7"` (the classic Macintosh System 7, after Mosaic's look of that name: windows with title bars on the 50% desktop, and a menu bar whose titles are the pages). |
+| `look` | How the parts are drawn: `"soft"` (default, rounded cards), `"studio"` (neutral cards, sentence-case titles and colour on the controls) or `"os7"` (the classic Macintosh System 7, after Mosaic's look of that name: windows with title bars on the 50% desktop, and a menu bar whose titles are the pages). |
 | `pixel_type` | `false` sets the os7 look in Outfit and the plain text face instead of its pixel faces. The windows, menu bar and desktop stay. |
 | `scale` | Optional multiplier on every size. `1` suits a glass 480 pixels on its short side. |
 | `pad` | Space around a page, in design pixels. Default 16. |
@@ -409,6 +409,12 @@ always was; `kind` `area` or `step`, or any of the keys above, draws it the new 
 
 A page with `"detail": true` is not among the pages a swipe or a page key turns to. It is reached from a node that
 carries `"opens": "<page id>"`: a tap on that node shows the page, with its title and a way back at the top.
+
+A detail page with `"modal": true` opens as a centered window. The close key, a tap outside the
+window or a swipe back returns to the previous page. A lit display dims a snapshot of that
+page when memory allows. Paper uses a high-contrast frame. On an ordinary hold that only
+opens this window, `"mark": true` adds a handle that can also be tapped. Older renderers
+open the same content as a full detail page.
 
 ### Opening what was tapped
 

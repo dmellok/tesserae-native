@@ -14,8 +14,9 @@
  * With black and white alone a thinner stroke would break up, so there muted
  * text is plain ink. */
 /* Six inks have no grey either: a thinner stroke would print as specks. */
-#define MUTED_OPA ((tn->glass == TN_GLASS_INK2 || tn->glass == TN_GLASS_INK6 || tn->theme.look == TN_LOOK_OS7) ? LV_OPA_COVER : 150)
+#define MUTED_OPA ((tn->glass == TN_GLASS_INK2 || tn->glass == TN_GLASS_INK6 || tn->theme.look == TN_LOOK_OS7) ? LV_OPA_COVER : STUDIO ? 184 : 150)
 #define OS7 (tn->theme.look == TN_LOOK_OS7)
+#define STUDIO (tn->theme.look == TN_LOOK_STUDIO)
 
 /* ---- parts --------------------------------------------------------------- */
 
@@ -50,7 +51,7 @@ static lv_obj_t *text(tn_t *tn, lv_obj_t *parent, const char *s, tn_type_t type,
     lv_obj_remove_style_all(l);
     lv_obj_set_style_text_font(l, tn_font(tn, type), 0);
     if (muted) lv_obj_set_style_text_opa(l, MUTED_OPA, 0);
-    if (type == TN_TYPE_LABEL && !OS7) {
+    if (type == TN_TYPE_LABEL && !OS7 && !STUDIO) {
         lv_obj_set_style_text_letter_space(l, tn_px(tn, 1), 0);
         char up[96];
         size_t i = 0;
@@ -474,9 +475,10 @@ static lv_obj_t *card(tn_t *tn, lv_obj_t *parent)
         lv_obj_set_style_shadow_opa(c, LV_OPA_COVER, 0);
         return c;
     }
-    lv_obj_set_style_radius(c, tn_px(tn, 22), 0);
-    lv_obj_set_style_pad_all(c, tn_px(tn, 20), 0);
-    lv_obj_set_style_pad_row(c, tn_px(tn, 6), 0);
+    lv_obj_set_style_radius(c, tn_px(tn, STUDIO ? 24 : 22), 0);
+    lv_obj_set_style_pad_all(c, tn_px(tn, STUDIO ? 16 : 20), 0);
+    if (STUDIO) lv_obj_set_style_pad_bottom(c, tn_px(tn, 22), 0);
+    lv_obj_set_style_pad_row(c, tn_px(tn, STUDIO ? 5 : 6), 0);
     if (t->border) {
         lv_obj_set_style_border_width(c, t->ink ? tn_px(tn, t->border) : t->border, 0);
         lv_obj_set_style_border_color(c, t->border_color, 0);
@@ -619,6 +621,16 @@ static lv_obj_t *header(tn_t *tn, lv_obj_t *c, const cJSON *node)
     lv_obj_t *row = flex(c, true);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, tn_px(tn, 8), 0);
+    if (STUDIO) {
+        icon(tn, row, name, 20);
+        if (label) {
+            lv_obj_t *word = text(tn, row, label, TN_TYPE_CAPTION, false);
+            lv_obj_set_style_text_font(word, tn_font_figure(tn, 15), 0);
+            lv_obj_set_flex_grow(word, 1);
+            lv_label_set_long_mode(word, LV_LABEL_LONG_MODE_DOTS);
+        }
+        return row;
+    }
     lv_obj_t *i = icon(tn, row, name, 20);
     if (i) lv_obj_set_style_text_opa(i, MUTED_OPA, 0);
     if (label) text(tn, row, label, TN_TYPE_LABEL, true);
@@ -1086,11 +1098,14 @@ static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
 
     lv_obj_t *c = card(tn, parent);
     g->card = c;
+    const bool minimal = t->studio_tones;
     lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
     if (!OS7) {
-        lv_obj_set_style_bg_color(c, t->accent, LV_STATE_CHECKED);
-        lv_obj_set_style_text_color(c, t->on_accent, LV_STATE_CHECKED);
-        lv_obj_set_style_border_color(c, t->accent, LV_STATE_CHECKED);
+        if (!minimal) {
+            lv_obj_set_style_bg_color(c, t->accent, LV_STATE_CHECKED);
+            lv_obj_set_style_text_color(c, t->on_accent, LV_STATE_CHECKED);
+            lv_obj_set_style_border_color(c, t->accent, LV_STATE_CHECKED);
+        }
         if (!t->ink) lv_obj_set_style_bg_color(c, t->card_down, LV_STATE_PRESSED);
         ease(tn, c);
     } else {
@@ -1101,8 +1116,7 @@ static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     g->top = top;
     lv_obj_set_flex_align(top, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(top, tn_px(tn, 14), 0);
-    lv_obj_t *i = icon(tn, top, tn_str(node, "icon", "power"), 30);
-    (void)i;
+    icon(tn, top, tn_str(node, "icon", "power"), STUDIO ? 26 : 30);
 
     /* The switch: a track and a knob that crosses it. On paper the track is a
      * line when off and solid when on, so it reads without a grey. */
@@ -1142,8 +1156,8 @@ static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         lv_obj_set_style_bg_color(track, t->on_accent, LV_STATE_CHECKED);
     } else {
         lv_obj_set_style_bg_color(track, t->line, 0);
-        lv_obj_set_style_bg_color(track, t->on_accent, LV_STATE_CHECKED);
-        lv_obj_set_style_bg_opa(track, 70, LV_STATE_CHECKED);
+        lv_obj_set_style_bg_color(track, minimal ? t->accent : t->on_accent, LV_STATE_CHECKED);
+        if (!minimal) lv_obj_set_style_bg_opa(track, 70, LV_STATE_CHECKED);
     }
     ease(tn, track);
     lv_obj_t *knob = box(track);
@@ -1160,7 +1174,12 @@ static lv_obj_t *build_toggle(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     g->gap = spacer(c);
     g->words = flex(c, false);
     lv_obj_set_style_pad_row(g->words, tn_px(tn, 4), 0);
-    text(tn, g->words, tn_str(node, "label", ""), TN_TYPE_STRONG, false);
+    lv_obj_t *name = text(tn, g->words, tn_str(node, "label", ""), TN_TYPE_STRONG, false);
+    if (STUDIO) {
+        lv_obj_set_width(name, lv_pct(100));
+        lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_height(name, lv_font_get_line_height(tn_font(tn, TN_TYPE_STRONG)));
+    }
     g->state_label = text(tn, g->words, "", TN_TYPE_CAPTION, true);
 
     lv_obj_add_event_cb(c, toggle_tap, LV_EVENT_CLICKED, g);
@@ -1978,8 +1997,12 @@ static lv_obj_t *build_button(tn_t *tn, lv_obj_t *parent, const cJSON *node)
         lv_obj_set_style_bg_color(c, tn->theme.card_down, LV_STATE_PRESSED);
     }
     ease(tn, c);
-    icon(tn, c, tn_str(node, "icon", NULL), 34);
-    text(tn, c, tn_str(node, "label", ""), TN_TYPE_STRONG, false);
+    icon(tn, c, tn_str(node, "icon", NULL), STUDIO ? 30 : 34);
+    lv_obj_t *title = text(tn, c, tn_str(node, "label", ""), TN_TYPE_STRONG, false);
+    if (STUDIO) {
+        lv_obj_set_width(title, lv_pct(100));
+        lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+    }
     lv_obj_add_event_cb(c, button_tap, LV_EVENT_CLICKED, b);
     lv_obj_add_event_cb(c, button_gone, LV_EVENT_DELETE, b);
     return c;
@@ -4173,7 +4196,7 @@ static lv_obj_t *build_state(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *c = card(tn, parent);
     header(tn, c, node);
     spacer(c);
-    lv_obj_t *value = line_of(tn, c, "", TN_TYPE_TITLE, false);
+    lv_obj_t *value = line_of(tn, c, "", STUDIO ? TN_TYPE_STRONG : TN_TYPE_TITLE, false);
     lv_obj_t **slot = malloc(sizeof *slot);
     if (slot) { *slot = value; tn_bind(tn, tn_str(node, "bind", ""), c, state_apply, slot); }
     const char *caption = tn_str(node, "caption_bind", NULL);
@@ -4211,7 +4234,7 @@ static lv_obj_t *build_light(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *air = box(c);
     lv_obj_set_size(air, 1, tn_px(tn, 8));
     lv_obj_t *bar = level_bar(tn, c, s);
-    if (!OS7) {
+    if (!OS7 && !t->studio_tones) {
         /* On, the card is the accent: the bar is drawn in what stands on it. */
         lv_obj_set_style_bg_color(bar, t->on_accent, LV_STATE_CHECKED);
         lv_obj_set_style_bg_opa(bar, t->ink ? LV_OPA_TRANSP : 70, LV_STATE_CHECKED);
@@ -4636,16 +4659,20 @@ static void back_tap(lv_event_t *e)
 }
 
 /* The top of a detail page: the way back, and what the page is. */
-lv_obj_t *tn_build_back_header(tn_t *tn, lv_obj_t *parent, const char *title)
+lv_obj_t *tn_build_back_header(tn_t *tn, lv_obj_t *parent, const char *title, bool modal)
 {
     lv_obj_t *row = flex(parent, true);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, tn_px(tn, 14), 0);
     lv_obj_set_style_pad_bottom(row, tn_px(tn, 10), 0);
-    lv_obj_t *back = round_key(tn, row, "arrow-left", 40, NULL);
+    lv_obj_t *back = round_key(tn, row, modal ? "x" : "arrow-left", modal ? 44 : 40, NULL);
     lv_obj_add_event_cb(back, back_tap, LV_EVENT_CLICKED, tn);
     lv_obj_t *l = text(tn, row, title ? title : "", TN_TYPE_TITLE, false);
     lv_obj_set_style_text_color(l, tn->theme.text, 0);
+    if (modal) {
+        lv_obj_set_flex_grow(l, 1);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    }
     if (OS7) { /* on the desktop's pattern a title needs a plate of paper */
         lv_obj_set_style_bg_color(l, tn->theme.card, 0);
         lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
@@ -7483,7 +7510,8 @@ static void hold_event(lv_event_t *e)
     const hold_t now = *(hold_t *)lv_event_get_user_data(e);
     char *value = now.value ? strdup(now.value) : NULL;
     lv_indev_t *indev = lv_indev_active();
-    if (indev) lv_indev_wait_release(indev);   /* the finger lifting is then not a tap as well */
+    if (indev && lv_event_get_code(e) == LV_EVENT_LONG_PRESSED)
+        lv_indev_wait_release(indev);   /* the finger lifting is then not a tap as well */
     if (now.put[0]) {
         char *held = cJSON_PrintUnformatted(tn_value(now.tn, now.from));
         if (held) tn_set(now.tn, now.put, held);
@@ -7501,6 +7529,15 @@ static void hold_gone(lv_event_t *e)
     hold_t *h = lv_event_get_user_data(e);
     free(h->value);
     free(h);
+}
+
+/* A wider, brighter grip during a press. A short tap on the grip is
+ * equivalent to holding the card, only for navigation without side effects. */
+static void grip_feedback(lv_event_t *e)
+{
+    lv_obj_t *grip = lv_event_get_user_data(e);
+    const bool down = lv_event_get_code(e) == LV_EVENT_PRESSED;
+    lv_obj_set_state(grip, LV_STATE_USER_1, down);
 }
 
 static void holds(tn_t *tn, lv_obj_t *made, const cJSON *node)
@@ -7533,6 +7570,25 @@ static void holds(tn_t *tn, lv_obj_t *made, const cJSON *node)
         lv_obj_set_style_radius(grip, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_opa(grip, t->ink ? LV_OPA_COVER : LV_OPA_50, 0);
         lv_obj_set_style_bg_color(grip, t->ink ? t->text : t->muted, 0);
+        const cJSON *dest = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(tn->scene, "pages"), h->go);
+        if (tn_flag(dest, "modal", false) && !h->action[0] && !h->put[0] && !h->does) {
+            lv_obj_add_flag(grip, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_ext_click_area(grip, tn_px(tn, 12));
+            lv_obj_add_event_cb(grip, hold_event, LV_EVENT_CLICKED, h);
+            lv_obj_add_event_cb(grip, hold_event, LV_EVENT_LONG_PRESSED, h);
+            if (t->motion) {
+                lv_obj_set_style_width(grip, tn_px(tn, 58), LV_STATE_USER_1);
+                lv_obj_set_style_bg_opa(grip, LV_OPA_COVER, LV_STATE_USER_1);
+                lv_obj_set_style_bg_color(grip, t->accent, LV_STATE_USER_1);
+                static lv_style_transition_dsc_t grow;
+                static const lv_style_prop_t props[] = { LV_STYLE_WIDTH, LV_STYLE_BG_OPA, 0 };
+                if (!grow.props) lv_style_transition_dsc_init(&grow, props, lv_anim_path_ease_out, 320, 0, NULL);
+                lv_obj_set_style_transition(grip, &grow, 0);
+                lv_obj_add_event_cb(made, grip_feedback, LV_EVENT_PRESSED, grip);
+                lv_obj_add_event_cb(made, grip_feedback, LV_EVENT_RELEASED, grip);
+                lv_obj_add_event_cb(made, grip_feedback, LV_EVENT_PRESS_LOST, grip);
+            }
+        }
         if (t->ink) {   /* ringed in the card's ground, so it shows on a card that is filled as well */
             lv_obj_set_style_outline_width(grip, tn_px(tn, 2), 0);
             lv_obj_set_style_outline_color(grip, t->card, 0);
@@ -10133,26 +10189,25 @@ lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     /* "accent": "#RRGGBB" on a node: it and what is in it are built with that
      * accent, and the page's own is back for what follows. Paper keeps its inks. */
     const char *own = tn_str(node, "accent", NULL);
-    const lv_color_t accent = tn->theme.accent, on_accent = tn->theme.on_accent;
+    const tn_theme_t outer = tn->theme;
     /* "@key": the colour held under that value, a lamp's own say. The tile is
      * built in it, and the page is built again when it changes; with no colour
      * there (the lamp is off) the page's accent stands. */
     const bool inked = tn->theme.ink && !tn->theme.colour;   /* paper that prints greys only */
     const bool follows = own && own[0] == '@' && !inked;
-    lv_color_t held = accent;
+    lv_color_t held = outer.accent;
     const bool tinted = !inked && own &&
                         (own[0] == '#' ? hex_of(cJSON_GetObjectItemCaseSensitive(node, "accent"), NULL, &held)
                                        : follows && hex_of(tn_value(tn, own + 1), NULL, &held));
     if (tinted) {
+        tn->theme.accent_set = true;
         tn->theme.accent = held;
-        tn->theme.on_accent = tn_color_on(tn->theme.accent);
+        tn->theme.on_accent = tn_color_on(held);
     }
+    if (STUDIO) tn_studio_card(&tn->theme, tn_str(node, "type", ""));
     lv_obj_t *made = build_one(tn, parent, node);
     if (made && follows) tn_bind(tn, own + 1, made, accent_changed, NULL);
-    if (tinted) {
-        tn->theme.accent = accent;
-        tn->theme.on_accent = on_accent;
-    }
+    tn->theme = outer;
     if (!made) return NULL;
     if (tn->built_count == tn->built_cap) {
         const int cap = tn->built_cap ? tn->built_cap * 2 : 64;

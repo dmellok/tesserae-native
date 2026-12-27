@@ -80,3 +80,32 @@ void tn_theme_look(tn_theme_t *t, tn_look_t look, int32_t short_side)
     t->border_color = ink;
     t->shadow = 0;
 }
+
+/* Studio. A quiet base, coloured readings and distinct action surfaces.
+ * Keep paper on its native inks. A user palette owns its colours entirely. */
+void tn_studio_base(tn_theme_t *t, bool light)
+{
+    if (t->ink) return;
+    t->studio_tones = true;
+    t->page       = lv_color_hex(light ? 0xE7E8EA : 0x0A0B0F);
+    t->card       = lv_color_hex(light ? 0xFFFFFF : 0x1B1D23);
+    t->card_down  = lv_color_hex(light ? 0xDADCDF : 0x31353D);
+    t->text       = lv_color_hex(light ? 0x13161C : 0xFAFAFC);
+    t->muted      = lv_color_hex(light ? 0x4F5764 : 0xADB2BF);
+    t->line       = lv_color_hex(light ? 0xDEE0E4 : 0x383B45);
+    t->accent     = lv_color_hex(light ? 0x006650 : 0x00DE9D);
+    t->on_accent  = tn_color_on(t->accent);
+    t->border = 0;
+    t->shadow = 0;
+}
+
+void tn_studio_card(tn_theme_t *t, const char *type)
+{
+    if (!t->studio_tones) return;
+    const bool light = t->card.green > 160;
+    /* Keep surfaces neutral. Warmth belongs to the light controls. */
+    if (!strcmp(type, "light") && !t->accent_set) {
+        t->accent = lv_color_hex(light ? 0xB65200 : 0xFFAA24);
+        t->on_accent = tn_color_on(t->accent);
+    }
+}

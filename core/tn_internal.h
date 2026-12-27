@@ -9,7 +9,7 @@
 /* How the parts are drawn. The soft look is rounded cards; os7 is the classic
  * Macintosh System 7 of Mosaic's look of that name: windows with pinstriped
  * title bars and hard shadows on the 50% desktop, under a menu bar. */
-typedef enum { TN_LOOK_SOFT = 0, TN_LOOK_OS7 } tn_look_t;
+typedef enum { TN_LOOK_SOFT = 0, TN_LOOK_OS7, TN_LOOK_STUDIO } tn_look_t;
 
 typedef struct {
     lv_color_t page;      /* behind everything */
@@ -30,9 +30,13 @@ typedef struct {
     bool colour;          /* a paper glass that prints colour: a scene's palette and accents hold on it */
     bool motion;          /* things may animate */
     bool plain_type;      /* os7 without its pixel faces: "pixel_type": false on the scene */
+    bool accent_set;      /* Honour an accent inherited from the scene or a container. */
+    bool studio_tones;    /* Built-in card colours, unless a custom palette is in use. */
     bool fine_icons;      /* icons in the regular weight, not bold: "icons": "regular" on the scene */
 } tn_theme_t;
 
+void tn_studio_base(tn_theme_t *t, bool light);
+void tn_studio_card(tn_theme_t *t, const char *type);
 void tn_theme_pick(tn_theme_t *out, const char *name, tn_glass_t glass);
 /* After the palette: what a look changes about the colours. */
 void tn_theme_look(tn_theme_t *t, tn_look_t look, int32_t short_side);
@@ -277,7 +281,7 @@ void tn_pictures_woke(tn_t *tn);
 lv_obj_t *tn_build_picture(tn_t *tn, lv_obj_t *parent, const char *key);
 /* os7: the menu bar across the top of a page, with the pages as its titles. */
 lv_obj_t *tn_build_menubar(tn_t *tn, lv_obj_t *screen, int page);
-lv_obj_t *tn_build_back_header(tn_t *tn, lv_obj_t *parent, const char *title);
+lv_obj_t *tn_build_back_header(tn_t *tn, lv_obj_t *parent, const char *title, bool modal);
 lv_obj_t *tn_build_node(tn_t *tn, lv_obj_t *parent, const cJSON *node);
 void tn_clock_tick(tn_t *tn);
 /* Lock or open the glass as the scene's "lock" says; called a few times a second. */

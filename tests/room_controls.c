@@ -190,6 +190,42 @@ static void test_defaults(void)
     CHECK(sent == before + 2 && !strcmp(action, "colour") && !strcmp(payload, "[0,60]"));
 }
 
+static void test_device_window(void)
+{
+    const char *scene =
+        "{\"scene\":0,\"look\":\"studio\",\"pad\":16,\"data\":{\"lamp\":false},\"pages\":["
+        "{\"id\":\"home\",\"root\":{\"type\":\"grid\",\"cols\":1,\"rows\":1,\"children\":["
+        "{\"type\":\"toggle\",\"bind\":\"lamp\",\"label\":\"Desk lamp\",\"action\":\"tap\","
+        "\"at\":[0,0],\"hold\":{\"opens\":\"options\",\"mark\":true}}]}},"
+        "{\"id\":\"options\",\"title\":\"Desk lamp\",\"detail\":true,\"modal\":true,"
+        "\"root\":{\"type\":\"grid\",\"cols\":1,\"rows\":1,\"children\":["
+        "{\"type\":\"toggle\",\"label\":\"Power\",\"action\":\"power\",\"bind\":\"lamp\",\"at\":[0,0]}]}}]}";
+    char error[128];
+    const int before = sent;
+    CHECK(tn_load(tn, scene, error, sizeof error));
+    step(800);
+    CHECK(tn->theme.look == TN_LOOK_STUDIO && tn->theme.studio_tones);
+    for (int i = 0; i < 3; i++) {
+        if (i == 1) {
+            touch(384, 456, true); touch(384, 456, false);   /* the grip */
+        } else {
+            touch(160, 180, true); step(600);
+            touch(160, 180, true); touch(160, 180, false);
+        }
+        step(350);
+        CHECK(tn_page(tn) == 1 && sent == before);
+        lv_area_t area;
+        lv_obj_get_coords(lv_obj_get_parent(tn->root), &area);
+        CHECK(area.x1 > 0 && area.y1 > 0);
+        CHECK(area.x1 + area.x2 == 767 && area.y1 + area.y2 == 479);
+        touch(60, 300, true); touch(60, 300, false); /* backdrop */
+        step(400);
+        CHECK(tn_page(tn) == 0 && sent == before);
+    }
+    touch(160, 180, true); touch(160, 180, false);
+    CHECK(sent == before + 1 && !strcmp(action, "tap"));
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
@@ -221,6 +257,7 @@ int main(int argc, char **argv)
         step(128);
     }
     test_defaults();
+    test_device_window();
     tn_destroy(tn);
     lv_indev_delete(finger);
     lv_display_delete(display);

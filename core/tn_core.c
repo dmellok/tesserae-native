@@ -1189,6 +1189,48 @@ static void page_leave(tn_t *tn, struct tn_kept *k)
     }
 }
 
+static bool is_modal(const tn_t *tn, int index)
+{
+    return is_detail(tn, index) && tn_flag(cJSON_GetArrayItem(pages(tn), index), "modal", false);
+}
+
+static void dismiss_modal(lv_event_t *e)
+{
+    if (lv_event_get_target(e) != lv_event_get_current_target(e)) return;
+    tn_t *tn = lv_event_get_user_data(e);
+    tn_show_page(tn, tn->back_page, true);
+}
+
+/* A detail still owns a screen, so no live target under the window can take
+ * a tap. The inactive page is one dimmed picture on LCD. On paper the frame
+ * alone separates the window, without allocating another full framebuffer. */
+static lv_obj_t *modal_window(tn_t *tn, lv_obj_t *screen, const cJSON *page)
+{
+    const cJSON *grid = cJSON_GetObjectItemCaseSensitive(page, "root");
+    const int32_t w = lv_display_get_horizontal_resolution(tn->display);
+    const int32_t h = lv_display_get_vertical_resolution(tn->display);
+    const int32_t inset = tn_px(tn, 16);
+    const bool multi = tn_num(grid, "cols", 1) > 1;
+    const int rows = (int)tn_num(grid, "rows", 1);
+    lv_obj_set_style_pad_all(screen, 0, 0);
+    lv_obj_set_flex_align(screen, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_add_event_cb(screen, dismiss_modal, LV_EVENT_CLICKED, tn);
+    lv_obj_t *window = lv_obj_create(screen);
+    lv_obj_remove_style_all(window);
+    lv_obj_remove_flag(window, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(window, LV_MIN(w - 2 * inset, tn_px(tn, multi ? 690 : 448)),
+                    LV_MIN(h - 2 * inset, tn_px(tn, rows <= 1 ? 296 : rows == 2 ? 438 : 690)));
+    lv_obj_set_flex_flow(window, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(window, inset, 0);
+    lv_obj_set_style_pad_row(window, tn_px(tn, 4), 0);
+    lv_obj_set_style_bg_color(window, tn->theme.page, 0);
+    lv_obj_set_style_bg_opa(window, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(window, tn->theme.ink ? tn->theme.text : tn->theme.line, 0);
+    lv_obj_set_style_border_width(window, tn_px(tn, tn->theme.ink ? 2 : 1), 0);
+    if (tn->theme.look != TN_LOOK_OS7) lv_obj_set_style_radius(window, tn_px(tn, 26), 0);
+    return window;
+}
+
 /* A page's objects, on a screen of their own that is not loaded. */
 static lv_obj_t *page_build(tn_t *tn, int index, lv_obj_t **root_out)
 {
@@ -1204,7 +1246,8 @@ static lv_obj_t *page_build(tn_t *tn, int index, lv_obj_t **root_out)
     lv_obj_set_style_text_font(screen, tn_font(tn, TN_TYPE_BODY), 0);
     lv_obj_add_event_cb(screen, on_gesture, LV_EVENT_GESTURE, tn);
 
-    const bool os7 = tn->theme.look == TN_LOOK_OS7;
+    const bool modal = is_modal(tn, index);
+    const bool os7 = !modal && tn->theme.look == TN_LOOK_OS7;
     int32_t pad = tn_px(tn, (int32_t)tn_num(page, "pad", tn_num(tn->scene, "pad", 16)));   /* a page may have its own */
     lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
     lv_obj_t *holder = screen;
@@ -1234,7 +1277,7 @@ static lv_obj_t *page_build(tn_t *tn, int index, lv_obj_t **root_out)
     /* A page may stand on a picture (a dashboard its server rendered, say):
      * it fills the glass behind everything and takes no part in the layout. */
     const char *background = tn_str(page, "background", tn_str(tn->scene, "background", NULL));
-    if (background) {
+    if (background && !modal) {
         lv_obj_t *picture = tn_build_picture(tn, screen, background);
         if (picture) {
             lv_obj_add_flag(picture, LV_OBJ_FLAG_FLOATING);
@@ -1245,8 +1288,9 @@ static lv_obj_t *page_build(tn_t *tn, int index, lv_obj_t **root_out)
         }
     }
 
+    if (modal) holder = modal_window(tn, screen, page);
     if (detail) {
-        lv_obj_t *head = tn_build_back_header(tn, holder, tn_str(page, "title", tn_str(page, "id", "")));
+        lv_obj_t *head = tn_build_back_header(tn, holder, tn_str(page, "title", tn_str(page, "id", "")), modal);
         /* "title_bind": the page is named by a value, as what was picked. */
         const char *named = tn_str(page, "title_bind", NULL);
         if (named && head) tn_bind(tn, named, lv_obj_get_child(head, -1), title_apply, NULL);
@@ -1381,6 +1425,8 @@ void tn_show_page(tn_t *tn, int index, bool animate)
             if (tn->slide_img) lv_obj_delete(tn->slide_img);
         }
     }
+    const bool modal = is_modal(tn, index);
+    const bool leaving_modal = is_modal(tn, tn->page);
     bool forward = index >= tn->page;
     const bool detail = is_detail(tn, index);
     if (detail && !is_detail(tn, tn->page)) tn->back_page = tn->page;
@@ -1399,7 +1445,19 @@ void tn_show_page(tn_t *tn, int index, bool animate)
     } else {
         screen = page_build(tn, index, &root);
         int spare = index;
-        if ((k = kept_place(tn, &spare, 1)) != NULL) {
+        /* The backdrop belongs to this visit. Never cache it with a page. */
+        if (modal && !again && !leaving_modal && !tn->theme.ink && on_glass && !lv_display_get_screen_loading(tn->display)) {
+            lv_draw_buf_t *shot = was && was->picture ? was->picture : page_picture(tn, on_glass);
+            if (was) was->picture = NULL;
+            if (shot) {
+                lv_obj_t *picture = shot_show(screen, shot);
+                lv_obj_remove_flag(picture, LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_set_style_image_recolor(picture, lv_color_black(), 0);
+                lv_obj_set_style_image_recolor_opa(picture, LV_OPA_60, 0);
+                lv_obj_move_to_index(picture, 0);
+            }
+        }
+        if (!modal && (k = kept_place(tn, &spare, 1)) != NULL) {
             k->page = index;
             k->screen = screen;
             k->root = root;
@@ -1423,7 +1481,7 @@ void tn_show_page(tn_t *tn, int index, bool animate)
      * tabs of its own, and for a glass that cannot draw two full pages many
      * times in a third of a second. */
     const bool slides = tn_flag(tn->scene, "slide", true);
-    bool move = animate && slides && tn->theme.motion && tn->shown;
+    bool move = animate && slides && tn->theme.motion && tn->shown && !modal && !leaving_modal;
     /* As a picture where there is room for one; and no slide is begun on top
      * of another, whose page LVGL is still to delete. */
     const bool pictured = move && !lv_display_get_screen_loading(tn->display) && on_glass &&
@@ -1469,7 +1527,18 @@ void tn_show_page(tn_t *tn, int index, bool animate)
             lv_display_enable_invalidation(tn->display, true);
             for (int i = 0; i < since_n; i++) lv_inv_area(tn->display, &since[i]);   /* what changed while it was away */
         }
-        if (!pictured && fresh && animate && slides && tn->theme.motion && root) entrance(tn, root);
+        if (!pictured && fresh && animate && slides && tn->theme.motion && root) {
+            if (modal) {
+                lv_anim_t a;
+                lv_anim_init(&a);
+                lv_anim_set_var(&a, lv_obj_get_parent(root));
+                lv_anim_set_values(&a, tn_px(tn, 14), 0);
+                lv_anim_set_exec_cb(&a, rise_y);
+                lv_anim_set_duration(&a, 190);
+                lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+                lv_anim_start(&a);
+            } else if (!leaving_modal) entrance(tn, root);
+        }
     }
     if (picture) lv_draw_buf_destroy(picture);   /* it went into the slide's */
     tn->shown = true;
@@ -3214,6 +3283,10 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
     int32_t h = lv_display_get_vertical_resolution(tn->display);
 
     tn_theme_pick(&tn->theme, tn_str(scene, "theme", NULL), tn->glass);
+    const char *look = tn_str(scene, "look", "soft");
+    const bool studio = strcmp(look, "studio") == 0;
+    if (studio && !cJSON_GetObjectItemCaseSensitive(scene, "palette") && !tn_str(scene, "palette_bind", NULL))
+        tn_studio_base(&tn->theme, !strcmp(tn_str(scene, "theme", "dark"), "light"));
     tn->theme.plain_type = !tn_flag(scene, "pixel_type", true);
     tn->theme.fine_icons = strcmp(tn_str(scene, "icons", "bold"), "regular") == 0;
     if (!tn->theme.ink || tn->theme.colour) {
@@ -3228,19 +3301,19 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
         if (bound) take_palette(tn, cJSON_GetObjectItemCaseSensitive(tn->data, bound));
         const char *accent = tn_str(scene, "accent", NULL);
         if (accent && accent[0] == '#') {
+            tn->theme.accent_set = true;
             tn->theme.accent = lv_color_hex((uint32_t)strtoul(accent + 1, NULL, 16));
             /* What is written on it has to be read on it: unless the palette says. */
             if (!cJSON_GetObjectItemCaseSensitive(palette, "on_accent")) tn->theme.on_accent = tn_color_on(tn->theme.accent);
         }
     }
-    const char *look = tn_str(scene, "look", "soft");
     if (strcmp(look, "os7") == 0 && !tn->theme.ink && !tn_str(scene, "theme", NULL) &&
         !cJSON_GetObjectItemCaseSensitive(scene, "palette")) {
         /* Left to itself System 7 is black on white, on a lit glass too. */
         tn->theme.text = lv_color_black();
         tn->theme.card = lv_color_white();
     }
-    tn_theme_look(&tn->theme, strcmp(look, "os7") == 0 ? TN_LOOK_OS7 : TN_LOOK_SOFT, w < h ? w : h);
+    tn_theme_look(&tn->theme, studio ? TN_LOOK_STUDIO : strcmp(look, "os7") == 0 ? TN_LOOK_OS7 : TN_LOOK_SOFT, w < h ? w : h);
 
     /* The old tiles go once the page that used them is gone, below. */
     uint8_t *old_checker = tn->checker_px, *old_stripes = tn->stripes_px;
