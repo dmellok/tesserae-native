@@ -31,7 +31,6 @@ static uint32_t now_ms;
 static uint32_t tick(void) { return now_ms; }
 
 static int W = 800, H = 480;
-static int greys = 4;   /* of a paper glass with greys */
 static tn_glass_t glass = TN_GLASS_LCD;
 static uint8_t *frame;
 static int fixed_hour = -1, fixed_minute, fixed_second;
@@ -264,8 +263,8 @@ static void save(const char *path)
                 r = ink[0]; g = ink[1]; b = ink[2];
             }
         } else {
-            int inks = glass == TN_GLASS_INK4 ? greys : 2;
-            const uint8_t level = inks == 16 ? tn_ink_dither(px[i], 16, i % W, i / W) : tn_ink_level(px[i], inks);
+            int inks = tn_gray_levels(glass);
+            const uint8_t level = tn_ink_level(px[i], inks);
             r = g = b = (uint8_t)(level * 255 / (inks - 1));
         }
         rgb[3 * i] = r; rgb[3 * i + 1] = g; rgb[3 * i + 2] = b;
@@ -298,9 +297,7 @@ int main(int argc, char **argv)
     for (int i = 3; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
         if (!strcmp(a, "--glass")) {
-            /* ink16: paper that prints sixteen greys. The renderer draws it as it does four; only what comes out differs. */
-            glass = !strcmp(v, "ink4") || !strcmp(v, "ink16") ? TN_GLASS_INK4 : !strcmp(v, "ink2") ? TN_GLASS_INK2 : !strcmp(v, "ink6") ? TN_GLASS_INK6 : TN_GLASS_LCD;
-            greys = !strcmp(v, "ink16") ? 16 : 4;
+            glass = !strcmp(v, "ink16") ? TN_GLASS_INK16 : !strcmp(v, "ink4") ? TN_GLASS_INK4 : !strcmp(v, "ink2") ? TN_GLASS_INK2 : !strcmp(v, "ink6") ? TN_GLASS_INK6 : TN_GLASS_LCD;
             i++;
         }
         else if (!strcmp(a, "--size")) { sscanf(v, "%dx%d", &W, &H); i++; }

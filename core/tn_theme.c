@@ -9,19 +9,17 @@ void tn_theme_pick(tn_theme_t *t, const char *name, tn_glass_t glass)
 {
     memset(t, 0, sizeof *t);
     if (glass != TN_GLASS_LCD) {
-        /* Paper. The four inks are 0, 85, 170 and 255, and only those are named
-         * here, so nothing but the soft edge of a letter lands between two inks.
-         * With two inks the greys are not used: muted text is ink, a track is a
-         * line. */
-        bool four = glass == TN_GLASS_INK4;
+        /* Paper. Keep the familiar default aliases across grey displays.
+         * Only the output stage reduces anti-aliased edges and custom colours. */
+        bool greys = tn_gray_levels(glass) > 2;
         t->ink = true;
         t->motion = false;
         t->page = grey(255);
         t->card = grey(255);
         t->card_down = grey(255);
         t->text = grey(0);
-        t->muted = four ? grey(85) : grey(0);
-        t->line = four ? grey(170) : grey(0);
+        t->muted = greys ? grey(85) : grey(0);
+        t->line = greys ? grey(170) : grey(0);
         t->accent = grey(0);
         t->on_accent = grey(255);
         t->border = 2;
@@ -79,4 +77,33 @@ void tn_theme_look(tn_theme_t *t, tn_look_t look, int32_t short_side)
     t->border = t->unit;
     t->border_color = ink;
     t->shadow = 0;
+}
+
+/* Studio. A quiet base, coloured readings and distinct action surfaces.
+ * Keep paper on its native inks. A user palette owns its colours entirely. */
+void tn_studio_base(tn_theme_t *t, bool light)
+{
+    if (t->ink) return;
+    t->studio_tones = true;
+    t->page       = lv_color_hex(light ? 0xE7E8EA : 0x0C0D10);
+    t->card       = lv_color_hex(light ? 0xFFFFFF : 0x1D2025);
+    t->card_down  = lv_color_hex(light ? 0xDADCDF : 0x31353D);
+    t->text       = lv_color_hex(light ? 0x13161C : 0xFAFAFC);
+    t->muted      = lv_color_hex(light ? 0x4F5764 : 0xADB2BF);
+    t->line       = lv_color_hex(light ? 0xDEE0E4 : 0x393E46);
+    t->accent     = lv_color_hex(light ? 0x006650 : 0x00DE9D);
+    t->on_accent  = tn_color_on(t->accent);
+    t->border = 0;
+    t->shadow = 0;
+}
+
+void tn_studio_card(tn_theme_t *t, const char *type)
+{
+    if (!t->studio_tones) return;
+    const bool light = t->card.green > 160;
+    /* Keep surfaces neutral. Warmth belongs to the light controls. */
+    if (!strcmp(type, "light") && !t->accent_set) {
+        t->accent = lv_color_hex(light ? 0xB65200 : 0xFFAA24);
+        t->on_accent = tn_color_on(t->accent);
+    }
 }

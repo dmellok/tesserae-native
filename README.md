@@ -31,6 +31,7 @@ Host:
     cmake -S . -B build -G Ninja && cmake --build build
     ./build/tn-render scenes/home.json out/lcd.png --time 09:41
     ./build/tn-render scenes/home.json out/ink.png --glass ink4 --time 09:41 --at 200
+    ./build/tn-render scenes/home.json out/ink16.png --glass ink16 --size 1872x1404 --at 200
     ./build/tn-render scenes/colour-paper.json out/ink6.png --glass ink6 --time 09:41 --at 200
 
 `--set key=json@ms` sets a value at a time, `--tap x,y@ms` taps, `--frames n --every ms` writes a sequence,
@@ -72,7 +73,7 @@ refresh, sleep and wake have been checked on units.
   `weather`, `clock`, `list`, `chart`, `text`, `button`; values bound by key; actions out.
 - Parts and free drawing: a card composed from `text`, `icon`, `key`, `bar`; or a page drawn from `box`, `line` and
   `arc` with its own colours, faces and placement (`scenes/walkman.json`).
-- Two looks, `soft` and `os7`, on a lit glass (dark, light, or any palette) and on paper in four greys or black and
+- Two looks, `soft` and `os7`, on a lit glass (dark, light, or any palette) and on paper in sixteen greys, four greys or black and
   white.
 - On a lit glass: cards come up one after the other, a number counts to its new value, a toggle and a page slide.
   On paper nothing moves.
