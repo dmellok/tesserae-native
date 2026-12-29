@@ -11,8 +11,8 @@ This is the spike's format. It will change; `"scene": 0` says so.
 |---|---|
 | `scene` | Format version. `0`. |
 | `theme` | `"dark"` (default) or `"light"`. A paper glass ignores it and uses its own look: white, with black text. |
-| `palette` | Optional colours for a lit glass, each `"#RRGGBB"`: `page`, `card`, `card_down`, `text`, `muted`, `line`, `accent`, `on_accent`, `border`. Paper keeps its inks. |
-| `accent` | Optional `"#RRGGBB"` accent for a lit glass; the short form of a palette with one colour. |
+| `palette` | Optional colours on LCD, ink6 and ink16, each `"#RRGGBB"` or `"#RGB"`: `page`, `card`, `card_down`, `text`, `muted`, `line`, `accent`, `on_accent`, `border`. Mono and four-grey themes keep their defaults. |
+| `accent` | Optional `"#RRGGBB"` accent for LCD, ink6 and ink16, the short form of a palette with one colour. |
 | `look` | How the parts are drawn: `"soft"` (default, rounded cards), `"studio"` (neutral cards, sentence-case titles and colour on the controls) or `"os7"` (the classic Macintosh System 7, after Mosaic's look of that name: windows with title bars on the 50% desktop, and a menu bar whose titles are the pages). |
 | `pixel_type` | `false` sets the os7 look in Outfit and the plain text face instead of its pixel faces. The windows, menu bar and desktop stay. |
 | `scale` | Optional multiplier on every size. `1` suits a glass 480 pixels on its short side. If omitted, Studio reduces the scale of dense grid pages so that controls fit. Detail windows and free layouts use the usual scale. |
@@ -244,7 +244,8 @@ four greys.
 | Type | Keys | Is |
 |---|---|---|
 | `box` | `children`, `pad`, `clip`, `layout` (`free`, `row`, `col`), the look below, and `action` with `value`, `bind` with `is`, `down`, `on` | A rectangle, a circle (`radius: "full"`), a key, or nothing to see at all: with an `action` and no fill it is a place to tap over a picture. |
-| `line` | `points` (`[[x, y], ...]`), `width`, `color`, `rounded`, `spin`, `turn` | A line through points. |
+| `ellipse` | `w`, `h`, `fill`, `border`, `border_width`, `fill_opa`, `border_opa`, `action`, `bind`, `toggle`, `on`, `down` | A flat ellipse inscribed in a rectangular touch region. Equal sides make a circle. |
+| `line` | `line_opa`, `points` (`[[x, y], ...]`), `width`, `color`, `rounded`, `spin`, `turn` | A line through points. |
 | `arc` | `start`, `end` (degrees, 0 to the right, clockwise), `width`, `color`, `rounded`, `track`, `bind` with `min`, `max`, `spin`, `turn` | Part of a ring. With `bind` it fills as far as the value, over `track`. |
 | `polygon` | `points` (up to 24), `fill`, `fill_opa`, `border`, `border_width`, `down` (`{fill}`), `action`, `value`, `do` | A filled outline through points, in design pixels from its own corner: a pointer, a tab, a chevron. It may turn inward. Filled flat. |
 
@@ -259,8 +260,8 @@ bottom-right, bottom-left]`; a cut box is filled flat, throws no shadow or glow,
 the cut. `down` is an object of the same keys for while a finger is on it, and `on` for while the
 value of `bind` is on (or equals `is`); both also take `move: [x, y]`, so a key can go down. `"ease": ms` on the box makes those
 changes of look take that long on a lit glass. With `toggle: true` a
-box with `bind` and `action` is a switch: a tap flips the value at once and sends `action` with the new state. A colour is `"#RRGGBB"` or
-a name from the theme: `page`, `card`, `text`, `muted`, `line`, `accent`, `on_accent`.
+box with `bind` and `action` is a switch: a tap flips the value at once and sends `action` with the new state. A colour is `"#RRGGBB"`, `"#RGB"` or
+a name from the theme: `page`, `card`, `card_down`, `text`, `muted`, `line`, `accent`, `on_accent`.
 
 In a free box (the default `layout`) each child takes `x`, `y`, `w`, `h`: a number is design pixels, `"40%"` a share
 of the box, `"content"` its own size. `anchor` says what `x` and `y` are measured from: `top-left` (default), `top`,
@@ -271,7 +272,7 @@ Any node, anywhere, also takes:
 | Key | Meaning |
 |---|---|
 | `font`, `font_size`, `letter_space`, `color` | The face (`regular`, `semibold`, `display`, `outfit`, `pixel`, `pixel-bold`, `dot`, `condensed`, `chicago`), its size in design pixels, and the colour of its text. The pixel faces are sharp at multiples of 16. `chicago` is the old Macintosh's system face, pixel for pixel: set it at 15 (or 30, 45) on a glass at a whole multiple of the design size, and with `"scale"` chosen so that it is, every pixel of it is whole. |
-| `accent` | `"#RRGGBB"`, or `"@key"` for a colour held as a value (a lamp's own colour; the page's accent stands while there is none): this node, and what is in it, drawn with an accent of its own instead of the page's. What is written on the accent turns black or white to be read on it. Paper keeps its inks. |
+| `accent` | `"#RRGGBB"`, or `"@key"` for a colour held as a value (a lamp's own colour; the page's accent stands while there is none): this node, and what is in it, drawn with an accent of its own instead of the page's. What is written on the accent turns black or white to be read on it. Mono and four-grey themes keep their defaults. |
 | `when`, `unless` | A key: the node is there only while its value is on (or equals the node's `is`), or only while it is not. On is `true`, a number other than 0, or the string `"on"`, `"true"` or `"playing"`. `is` may be any JSON value, a string most often (`"is": "heat"`); it must equal the value exactly, in type and in case. |
 
 `blink` on any node flashes it: `{"period": ms, "on": ms, "delay": ms, "low": percent, "bind": key}` shows it for `on`
@@ -327,8 +328,19 @@ otherwise; the accent is red unless the scene names one), muted text is plain in
 takes many seconds to print, so a page for it should need few changes. `scenes/colour-paper.json` shows the inks and
 some woven colours.
 
-Grey paper prints four inks: `#000000`, `#555555`, `#AAAAAA`, `#FFFFFF` (two on some glasses). Any other colour becomes
-the nearest of them and a gradient becomes bands, so a page for paper is best drawn in those four.
+Grayscale targets are `ink2` (1 bit), `ink4` (2 bits) and `ink16` (4 bits, including the reTerminal E1003).
+LVGL composites in L8. Luma is `(77R + 151G + 28B) >> 8`. Output rounds to the nearest of 2, 4 or 16
+evenly spaced levels. The E1003 has solid steps from `#000000` through `#111111` to `#FFFFFF`.
+Its default `"glass":"clean"` uses GC16 for full and partial updates. Fast touch previews are optional.
+Mode 5 (`quick`, `quick-only`) has unverified tonal fidelity and A2 (`quickest`, `quickest-only`) is
+binary. Grayscale edits settle with GC16. The preview shows the settled frame.
+
+`text` and `icon` take `text_opa`. A `button` takes box fill, border, radius and `down` paint.
+A `toggle` takes `track_style` and `thumb_style`, each a box paint with optional nested `on` paint.
+Use `track_style` and `fill_style` for the two parts of a `slider` or `bar`.
+A `box`, `ellipse`, `button`, `toggle` or `bar` takes `disabled` (boolean) or `disabled_bind` (key)
+and `disabled_style` for its own surface. This disables that touch target. Children with their
+own actions remain independent.
 
 ### Components
 

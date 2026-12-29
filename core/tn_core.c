@@ -347,6 +347,17 @@ void tn_rebuild_soon(tn_t *tn)
     lv_timer_set_auto_delete(tn->retheme_timer, false);
 }
 
+bool tn_hex(const char *s, lv_color_t *out)
+{
+    if (!s || *s++ != '#') return false;
+    const size_t len = strlen(s);
+    if ((len != 3 && len != 6) || strspn(s, "0123456789abcdefABCDEF") != len) return false;
+    uint32_t rgb = (uint32_t)strtoul(s, NULL, 16);
+    if (len == 3) rgb = ((rgb & 0xf00) << 8 | (rgb & 0xf0) << 4 | (rgb & 0xf)) * 17;
+    *out = lv_color_hex(rgb);
+    return true;
+}
+
 /* The colours a palette names, into the theme. */
 static void take_palette(tn_t *tn, const cJSON *palette)
 {
@@ -358,7 +369,7 @@ static void take_palette(tn_t *tn, const cJSON *palette)
     };
     for (size_t i = 0; i < sizeof COLOURS / sizeof *COLOURS; i++) {
         const char *hex = tn_str(palette, COLOURS[i].key, NULL);
-        if (hex && hex[0] == '#' && strlen(hex) == 7) *COLOURS[i].into = lv_color_hex((uint32_t)strtoul(hex + 1, NULL, 16));
+        tn_hex(hex, COLOURS[i].into);
     }
     if (!tn_str(palette, "border", NULL)) tn->theme.border_color = tn->theme.line;
 }
@@ -435,7 +446,7 @@ bool tn_set(tn_t *tn, const char *key, const char *value_json)
      * the theme (bars, graphs, cards) is built again in the new colours. Parts
      * that name a colour of their own by "@key" fade to it without that. */
     const char *bound = tn->scene ? tn_str(tn->scene, "palette_bind", NULL) : NULL;
-    if (bound && strcmp(bound, key) == 0 && (!tn->theme.ink || tn->theme.colour) && cJSON_IsObject(value)) {
+    if (bound && strcmp(bound, key) == 0 && (!tn->theme.ink || tn->theme.colour || tn->glass == TN_GLASS_INK16) && cJSON_IsObject(value)) {
         take_palette(tn, value);
         /* Not at once: the parts that follow a colour of their own are fading
          * to it, and the page is built again under them when they are there. */
@@ -3316,9 +3327,8 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
         tn_studio_base(&tn->theme, !strcmp(tn_str(scene, "theme", "dark"), "light"));
     tn->theme.plain_type = !tn_flag(scene, "pixel_type", true);
     tn->theme.fine_icons = strcmp(tn_str(scene, "icons", "bold"), "regular") == 0;
-    if (!tn->theme.ink || tn->theme.colour) {
-        /* A palette names the colours of a lit glass one by one ("#RRGGBB").
-         * Paper keeps its inks, unless it prints colour. "accent" alone is the
+    if (!tn->theme.ink || tn->theme.colour || tn->glass == TN_GLASS_INK16) {
+        /* Low-depth paper keeps its high-contrast defaults. "accent" alone is the
          * older, shorter form. */
         const cJSON *palette = cJSON_GetObjectItemCaseSensitive(scene, "palette");
         take_palette(tn, palette);
@@ -3327,9 +3337,8 @@ bool tn_load(tn_t *tn, const char *scene_json, char *err, size_t err_len)
         const char *bound = tn_str(scene, "palette_bind", NULL);
         if (bound) take_palette(tn, cJSON_GetObjectItemCaseSensitive(tn->data, bound));
         const char *accent = tn_str(scene, "accent", NULL);
-        if (accent && accent[0] == '#') {
+        if (tn_hex(accent, &tn->theme.accent)) {
             tn->theme.accent_set = true;
-            tn->theme.accent = lv_color_hex((uint32_t)strtoul(accent + 1, NULL, 16));
             /* What is written on it has to be read on it: unless the palette says. */
             if (!cJSON_GetObjectItemCaseSensitive(palette, "on_accent")) tn->theme.on_accent = tn_color_on(tn->theme.accent);
         }

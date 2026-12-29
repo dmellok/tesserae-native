@@ -4,6 +4,9 @@
 #include "tn.h"
 #include "cJSON.h"
 
+/* Both literal paint and bound values must consume the entire hex triplet. */
+bool tn_hex(const char *s, lv_color_t *out);
+
 /* ---- theme --------------------------------------------------------------- */
 
 /* How the parts are drawn. The soft look is rounded cards; os7 is the classic

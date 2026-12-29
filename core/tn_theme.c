@@ -9,19 +9,17 @@ void tn_theme_pick(tn_theme_t *t, const char *name, tn_glass_t glass)
 {
     memset(t, 0, sizeof *t);
     if (glass != TN_GLASS_LCD) {
-        /* Paper. The four inks are 0, 85, 170 and 255, and only those are named
-         * here, so nothing but the soft edge of a letter lands between two inks.
-         * With two inks the greys are not used: muted text is ink, a track is a
-         * line. */
-        bool four = glass == TN_GLASS_INK4;
+        /* Paper. Keep the familiar default aliases across grey displays.
+         * Only the output stage reduces anti-aliased edges and custom colours. */
+        bool greys = tn_gray_levels(glass) > 2;
         t->ink = true;
         t->motion = false;
         t->page = grey(255);
         t->card = grey(255);
         t->card_down = grey(255);
         t->text = grey(0);
-        t->muted = four ? grey(85) : grey(0);
-        t->line = four ? grey(170) : grey(0);
+        t->muted = greys ? grey(85) : grey(0);
+        t->line = greys ? grey(170) : grey(0);
         t->accent = grey(0);
         t->on_accent = grey(255);
         t->border = 2;
