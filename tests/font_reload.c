@@ -41,6 +41,11 @@ int main(void)
     if (!active(tn, regular) || !active(tn, bold)) return 1;
 
     for (int i = 0; i < 3; i++) {
+        const lv_font_t *figures = tn_font_text(tn, "regular", 24, true);
+        if (figures == tn_font_named(tn, "regular", 24)) return 1;
+        const uint16_t width = lv_font_get_glyph_width(figures, '0', 0);
+        for (int c = '1'; c <= '9'; c++)
+            if (!width || lv_font_get_glyph_width(figures, c, 0) != width) return 1;
         /* Give the cleanup timer a genuinely unused size to collect. */
         tn_icon_font(tn, 48);
         if (!tn_load(tn, scene, err, sizeof err)) return 1;

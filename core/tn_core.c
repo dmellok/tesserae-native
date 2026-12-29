@@ -93,6 +93,47 @@ int32_t tn_px(const tn_t *tn, int32_t design)
     return v;
 }
 
+/* Use the same outlines and give only the figures a fixed advance.
+ * TinyTTF gets a separate cache entry so ordinary labels stay proportional. */
+#define TABULAR 0x100
+typedef struct {
+    bool (*get)(const lv_font_t *, lv_font_glyph_dsc_t *, uint32_t, uint32_t);
+    const void *(*bitmap)(lv_font_glyph_dsc_t *, lv_draw_buf_t *);
+    int width;
+} figures_t;
+
+/* A six-ink dither scatters the antialiased edge of a small caption.
+ * Snap coverage on this separate TinyTTF cache, leaving pictures alone. */
+static const void *solid_glyph(lv_font_glyph_dsc_t *d, lv_draw_buf_t *buf)
+{
+    figures_t *f = d->resolved_font->user_data;
+    const lv_draw_buf_t *mask = f->bitmap(d, buf);
+    if (mask && mask->header.cf == LV_COLOR_FORMAT_A8) {
+        for (uint32_t y = 0; y < mask->header.h; y++) {
+            uint8_t *row = mask->data + y * mask->header.stride;
+            for (uint32_t x = 0; x < mask->header.w; x++) row[x] = row[x] >= 108 ? 255 : 0;
+        }
+    }
+    return mask;
+}
+
+static bool tabular_glyph(const lv_font_t *font, lv_font_glyph_dsc_t *d, uint32_t ch, uint32_t next)
+{
+    figures_t *f = font->user_data;
+    if (!f->get(font, d, ch, next)) return false;
+    if (ch >= '0' && ch <= '9') {
+        d->ofs_x += (f->width - d->adv_w) / 2;
+        d->adv_w = f->width;
+    }
+    return true;
+}
+
+static void font_destroy(lv_font_t *font)
+{
+    if (font->get_glyph_dsc == tabular_glyph) free(font->user_data);
+    lv_tiny_ttf_destroy(font);
+}
+
 static const lv_font_t *font_get(tn_t *tn, int face, int32_t px)
 {
     for (int i = 0; i < tn->font_count; i++)
@@ -112,6 +153,8 @@ static const lv_font_t *font_get(tn_t *tn, int face, int32_t px)
         tn->font_count++;
         return kept;
     }
+    const int requested = face;
+    face &= ~TABULAR;
     const unsigned char *data = tn_font_regular;
     size_t len = tn_font_regular_len;
     if (face == FACE_SEMIBOLD) { data = tn_font_semibold; len = tn_font_semibold_len; }
@@ -128,7 +171,23 @@ static const lv_font_t *font_get(tn_t *tn, int face, int32_t px)
                                                  LV_FONT_KERNING_NONE, /* the faces carry no pair table (assets/fonts/build_fonts.sh) */
                                                  LV_TINY_TTF_CACHE_GLYPH_CNT);
     if (!font) return LV_FONT_DEFAULT;
-    tn->fonts[tn->font_count].face = face;
+    if (requested & TABULAR) {
+        figures_t *f = calloc(1, sizeof *f);
+        if (f) {
+            f->get = font->get_glyph_dsc;
+            for (int ch = '0'; ch <= '9'; ch++) {
+                lv_font_glyph_dsc_t d;
+                if (f->get(font, &d, ch, 0) && d.adv_w > f->width) f->width = d.adv_w;
+            }
+            font->user_data = f;
+            font->get_glyph_dsc = tabular_glyph;
+            if (tn->glass == TN_GLASS_INK6 || tn->glass == TN_GLASS_INK2) {
+                f->bitmap = font->get_glyph_bitmap;
+                font->get_glyph_bitmap = solid_glyph;
+            }
+        }
+    }
+    tn->fonts[tn->font_count].face = requested;
     tn->fonts[tn->font_count].px = px;
     tn->fonts[tn->font_count].font = font;
     tn->font_count++;
@@ -137,7 +196,7 @@ static const lv_font_t *font_get(tn_t *tn, int face, int32_t px)
 
 static void fonts_spare_free_now(tn_t *tn)
 {
-    for (int i = 0; i < tn->spare_font_count; i++) lv_tiny_ttf_destroy(tn->spare_fonts[i].font);
+    for (int i = 0; i < tn->spare_font_count; i++) font_destroy(tn->spare_fonts[i].font);
     tn->spare_font_count = 0;
 }
 
@@ -223,7 +282,7 @@ const lv_font_t *tn_font_menu_clock(tn_t *tn)
 }
 
 /* A face by the name a scene gives it, at any size. */
-const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px)
+const lv_font_t *tn_font_text(tn_t *tn, const char *name, int32_t design_px, bool tabular)
 {
     static const struct { const char *name; int face; } FACES[] = {
         {"regular", FACE_REGULAR}, {"semibold", FACE_SEMIBOLD}, {"display", FACE_DISPLAY}, {"outfit", FACE_OUTFIT},
@@ -232,7 +291,12 @@ const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px)
     int face = FACE_REGULAR;
     for (size_t i = 0; i < sizeof FACES / sizeof *FACES; i++)
         if (name && strcmp(name, FACES[i].name) == 0) face = FACES[i].face;
-    return font_get(tn, face, tn_px(tn, design_px));
+    return font_get(tn, face | (tabular ? TABULAR : 0), tn_px(tn, design_px));
+}
+
+const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px)
+{
+    return tn_font_text(tn, name, design_px, false);
 }
 
 const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px)
@@ -419,6 +483,7 @@ bool tn_set(tn_t *tn, const char *key, const char *value_json)
         cJSON_Delete(value);
         return true;
     }
+    if (tn->theme.motion && held && cJSON_IsArray(held)) tn_each_before(tn, key, value);
     if (held) cJSON_ReplaceItemInObjectCaseSensitive(tn->data, key, value);
     else cJSON_AddItemToObject(tn->data, key, value);
     /* "_touch_mark": the host's server turns the ring where the glass is
@@ -569,16 +634,40 @@ bool tn_take_image(tn_t *tn, const char *key, int32_t w, int32_t h, uint8_t *px)
     const int bytes = tn_image_bytes_per_pixel(tn);
     uint8_t *old = slot->px;
     const lv_image_dsc_t was = slot->dsc;
+    /* The ordinary picture wire format stays readable on older screens.
+     * The server feathers the edge against the chosen ground. Lift the
+     * untouched ground into LVGL's alpha plane for overlap and motion. */
+    const int ground = tn_picture_ground(tn, key);
+    const size_t count = (size_t)w * h;
+    bool cut = false;
+    if (ground >= 0 && count <= UINT32_MAX / (bytes + 1)) {
+        uint8_t *larger = realloc(px, count * (bytes + 1));
+        if (larger) {
+            px = larger;
+            cut = true;
+            if (bytes == 2) {
+                uint8_t *alpha = px + 2 * count;
+                for (size_t i = 0; i < count; i++)
+                    alpha[i] = (px[2 * i] | px[2 * i + 1] << 8) == ground ? 0 : 255;
+            } else {
+                for (size_t i = count; i-- > 0;) {
+                    px[2 * i + 1] = px[i] == ground ? 0 : 255;
+                    px[2 * i] = px[i];
+                }
+            }
+        }
+    }
     slot->px = px;
     slot->made = ++tn->images_made;
     memset(&slot->dsc, 0, sizeof slot->dsc);
     slot->dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
     slot->dsc.header.cf = bytes == 1 ? LV_COLOR_FORMAT_L8 : LV_COLOR_FORMAT_RGB565;
+    if (cut) slot->dsc.header.cf = bytes == 1 ? LV_COLOR_FORMAT_AL88 : LV_COLOR_FORMAT_RGB565A8;
     slot->dsc.header.w = (uint32_t)w;
     slot->dsc.header.h = (uint32_t)h;
-    slot->dsc.header.stride = (uint32_t)(w * bytes);
+    slot->dsc.header.stride = (uint32_t)w * (cut ? 2 : bytes);
     slot->dsc.data = px;
-    slot->dsc.data_size = (uint32_t)(w * h * bytes);
+    slot->dsc.data_size = (uint32_t)(count * (bytes + (cut ? 1 : 0)));
     tn->was = old ? was : (lv_image_dsc_t){0};
     tn->was_for = &slot->dsc;
     tn_images_changed(tn, key, &slot->dsc);   /* every place that shows it takes the new one */
@@ -3162,7 +3251,7 @@ void tn_destroy(tn_t *tn)
     lv_obj_t *old = lv_display_get_screen_active(tn->display);
     lv_screen_load(blank);
     if (old) lv_obj_delete(old);
-    for (int i = 0; i < tn->font_count; i++) lv_tiny_ttf_destroy(tn->fonts[i].font);
+    for (int i = 0; i < tn->font_count; i++) font_destroy(tn->fonts[i].font);
     if (tn->spare_timer) lv_timer_delete(tn->spare_timer);
     fonts_spare_free_now(tn);
     cJSON_Delete(tn->scene);

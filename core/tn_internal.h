@@ -246,6 +246,7 @@ enum { TN_TOUCH_NORMAL = 0, TN_TOUCH_LIGHT, TN_TOUCH_FIRM };
 int32_t tn_touch_reach(const tn_t *tn, int32_t px);
 const lv_font_t *tn_font(tn_t *tn, tn_type_t type);
 const lv_font_t *tn_icon_font(tn_t *tn, int32_t design_px);
+const lv_font_t *tn_font_text(tn_t *tn, const char *name, int32_t design_px, bool tabular);
 const lv_font_t *tn_font_named(tn_t *tn, const char *name, int32_t design_px);
 const lv_font_t *tn_font_figure(tn_t *tn, int32_t design_px);
 /* UTF-8 for a named icon into buf (at least 5 bytes); false if unknown. */
@@ -254,6 +255,7 @@ bool tn_icon_utf8(const char *name, char *buf);
 /* The value a key names. A key may be a path into a value: "picked.title",
  * "events.2.text" (a number is a place in a list). NULL if there is none. */
 const cJSON *tn_value(const tn_t *tn, const char *key);
+void tn_each_before(tn_t *tn, const char *key, const cJSON *list);
 tn_binding_t *tn_bind(tn_t *tn, const char *key, lv_obj_t *obj, tn_apply_fn apply, void *state);
 void tn_emit(tn_t *tn, const char *action, const char *value_json);
 
@@ -269,6 +271,7 @@ const lv_image_dsc_t *tn_image_before(const tn_t *tn, const lv_image_dsc_t *dsc)
 bool tn_image_keep(tn_t *tn, const void *px, uint32_t ms);
 
 /* tn_components.c */
+int tn_picture_ground(const tn_t *tn, const char *key);
 void tn_images_changed(tn_t *tn, const char *key, const lv_image_dsc_t *changed);
 /* Whether a picture kept is still wanted: a place asked for it at its size, or shows it. */
 bool tn_image_held(const tn_t *tn, const char *key, const lv_image_dsc_t *dsc);

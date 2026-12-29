@@ -1,0 +1,248 @@
+{
+  "scene": 0,
+  "pad": 0,
+  "dots": false,
+  "data": {
+    "planes": [
+      {
+        "bearing": 34,
+        "distance": 18,
+        "heading": 117,
+        "flight": "AX 305"
+      },
+      {
+        "bearing": 270,
+        "distance": 31,
+        "heading": 0,
+        "flight": "FT 812"
+      },
+      {
+        "bearing": 148,
+        "distance": 41,
+        "heading": 230,
+        "flight": "OP 104"
+      },
+      {
+        "bearing": 321,
+        "distance": 47,
+        "heading": 45,
+        "flight": "LE 709"
+      }
+    ],
+    "labels": [
+      {
+        "x": 50,
+        "y": 4,
+        "name": "N"
+      },
+      {
+        "x": 96,
+        "y": 50,
+        "name": "E"
+      },
+      {
+        "x": 50,
+        "y": 96,
+        "name": "S"
+      },
+      {
+        "x": 4,
+        "y": 50,
+        "name": "W"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "id": "home",
+      "root": {
+        "type": "box",
+        "w": "100%",
+        "h": "100%",
+        "children": [
+          {
+            "type": "box",
+            "w": 440,
+            "h": 440,
+            "children": [
+              {
+                "type": "box",
+                "w": 90,
+                "h": 90,
+                "children": [],
+                "anchor": "center",
+                "radius": "full",
+                "border": "muted",
+                "border_width": 1
+              },
+              {
+                "type": "box",
+                "w": 180,
+                "h": 180,
+                "children": [],
+                "anchor": "center",
+                "radius": "full",
+                "border": "muted",
+                "border_width": 1
+              },
+              {
+                "type": "box",
+                "w": 270,
+                "h": 270,
+                "children": [],
+                "anchor": "center",
+                "radius": "full",
+                "border": "muted",
+                "border_width": 1
+              },
+              {
+                "type": "box",
+                "w": 360,
+                "h": 360,
+                "children": [],
+                "anchor": "center",
+                "radius": "full",
+                "border": "muted",
+                "border_width": 1
+              },
+              {
+                "type": "box",
+                "w": 14,
+                "h": 14,
+                "children": [],
+                "anchor": "center",
+                "radius": "full",
+                "fill": "text"
+              },
+              {
+                "type": "each",
+                "bind": "planes",
+                "w": 360,
+                "h": 360,
+                "place": {
+                  "bearing": "$.bearing",
+                  "distance": "$.distance",
+                  "range": 50,
+                  "ease": 400,
+                  "by": "$.flight",
+                  "fade": 600
+                },
+                "item": {
+                  "type": "polygon",
+                  "w": 28,
+                  "h": 28,
+                  "points": [
+                    [14, 1],
+                    [16, 4],
+                    [16, 10],
+                    [27, 17],
+                    [27, 20],
+                    [16, 16],
+                    [16, 23],
+                    [20, 26],
+                    [20, 28],
+                    [14, 26],
+                    [8, 28],
+                    [8, 26],
+                    [12, 23],
+                    [12, 16],
+                    [1, 20],
+                    [1, 17],
+                    [12, 10],
+                    [12, 4]
+                  ],
+                  "fill": "accent",
+                  "turn": {
+                    "bind": "$.heading",
+                    "max": 360,
+                    "wrap": true
+                  }
+                },
+                "anchor": "center"
+              },
+              {
+                "type": "each",
+                "bind": "labels",
+                "place": {
+                  "x": "$.x",
+                  "y": "$.y",
+                  "percent": true
+                },
+                "item": {
+                  "type": "text",
+                  "bind": "$.name",
+                  "x": 0,
+                  "y": 0,
+                  "font_size": 18,
+                  "font": "semibold"
+                }
+              }
+            ],
+            "anchor": "left",
+            "x": 14
+          },
+          {
+            "type": "box",
+            "w": 292,
+            "h": 400,
+            "children": [
+              {
+                "type": "text",
+                "text": "Radar",
+                "x": 24,
+                "y": 27,
+                "font_size": 40,
+                "font": "display"
+              },
+              {
+                "type": "text",
+                "text": "Within 50 km",
+                "x": 24,
+                "y": 85,
+                "font_size": 19,
+                "muted": true
+              },
+              {
+                "type": "each",
+                "bind": "planes",
+                "y": 151,
+                "x": 24,
+                "w": 244,
+                "h": 230,
+                "item": {
+                  "type": "box",
+                  "w": 244,
+                  "h": 46,
+                  "children": [
+                    {
+                      "type": "text",
+                      "bind": "$.flight",
+                      "x": 0,
+                      "y": 0,
+                      "font_size": 24,
+                      "font": "semibold"
+                    },
+                    {
+                      "type": "text",
+                      "bind": "$.distance",
+                      "x": 0,
+                      "y": 2,
+                      "font_size": 21,
+                      "unit": " km",
+                      "align": "right",
+                      "w": 242
+                    }
+                  ]
+                }
+              }
+            ],
+            "anchor": "right",
+            "x": -28,
+            "fill": "card",
+            "radius": 26
+          }
+        ]
+      }
+    }
+  ]
+}
