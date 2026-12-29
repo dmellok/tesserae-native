@@ -25,7 +25,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
-typedef struct { uint32_t at; int kind; char key[64]; char json[512]; int x, y, x2, y2, ms; } event_t;   /* kind: 0 set, 1 tap, 2 hold, 4 swipe, 8 key, 16 flick, 32 drag, 64 load */
+typedef struct { uint32_t at; int kind; char key[64]; const char *json; int x, y, x2, y2, ms; } event_t;   /* kind: 0 set, 1 tap, 2 hold, 4 swipe, 8 key, 16 flick, 32 drag, 64 load */
 
 static uint32_t now_ms;
 static uint32_t tick(void) { return now_ms; }
@@ -316,20 +316,24 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--reload")) { reload_every = (uint32_t)atoi(v); i++; }   /* load the scene again every so many ms: for finding what a page leaves behind */
         else if ((!strcmp(a, "--set") || !strcmp(a, "--tap") || !strcmp(a, "--hold") || !strcmp(a, "--swipe") || !strcmp(a, "--flick") || !strcmp(a, "--drag") || !strcmp(a, "--key") || !strcmp(a, "--load")) && event_count < 64) {
             event_t *e = &events[event_count++];
-            const char *when = strrchr(v, '@');
+            /* Keep the complete value in argv, which lives through the replay.
+             * A widget list can be several KiB. Split only a numeric time suffix. */
+            char *when = i + 1 < argc ? strrchr(argv[i + 1], '@') : NULL;
+            if (when && (!when[1] || when[1 + strspn(when + 1, "0123456789")])) when = NULL;
             e->at = when ? (uint32_t)atoi(when + 1) : 0;
-            if (!strcmp(a, "--load")) { e->kind = 64; snprintf(e->json, sizeof e->json, "%.*s", (int)((when ? when : v + strlen(v)) - v), v); }   /* another scene, as a panel changed on the screen */
+            if (when) *when = '\0';
+            if (!strcmp(a, "--load")) { e->kind = 64; e->json = v; }   /* another scene, as a panel changed on the screen */
             else if (!strcmp(a, "--tap")) { e->kind = 1; sscanf(v, "%d,%d", &e->x, &e->y); }
             else if (!strcmp(a, "--hold")) { e->kind = 2; sscanf(v, "%d,%d", &e->x, &e->y); }
             else if (!strcmp(a, "--swipe")) { e->kind = 4; sscanf(v, "%d,%d,%d,%d", &e->x, &e->y, &e->x2, &e->y2); }
             else if (!strcmp(a, "--flick")) { e->kind = 16; sscanf(v, "%d,%d,%d,%d", &e->x, &e->y, &e->x2, &e->y2); }
             else if (!strcmp(a, "--drag")) { e->kind = 32; e->ms = 600; sscanf(v, "%d,%d,%d,%d,%d", &e->x, &e->y, &e->x2, &e->y2, &e->ms); if (e->ms < 8) e->ms = 8; }
-            else if (!strcmp(a, "--key")) { e->kind = 8; snprintf(e->key, sizeof e->key, "%.*s", (int)((when ? when : v + strlen(v)) - v), v); }
+            else if (!strcmp(a, "--key")) { e->kind = 8; snprintf(e->key, sizeof e->key, "%s", v); }
             else {
                 const char *eq = strchr(v, '=');
                 if (!eq) { fprintf(stderr, "--set wants key=json@ms\n"); return 2; }
                 snprintf(e->key, sizeof e->key, "%.*s", (int)(eq - v), v);
-                snprintf(e->json, sizeof e->json, "%.*s", (int)((when ? when : v + strlen(v)) - eq - 1), eq + 1);
+                e->json = eq + 1;
             }
             i++;
         }

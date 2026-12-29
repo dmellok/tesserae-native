@@ -3101,6 +3101,7 @@ typedef struct { uint16_t *runs; bool own, covered; uint16_t row[GLASS_BAND + 1]
 
 typedef struct picture_s {
     tn_t *tn; lv_obj_t *holder, *image; char key[40]; int32_t asked_w, asked_h; lv_timer_t *again; uint32_t asked_at; bool waiting;
+    int cutout;                 /* ground to lift, stored as the pixel plus one */
     bool plays;                 /* a camera as it is: frames one after another */
     uint32_t every_ms;          /* ...no closer together than this */
     uint32_t again_ms;          /* how often it is asked for again, when it is (0: never) */
@@ -3851,12 +3852,14 @@ static void picture_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool fi
 static void picture_sized(lv_event_t *e)
 {
     picture_t *p = lv_event_get_user_data(e);
-    picture_ask(p, false);
+    /* A host can answer synchronously. Fit the cached picture before the
+     * answer borrows its scale for the outgoing side of the crossfade. */
     const lv_image_dsc_t *shown = lv_image_get_src(p->image);
     if (shown && !p->direct && lv_image_src_get_type(shown) == LV_IMAGE_SRC_VARIABLE) {
         picture_cover(p, shown);
         lv_obj_center(p->image);
     }
+    picture_ask(p, false);
 }
 static void picture_again(lv_timer_t *timer)
 {
@@ -4099,12 +4102,23 @@ lv_obj_t *tn_build_picture(tn_t *tn, lv_obj_t *parent, const char *key)
     return p->holder;
 }
 
-static void picture_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first);
 static picture_t *picture_of(tn_t *tn, lv_obj_t *holder)
 {
     for (int i = 0; i < tn->binding_count; i++)
         if (tn->bindings[i].obj == holder && tn->bindings[i].apply == picture_apply) return tn->bindings[i].state;
     return NULL;
+}
+
+int tn_picture_ground(const tn_t *tn, const char *key)
+{
+    for (int i = 0; i < tn->binding_count; i++) {
+        const tn_binding_t *b = &tn->bindings[i];
+        if (b->apply == picture_apply && strcmp(b->key, key) == 0) {
+            const picture_t *p = b->state;
+            if (p->cutout && !p->plays) return p->cutout - 1;
+        }
+    }
+    return -1;
 }
 
 static lv_obj_t *build_image(tn_t *tn, lv_obj_t *parent, const cJSON *node)
@@ -4113,6 +4127,15 @@ static lv_obj_t *build_image(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     if (!tn_flag(node, "frame", true)) {   /* the bare picture */
         lv_obj_t *bare = tn_build_picture(tn, parent, key);
         picture_every(tn, bare, node);
+        picture_t *p = picture_of(tn, bare);
+        const char *ground = tn_str(node, "cutout", NULL);
+        if (p && ground) {
+            if (strcmp(ground, "black") == 0) p->cutout = 1;
+            else if (strcmp(ground, "parchment") == 0 || strcmp(ground, "white") == 0) {
+                const int white = tn_image_bytes_per_pixel(tn) == 1 ? 255 : 65535;
+                p->cutout = 1 + (tn->theme.ink || strcmp(ground, "white") == 0 ? white : 0xf77b);
+            }
+        }
         if (bare && tn_flag(node, "open", false)) picture_opens(tn, bare);
         return bare;
     }
@@ -4500,12 +4523,122 @@ static void moves(tn_t *tn, lv_obj_t *o, const cJSON *node)
     }
 }
 
+#define FREE_BOX LV_OBJ_FLAG_USER_1   /* its children are placed by x, y, w, h */
+
 /* ---- each: one copy of a node for every item of a list ------------------------- */
 
 static void aligned(lv_obj_t *o, const cJSON *node);
 static bool length_of(tn_t *tn, const cJSON *node, const char *key, int32_t *out);
 
-typedef struct { tn_t *tn; lv_obj_t *holder; cJSON *item, *empty; cJSON **made; int made_count, max, shown; bool waiting; char key[64]; } each_t;
+typedef struct {
+    cJSON *node, *identity;
+    lv_obj_t *obj;
+    int32_t x, y;
+    bool entering;
+} each_copy_t;
+typedef struct {
+    tn_t *tn;
+    lv_obj_t *holder;
+    cJSON *item, *empty, *place, *following, *layouts;
+    const cJSON *layout;   /* borrowed from layouts for the current count */
+    each_copy_t *made;
+    int made_count, max, shown;
+    bool waiting, departing;
+    char key[64];
+} each_t;
+
+/* Coordinates are measured to the middle of a mark. Keep the holder's real
+ * size out of the scene: it can change after flex or grid layout. */
+static double each_number(each_t *e, int index, const char *name)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(e->layout, name);
+    if (!v) v = cJSON_GetObjectItemCaseSensitive(e->place, name);
+    if (cJSON_IsArray(v)) v = cJSON_GetArrayItem(v, index);
+    if (cJSON_IsString(v) && v->valuestring[0] == '$') {
+        char path[96];
+        snprintf(path, sizeof path, "%s.%d%s", e->key, index, v->valuestring + 1);
+        v = tn_value(e->tn, path);
+    }
+    return cJSON_IsNumber(v) && isfinite(v->valuedouble) ? v->valuedouble : NAN;
+}
+
+static void each_x(void *o, int32_t x) { lv_obj_set_x(o, x); }
+static void each_y(void *o, int32_t y) { lv_obj_set_y(o, y); }
+
+static void each_move(lv_obj_t *o, lv_anim_exec_xcb_t set, int32_t from, int32_t to, int ms)
+{
+    lv_anim_delete(o, set);
+    if (from == to) return;
+    if (ms <= 0) { set(o, to); return; }
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, o);
+    lv_anim_set_exec_cb(&a, set);
+    lv_anim_set_values(&a, from, to);
+    lv_anim_set_duration(&a, (uint32_t)ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    lv_anim_start(&a);
+}
+
+static void each_scale(void *o, int32_t scale) { lv_obj_set_style_transform_scale(o, scale, 0); }
+
+/* A surviving item can change size as well as position in a new layout.
+ * Ease a uniform resize about the same centre. Leave a change of shape
+ * and objects with their own transforms to their new design. */
+static void each_fit(each_t *e, each_copy_t *made, const each_copy_t *old)
+{
+    const int ease = (int)LV_CLAMP(0, tn_num(e->place, "ease", 0), 5000);
+    const cJSON *node = made->node;
+    if (!ease || cJSON_HasObjectItem(node, "turn") || cJSON_HasObjectItem(node, "motion")) return;
+    const double w = tn_num(node, "w", 0), h = tn_num(node, "h", 0);
+    const double ow = tn_num(old->node, "w", 0), oh = tn_num(old->node, "h", 0);
+    if (w <= 0 || h <= 0 || ow <= 0 || oh <= 0 || w == ow || ow * h != oh * w) return;
+    const int32_t start = (int32_t)lround(LV_CLAMP(0.25, ow / w, 4.0) * LV_SCALE_NONE);
+    lv_obj_set_style_transform_pivot_x(made->obj, lv_pct(50), 0);
+    lv_obj_set_style_transform_pivot_y(made->obj, lv_pct(50), 0);
+    each_move(made->obj, each_scale, start, LV_SCALE_NONE, ease);
+}
+
+static void each_place(each_t *e, bool animate)
+{
+    if (!e->place || !e->shown) return;
+    const int w = lv_obj_get_content_width(e->holder), h = lv_obj_get_content_height(e->holder);
+    if (w <= 0 || h <= 0) return;
+    const bool polar = cJSON_GetObjectItemCaseSensitive(e->place, "bearing") != NULL;
+    const bool pct = tn_flag(e->place, "percent", false);
+    const double scale = e->tn->scale_10k / 10000.0;
+    const int ease = animate && e->tn->theme.motion ? (int)LV_CLAMP(0, tn_num(e->place, "ease", 0), 5000) : 0;
+    for (int i = 0; i < e->made_count; i++) {
+        lv_obj_t *o = e->made[i].obj;
+        if (!o) continue;
+        double x, y;
+        if (polar) {
+            const double a = each_number(e, i, "bearing") * (3.14159265 / 180);
+            const double d = each_number(e, i, "distance"), range = each_number(e, i, "range");
+            const double r = range > 0 && d >= 0 && d <= range ? d / range * LV_MIN(w, h) / 2 : NAN;
+            x = sin(a) * r;
+            y = -cos(a) * r;
+        } else {
+            x = each_number(e, i, "x") * (pct ? w / 100.0 : scale) - w / 2.0;
+            y = each_number(e, i, "y") * (pct ? h / 100.0 : scale) - h / 2.0;
+        }
+        /* Keep a missing fix off screen, without overriding "when". */
+        const bool valid = fabs(x) <= w / 2.0 && fabs(y) <= h / 2.0;
+        int32_t old_x = lv_obj_get_style_x(o, 0), old_y = lv_obj_get_style_y(o, 0);
+        if (e->made[i].entering && valid) {
+            old_x = (int32_t)lround(x);
+            old_y = (int32_t)lround(y) + tn_px(e->tn, 12);
+            lv_obj_set_pos(o, old_x, old_y);
+            e->made[i].entering = false;
+        }
+        const int ms = valid && old_x >= -w ? ease : 0;
+        lv_obj_set_align(o, LV_ALIGN_CENTER);
+        each_move(o, each_x, old_x, valid ? (int32_t)lround(x) : -32000, ms);
+        each_move(o, each_y, old_y, valid ? (int32_t)lround(y) : -32000, ms);
+    }
+}
+
+static void each_resized(lv_event_t *event) { each_place(lv_event_get_user_data(event), false); }
 
 /* In the copy for one item, "$" is that item: "$.title" becomes
  * "events.2.title", "@$.colour" a colour of it. A list inside the item keeps
@@ -4514,7 +4647,9 @@ static void each_names(cJSON *node, const char *item_key)
 {
     const bool inner = cJSON_IsObject(node) && strcmp(tn_str(node, "type", ""), "each") == 0;
     for (cJSON *c = node->child; c; c = c->next) {
-        if (inner && c->string && (strcmp(c->string, "item") == 0 || strcmp(c->string, "empty") == 0)) continue;
+        if (inner && c->string && (strcmp(c->string, "item") == 0 || strcmp(c->string, "empty") == 0 ||
+                                   strcmp(c->string, "place") == 0 || strcmp(c->string, "layouts") == 0 ||
+                                   strcmp(c->string, "following") == 0)) continue;
         if (cJSON_IsString(c)) {
             const char *s = c->valuestring, *at = s[0] == '@' ? s + 1 : s;
             if (at[0] != '$' || (at[1] && at[1] != '.')) continue;
@@ -4527,39 +4662,140 @@ static void each_names(cJSON *node, const char *item_key)
     }
 }
 
-static void each_clear(each_t *e)
+/* A placed list can keep the identity of a row even when it changes
+ * index. The value is copied because the previous reading goes away. */
+static const cJSON *each_id(each_t *e, const cJSON *list, int i)
 {
-    lv_obj_clean(e->holder);   /* first: what was built still reads its node */
-    for (int i = 0; i < e->made_count; i++) cJSON_Delete(e->made[i]);
-    free(e->made);
-    e->made = NULL;
-    e->made_count = 0;
+    const char *by = tn_str(e->place, "by", "");
+    if (strncmp(by, "$.", 2) != 0) return NULL;
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(list, i), by + 2);
+    return cJSON_IsString(v) || cJSON_IsNumber(v) ? v : NULL;
 }
 
-static void each_build(each_t *e)
+static int each_fade(each_t *e)
+{
+    return e->tn->theme.motion ? (int)LV_CLAMP(0, tn_num(e->place, "fade", 0), 5000) : 0;
+}
+
+static void each_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first);
+static void each_faded(lv_event_t *event) { lv_draw_buf_destroy(lv_event_get_user_data(event)); }
+
+/* Before the children's bindings take on the new reading, keep just the
+ * departing marks, with their old text, heading and picture. A shot has no
+ * bindings or touches. Its lifetime ends with the fade or the page. */
+void tn_each_before(tn_t *tn, const char *key, const cJSON *list)
+{
+    for (int k = 0; k < tn->binding_count; k++) {
+        tn_binding_t *b = &tn->bindings[k];
+        if (b->apply != each_apply || strcmp(b->key, key) != 0) continue;
+        each_t *e = b->state;
+        int ms = each_fade(e);
+        if (!ms || e->waiting) continue;
+        int n = cJSON_GetArraySize(list);
+        if (n > e->max) n = e->max;
+        for (int i = 0; i < e->made_count; i++) {
+            each_copy_t *copy = &e->made[i];
+            lv_obj_t *o = copy->obj;
+            if (!copy->identity || !o || !lv_obj_is_visible(o)) continue;
+            int j = 0;
+            while (j < n && !cJSON_Compare(copy->identity, each_id(e, list, j), true)) j++;
+            if (j < n) continue;
+            lv_draw_buf_t *shot = lv_snapshot_take(o, LV_COLOR_FORMAT_ARGB8888);
+            if (!shot) continue;  /* short of memory: leave without a fade */
+            lv_obj_t *ghost = lv_image_create(e->holder);
+            lv_obj_remove_flag(ghost, LV_OBJ_FLAG_CLICKABLE);
+            lv_image_set_src(ghost, shot);
+            lv_obj_add_event_cb(ghost, each_faded, LV_EVENT_DELETE, shot);
+            lv_obj_align(ghost, LV_ALIGN_CENTER, lv_obj_get_style_x(o, 0), lv_obj_get_style_y(o, 0));
+            e->departing = true;
+            lv_obj_fade_out(ghost, ms, 0);
+            lv_obj_delete_delayed(ghost, ms + 1);
+        }
+    }
+}
+
+static void each_free(each_copy_t *made, int count)
+{
+    for (int i = 0; i < count; i++) {
+        cJSON_Delete(made[i].node);
+        cJSON_Delete(made[i].identity);
+    }
+    free(made);
+}
+
+static void each_build(each_t *e, bool update)
 {
     tn_t *tn = e->tn;
-    each_clear(e);
+    each_copy_t *old = e->made;
+    int previous = e->made_count;
+    for (int i = 0; i < previous; i++) {
+        lv_obj_t *o = old[i].obj;
+        if (!o) continue;
+        old[i].x = lv_obj_get_style_x(o, 0);
+        old[i].y = lv_obj_get_style_y(o, 0);
+        lv_obj_delete(o);   /* what was built still reads its node */
+    }
+    e->made = NULL;
+    e->made_count = 0;
     const cJSON *list = tn_value(tn, e->key);
     int n = cJSON_IsArray(list) ? cJSON_GetArraySize(list) : 0;
     if (n > e->max) n = e->max;
     e->shown = n;
+    const cJSON *previous_layout = e->layout;
+    e->layout = NULL;
+    const cJSON *layout;
+    cJSON_ArrayForEach(layout, e->layouts) {
+        if (n > 0 && n <= tn_num(layout, "max", 0)) { e->layout = layout; break; }
+    }
+    const cJSON *items = cJSON_GetObjectItemCaseSensitive(e->layout, "items");
     const int copies = n > 0 ? n : e->empty ? 1 : 0;
-    if (copies == 0 || !(e->made = calloc((size_t)copies, sizeof *e->made))) return;
+    const bool moving = update && tn->theme.motion && tn_str(e->place, "by", NULL);
+    /* Only wait for a fade that was actually started. A surviving mark can
+     * move immediately, while a replacement label waits for the old text. */
+    const int delay = e->departing && tn_flag(e->place, "fade_out_first", false) ? each_fade(e) : 0;
+    e->departing = false;
+    if (copies && !(e->made = calloc((size_t)copies, sizeof *e->made))) {
+        each_free(old, previous);
+        return;
+    }
     /* The copies are not nodes of the scene: an editor asking what is under a
      * point is told of the each itself. */
     const int built = tn->built_count;
     for (int i = 0; i < copies; i++) {
-        cJSON *copy = cJSON_Duplicate(n > 0 ? e->item : e->empty, true);
+        const cJSON *slot = cJSON_GetArrayItem(items, i);
+        if (!cJSON_IsObject(slot) && i) slot = cJSON_GetArrayItem(e->following, i - 1);
+        cJSON *copy = cJSON_Duplicate(n == 0 ? e->empty : cJSON_IsObject(slot) ? slot : e->item, true);
         if (!copy) break;
+        each_copy_t *made = &e->made[i];
         if (n > 0) {
             char item_key[80];
             snprintf(item_key, sizeof item_key, "%s.%d", e->key, i);
             each_names(copy, item_key);
+            made->identity = cJSON_Duplicate(each_id(e, list, i), false);
         }
-        e->made[e->made_count++] = copy;
-        tn_build_node(tn, e->holder, copy);
+        made->node = copy;
+        made->obj = tn_build_node(tn, e->holder, copy);
+        /* Wait until a departing label has cleared the same space. */
+        if (moving && made->obj && !n && previous && each_fade(e)) {
+            const int ms = each_fade(e);
+            lv_obj_fade_in(made->obj, ms / 3 + 1, ms);
+        }
+        if (moving && made->obj && made->identity) {
+            int j = 0;
+            while (j < previous && !cJSON_Compare(made->identity, old[j].identity, true)) j++;
+            if (j < previous) {
+                lv_obj_set_pos(made->obj, old[j].x, old[j].y);
+                if (previous_layout != e->layout) each_fit(e, made, &old[j]);
+            } else {
+                made->entering = true;
+                const int ms = each_fade(e);
+                if (ms) lv_obj_fade_in(made->obj, ms, delay);
+            }
+        }
+        e->made_count++;
     }
+    each_free(old, previous);
+    each_place(e, moving);
     tn->built_count = built;
 }
 
@@ -4567,19 +4803,25 @@ static void each_later(void *state)
 {
     each_t *e = state;
     e->waiting = false;
-    each_build(e);
+    each_build(e, true);
 }
 
-/* The rows follow their own values; they are built again only when there are
- * more or fewer of them, and then after the values have all been handed round. */
+/* The rows follow their own values; they are built again when their number
+ * or order changes, and then after the values have all been handed round. */
 static void each_apply(tn_t *tn, tn_binding_t *b, const cJSON *value, bool first)
 {
     (void)tn;
     each_t *e = b->state;
     int n = cJSON_IsArray(value) ? cJSON_GetArraySize(value) : 0;
     if (n > e->max) n = e->max;
-    if (first) { each_build(e); return; }
-    if (n == e->shown || e->waiting) return;
+    if (first) { each_build(e, false); return; }
+    bool same = n == e->shown;
+    if (same && tn_str(e->place, "by", NULL)) {
+        for (int i = 0; i < n && i < e->made_count; i++)
+            if (!cJSON_Compare(e->made[i].identity, each_id(e, value, i), true)) { same = false; break; }
+    }
+    if (same) { each_place(e, true); return; }
+    if (e->waiting) return;
     e->waiting = true;
     lv_async_call(each_later, e);
 }
@@ -4588,9 +4830,13 @@ static void each_gone(lv_event_t *e)
 {
     each_t *each = lv_event_get_user_data(e);
     lv_async_call_cancel(each_later, each);
-    each_clear(each);
+    lv_obj_clean(each->holder);
+    each_free(each->made, each->made_count);
+    cJSON_Delete(each->layouts);
+    cJSON_Delete(each->following);
     cJSON_Delete(each->item);
     cJSON_Delete(each->empty);
+    cJSON_Delete(each->place);
 }
 
 static lv_obj_t *build_each(tn_t *tn, lv_obj_t *parent, const cJSON *node)
@@ -4600,26 +4846,42 @@ static lv_obj_t *build_each(tn_t *tn, lv_obj_t *parent, const cJSON *node)
     each_t *e = cJSON_IsObject(item) && key ? calloc(1, sizeof *e) : NULL;
     if (!e) return NULL;
     lv_obj_t *o = box(parent);
-    const bool row = strcmp(tn_str(node, "layout", "col"), "row") == 0;
-    lv_obj_set_flex_flow(o, row ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
-    const int32_t gap = tn_px(tn, (int32_t)tn_num(node, "gap", 8));
-    lv_obj_set_style_pad_row(o, gap, 0);
-    lv_obj_set_style_pad_column(o, gap, 0);
-    aligned(o, node);
-    int32_t v;
-    lv_obj_set_width(o, length_of(tn, node, "w", &v) ? v : row ? LV_SIZE_CONTENT : lv_pct(100));
-    lv_obj_set_height(o, length_of(tn, node, "h", &v) ? v : row ? lv_pct(100) : LV_SIZE_CONTENT);
-    const bool scroll = scrolls(tn, o, node, row);
-    /* A window on to its items: as wide or as high as it is told, or what is left where it stands. */
-    if (scroll && !cJSON_GetObjectItemCaseSensitive(node, row ? "w" : "h")) {
-        if (row) lv_obj_set_width(o, lv_pct(100));
-        else lv_obj_set_height(o, lv_pct(100));
-        lv_obj_set_flex_grow(o, 1);
+    const cJSON *at = cJSON_GetObjectItemCaseSensitive(node, "place");
+    if (cJSON_IsObject(at)) e->place = cJSON_Duplicate(at, true);
+    bool scroll = false;
+    if (e->place) {
+        lv_obj_add_flag(o, FREE_BOX | LV_OBJ_FLAG_OVERFLOW_VISIBLE);   /* a mark on the rim */
+        int32_t v;
+        lv_obj_set_width(o, length_of(tn, node, "w", &v) ? v : lv_pct(100));
+        lv_obj_set_height(o, length_of(tn, node, "h", &v) ? v : lv_pct(100));
+        const int reach = tn_px(tn, (int32_t)LV_MAX(tn_num(item, "w", 0), tn_num(item, "h", 0)));
+        lv_obj_add_event_cb(o, extra_reach, LV_EVENT_REFR_EXT_DRAW_SIZE, (void *)(intptr_t)reach);
+        lv_obj_refresh_ext_draw_size(o);
+        lv_obj_add_event_cb(o, each_resized, LV_EVENT_SIZE_CHANGED, e);
+    } else {
+        const bool row = strcmp(tn_str(node, "layout", "col"), "row") == 0;
+        lv_obj_set_flex_flow(o, row ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+        const int32_t gap = tn_px(tn, (int32_t)tn_num(node, "gap", 8));
+        lv_obj_set_style_pad_row(o, gap, 0);
+        lv_obj_set_style_pad_column(o, gap, 0);
+        aligned(o, node);
+        int32_t v;
+        lv_obj_set_width(o, length_of(tn, node, "w", &v) ? v : row ? LV_SIZE_CONTENT : lv_pct(100));
+        lv_obj_set_height(o, length_of(tn, node, "h", &v) ? v : row ? lv_pct(100) : LV_SIZE_CONTENT);
+        scroll = scrolls(tn, o, node, row);
+        /* A window on to its items: as wide or as high as it is told, or what is left where it stands. */
+        if (scroll && !cJSON_GetObjectItemCaseSensitive(node, row ? "w" : "h")) {
+            if (row) lv_obj_set_width(o, lv_pct(100));
+            else lv_obj_set_height(o, lv_pct(100));
+            lv_obj_set_flex_grow(o, 1);
+        }
     }
     e->tn = tn;
     e->holder = o;
     e->max = (int)tn_num(node, "max", scroll ? 30 : 6);
     e->item = cJSON_Duplicate(item, true);
+    if (e->place) e->layouts = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(node, "layouts"), true);
+    e->following = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(node, "following"), true);
     e->empty = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(node, "empty"), true);
     snprintf(e->key, sizeof e->key, "%s", key);
     lv_obj_add_event_cb(o, each_gone, LV_EVENT_DELETE, e);   /* before the binding's own, which frees e */
@@ -6708,8 +6970,6 @@ static lv_obj_t *build_segments(tn_t *tn, lv_obj_t *parent, const cJSON *node)
  * of any text given by the scene, a page need not look like either of the
  * built-in looks at all. */
 
-#define FREE_BOX LV_OBJ_FLAG_USER_1   /* its children are placed by x, y, w, h */
-
 /* A colour may be a value: "@cover.accent" is the "accent" of the value held
  * under "cover" (or "@key" a value that is itself a colour). It is read when
  * the node is built, and tint() below follows it as it changes. */
@@ -6723,13 +6983,16 @@ static bool hex_of(const cJSON *value, const char *field, lv_color_t *out)
 
 static bool color_of(tn_t *tn, const cJSON *node, const char *key, lv_color_t *out)
 {
-    const char *s = tn_str(node, key, NULL);
-    if (!s) return false;
     const tn_theme_t *t = &tn->theme;
+    const char *s = tn_str(node, key, NULL);
+    if (t->ink) s = tn_str(cJSON_GetObjectItemCaseSensitive(node, "paper"), key, s);
+    if (!s) return false;
     if (s[0] == '@') {
         return hex_of(tn_value(tn, s + 1), "", out);
     }
     if (s[0] == '#' && strlen(s) == 7) { *out = lv_color_hex((uint32_t)strtoul(s + 1, NULL, 16)); return true; }
+    if (strcmp(s, "parchment") == 0) { *out = lv_color_hex(t->ink ? 0xffffff : 0xf7efde); return true; }
+    if (strcmp(s, "ink") == 0) { *out = lv_color_hex(t->ink ? 0 : 0x281e15); return true; }
     static const char *NAMES[] = {"page", "card", "card_down", "text", "muted", "line", "accent", "on_accent"};
     const lv_color_t named[] = {t->page, t->card, t->card_down, t->text, t->muted, t->line, t->accent, t->on_accent};
     for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++)
@@ -6895,8 +7158,9 @@ static void typeset(tn_t *tn, lv_obj_t *o, const cJSON *node)
 {
     const char *face = tn_str(node, "font", NULL);
     const cJSON *size = cJSON_GetObjectItemCaseSensitive(node, "font_size");
-    if (face || cJSON_IsNumber(size))
-        lv_obj_set_style_text_font(o, tn_font_named(tn, face ? face : "regular", cJSON_IsNumber(size) ? (int32_t)size->valuedouble : 19), 0);
+    if (face || cJSON_IsNumber(size) || tn_flag(node, "tabular", false))
+        lv_obj_set_style_text_font(o, tn_font_text(tn, face ? face : "regular", cJSON_IsNumber(size) ? (int32_t)size->valuedouble : 19,
+                                                  tn_flag(node, "tabular", false)), 0);
     const cJSON *space = cJSON_GetObjectItemCaseSensitive(node, "letter_space");
     if (cJSON_IsNumber(space)) lv_obj_set_style_text_letter_space(o, tn_px(tn, (int32_t)space->valuedouble), 0);
     lv_color_t c;

@@ -226,16 +226,59 @@ as `on` or `off`; failing that under `else`. `bind` may be left out where the no
 
 | Type | Keys | Is |
 |---|---|---|
-| `each` | `bind`, `item`, `max` (6), `layout` (`col`, `row`), `gap`, `empty` | `item` is a node, built once per item of the list under `bind`, stacked or side by side. `empty` is a node shown when the list has nothing in it. |
+| `each` | `bind`, `item`, `max` (6), `layout` (`col`, `row`), `gap`, `empty`, `place` | `item` is a node, built once per item of the list under `bind`, stacked or side by side. `empty` is a node shown when the list has nothing in it. |
 
 Inside `item`, `$` is the item: `"bind": "$.title"`, `"fill": "@$.color"`, and `"bind": "$"` when the items are plain
 strings or numbers. An item in a column needs a height, and in a row a width. `scenes/lcd-agenda.json` draws a day's
 events this way.
 
+With `place` the items stand freely instead of in a row or column. Give the each a width and height
+(the whole box by default) and each mark a size. The point names the middle of the mark.
+
+* `"place": {"x": "$.east", "y": "$.down"}` measures design pixels from the top left.
+  Add `"percent": true` for numbers from 0 to 100 across and down.
+* `"place": {"bearing": "$.angle", "distance": "$.km", "range": 50}` measures clockwise degrees
+  from north, from the middle out to half the shorter side. Distance and range use the same units.
+* Each number can be a constant or a path into the item. A missing number, a point outside the box
+  or a distance outside zero to a positive range leaves the mark out. `empty` still means an empty list.
+* Add `"ease": 400` inside `place` to move over 400 ms on a lit glass (at most 5000).
+  Positions follow list order while the count stays the same. Paper takes the new position at once.
+  On the item, `"turn": {"bind": "$.heading", "max": 360, "wrap": true}` turns a north-facing
+  mark to its heading. See `scenes/radar.json`. Older renderers stack the marks.
+* Give `place` a stable, unique string or numeric identity with `"by": "$.flight"`. Now a flight
+  keeps its position across a reorder or a change of count and eases to the new one. With
+  `"fade": 800` in the same object a new item fades in and an old one fades away over 800 ms
+  (up to 5000). With easing, a new item rises 12 design pixels into place. The first list
+  draws settled. On paper all changes print immediately. A departure needs a temporary
+  snapshot of the item. If it cannot fit, the item leaves immediately.
+  Add `"fade_out_first": true` inside `place` to clear departing labels before arrivals
+  start to fade in. Each phase takes `fade` milliseconds. Without a departure there is
+  no wait. Items that keep their identity still move straight away.
+* A coordinate can also be a list, one entry per place. For example,
+  `"place": {"x": [90, 260, 260], "y": [100, 50, 150], "by": "$.flight", "ease": 600, "fade": 800}`.
+  To give the leader a larger painting, put its node in `item` and the second and third
+  nodes in `"following": [node, node]` on `each`. A missing slot uses `item`. The slots
+  stay in reading order and each gets its own `$`. Give each painting its own picture key.
+* To fill the page with a shorter list, put `"layouts": [{"max": 1, "x": [380], "y": [220]}]`
+  on the `each`. The first entry whose `max` covers the number shown supplies positions
+  instead of the corresponding `place` coordinates. Its optional `items` array gives nodes
+  starting with the **first** place. Missing nodes use the usual `item` and `following`.
+  Put smaller counts first. Without a match, or on an older renderer, the original
+  arrangement stands. With `by` and `ease` a retained item also eases a proportional
+  size change around its centre on lit glass. Give a picture and a caption separate
+  placed lists if they need different centres or a separate fade.
+  An empty list still uses `empty`. See `scenes/flock.json`.
+
 For an editor, `tn_node_rect` and `tn_node_at` (`tn.h`) say where a node is and which node is under a point, a node
 being named by its path of child indexes from the page's root.
 
 ### Free drawing
+
+On `text`, `"tabular": true` gives digits the same width and keeps other letters proportional.
+On two and six inks it also prints the glyphs with solid edges. Use it for aligned times and counts.
+`parchment` is warm cream on a lit screen and white on paper. `ink` is dark brown and prints black.
+A node can replace individual free drawing colours on paper, for example
+`"color": "#AAB4B2", "paper": {"color": "#FFFFFF"}` for a caption on black.
 
 For a page that should look like neither built-in look: a `box` has a look of its own and places what is in it by
 coordinates. `scenes/walkman.json` is a cassette player drawn this way, and `scenes/walkman-paper.json` the same in
@@ -563,6 +606,12 @@ does not name does what it always did: `left` the page before, `right` the next,
 pass that on.
 
 ## Pictures
+
+A bare `image` (`"frame": false`) can lift a plain ground with `"cutout": "black"`,
+`"white"` or `"parchment"`. Use the same ground for the picture source and its box.
+The source feathers the painted edge on this colour. The renderer makes exact ground
+pixels transparent when it has room for an alpha plane. The picture still fits an older
+screen as ordinary pixels. Avoid a moving background or a live camera for this treatment.
 
 A picture is named by a key, like a value. The renderer asks its host for it at the size it will be drawn
 (`image_wanted` in `tn.h`), and the host hands the pixels over in the glass's own format. The value bound to the key

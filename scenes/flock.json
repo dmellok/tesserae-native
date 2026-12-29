@@ -1,0 +1,151 @@
+{
+  "scene": 0,
+  "pad": 0,
+  "dots": false,
+  "data": {
+    "flock": [
+      {
+        "name": "Robin"
+      },
+      {
+        "name": "Wren"
+      },
+      {
+        "name": "Finch"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "id": "home",
+      "root": {
+        "type": "box",
+        "w": "100%",
+        "h": "100%",
+        "children": [
+          {
+            "type": "each",
+            "bind": "flock",
+            "max": 3,
+            "w": 760,
+            "h": 440,
+            "anchor": "center",
+            "place": {
+              "x": [
+                164,
+                394,
+                605
+              ],
+              "y": [
+                240,
+                136,
+                270
+              ],
+              "by": "$.name",
+              "ease": 500,
+              "fade": 500,
+              "fade_out_first": true
+            },
+            "item": {
+              "type": "box",
+              "w": 184,
+              "h": 184,
+              "children": [
+                {
+                  "type": "text",
+                  "bind": "$.name",
+                  "x": 0,
+                  "y": 0,
+                  "font_size": 24,
+                  "anchor": "center",
+                  "align": "center",
+                  "color": "#FFFFFF"
+                }
+              ],
+              "fill": "#184C47",
+              "radius": "full"
+            },
+            "following": [
+              {
+                "type": "box",
+                "w": 152,
+                "h": 152,
+                "children": [
+                  {
+                    "type": "text",
+                    "bind": "$.name",
+                    "x": 0,
+                    "y": 0,
+                    "font_size": 24,
+                    "anchor": "center",
+                    "align": "center",
+                    "color": "#FFFFFF"
+                  }
+                ],
+                "fill": "#184C47",
+                "radius": "full"
+              },
+              {
+                "type": "box",
+                "w": 135,
+                "h": 135,
+                "children": [
+                  {
+                    "type": "text",
+                    "bind": "$.name",
+                    "x": 0,
+                    "y": 0,
+                    "font_size": 24,
+                    "anchor": "center",
+                    "align": "center",
+                    "color": "#FFFFFF"
+                  }
+                ],
+                "fill": "#184C47",
+                "radius": "full"
+              }
+            ],
+            "layouts": [
+              {
+                "max": 1,
+                "x": [
+                  380
+                ],
+                "y": [
+                  220
+                ],
+                "items": [
+                  {
+                    "type": "box",
+                    "w": 300,
+                    "h": 300,
+                    "children": [
+                      {
+                        "type": "text",
+                        "bind": "$.name",
+                        "x": 0,
+                        "y": 0,
+                        "font_size": 24,
+                        "anchor": "center",
+                        "align": "center",
+                        "color": "#FFFFFF"
+                      }
+                    ],
+                    "fill": "#184C47",
+                    "radius": "full"
+                  }
+                ]
+              },
+              {
+                "max": 2,
+                "x": [250, 510],
+                "y": [220, 220]
+              }
+            ]
+          }
+        ],
+        "fill": "#F5EFDE"
+      }
+    }
+  ]
+}

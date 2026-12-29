@@ -4,6 +4,9 @@
 
 ### Added
 
+- `place` on an `each` lets its items stand freely: by pixel or percent, or by bearing and distance from the middle. `by` gives an item an identity so it keeps its place across a reorder, `ease` moves it and `fade` brings a new item in and an old one out on a lit glass; paper takes each change at once. `following` and `layouts` give later items their own node and a shorter list its own positions. `turn` on an item turns a mark to a heading. See [Scene](docs/SCENE.md), `scenes/radar.json` and `scenes/flock.json`.
+- `"tabular": true` on a `text` gives digits the same width. On two-ink and six-ink paper those captions are drawn solid, so a dither does not scatter their edges.
+- A picture whose scene names the ground it was feathered against is drawn as a cut-out: the untouched ground becomes clear, so pictures can overlap and move. An older renderer draws the picture on its ground as before.
 - A `hue` wheel lets a finger choose hue and saturation together. A spinning icon can vary its period with a percentage while its switch controls whether it turns.
 - A level bar can preview the number under a finger and rest at its minimum while a device is off. A playback bar can show elapsed and total time. [Room controls](docs/SCENE.md#room-controls) shows how to enable these options.
 - `"thumb": {"w": 12, "h": 12, ...}` on a `bar` draws a thumb where the value is, with a box's look (`fill`, `fill_to`, `grad`, `border`, `border_width`, `radius`, `shadow`). `w` and `h` are its size as it lies on the glass, lying or standing, and it may be wider than the bar. Its middle stops half a thumb short of each end, the fill ends under its middle, and a finger holds it by its middle. A bar without it is drawn and read as before. `scenes/bar-thumb.json` shows it.
