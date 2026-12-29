@@ -83,10 +83,10 @@ static bool local_time(struct tm *out, void *ctx)
     return true;
 }
 
-/* glass: 0 lit, 1 four greys, 2 black and white, 3 six inks. */
+/* glass: 0 lit, 1 four greys, 2 black and white, 3 six inks, 4 sixteen greys. */
 int tnw_create(int w, int h, int glass_kind)
 {
-    if (display) return 0; /* one glass a module */
+    if (display || glass_kind < 0 || glass_kind > TN_GLASS_INK16) return 0; /* one glass a module */
     W = w; H = h;
     glass = (tn_glass_t)glass_kind;
     const bool colour = glass == TN_GLASS_LCD || glass == TN_GLASS_INK6;   /* drawn in RGB565 */
@@ -157,7 +157,7 @@ int tnw_step(int ms)
                 tn_ink6_rgb(tn_ink6(rgba[4 * i], (uint8_t)(((p >> 6) & 31) * 255 / 31), rgba[4 * i + 2], (int)(i % (size_t)W), (int)(i / (size_t)W)), rgba + 4 * i);
         }
     } else {
-        int inks = glass == TN_GLASS_INK4 ? 4 : 2;
+        int inks = tn_gray_levels(glass);
         for (size_t i = 0; i < n; i++) {
             uint8_t v = (uint8_t)(tn_ink_level(frame[i], inks) * 255 / (inks - 1));
             rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = v;

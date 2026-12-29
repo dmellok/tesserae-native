@@ -25,7 +25,13 @@ typedef enum {
     TN_GLASS_INK2,    /* e-paper, black and white, nothing moves */
     TN_GLASS_INK6,    /* e-paper, six inks (black, white, yellow, red, blue, green): colour, and nothing moves.
                        * It is drawn in RGB565 like a lit glass; the host prints it with tn_ink6(). */
+    TN_GLASS_INK16,   /* L8 compositing, 4-bit grayscale output */
 } tn_glass_t;
+
+static inline int tn_gray_levels(tn_glass_t glass)
+{
+    return glass == TN_GLASS_INK16 ? 16 : glass == TN_GLASS_INK4 ? 4 : glass == TN_GLASS_INK2 ? 2 : 0;
+}
 
 typedef struct tn tn_t;
 
@@ -219,7 +225,7 @@ int32_t tn_scale_pct(const tn_t *tn);
  * A paper glass renders in 8-bit luma and prints in inks. Level 0 is black,
  * the highest level white. */
 uint8_t tn_ink_level(uint8_t luma, int inks);
-/* The same for the pixel at x, y, dithered: for a glass of sixteen greys, where a soft shadow should not band. */
+/* Legacy API for older hosts. Native grayscale output uses tn_ink_level. */
 uint8_t tn_ink_dither(uint8_t luma, int inks, int x, int y);
 /* One row of luma to the 2bpp wire layout (4 px a byte, first pixel highest,
  * 0 black to 3 white). `w` must be a multiple of 4. */
